@@ -13,6 +13,12 @@ corpospec report fields [root] [--schema <slug> | --sources]
 corpospec report fields [root] --corpospec-dir <dir> [--also <dir> ...] [--html <new.html>]
 corpospec lifecycle [root] [--plan <plan.json>] [--as-of <date>] [--require <id>] [--html <new.html>]
 corpospec lifecycle --schema
+corpospec finance <plan.json> | --schema
+corpospec expand <plan.json> | --schema
+corpospec consolidate <book.json> | --schema
+corpospec verify-events <events.json> --policy <trust.json> --evidence <bundle.json> --as-of <date>
+corpospec verify-events --schema {policy,expected,statement,evidence}
+corpospec close --financing <plan.json> --expansion <scenario.json> --consolidation <book.json> --policy <trust.json> --evidence <bundle.json> --as-of <date> [--html <new.html>]
 corpospec flow run <program.json|-> [--corpospec-dir <dir>]
 corpospec flow compare <program.json|-> [--corpospec-dir <dir>]
 corpospec flow schema
@@ -26,10 +32,10 @@ corpospec process <map.yaml> <events.json> [--require-complete] [--require-end <
 corpospec dispatch <action.json> --control <operator-dir> [--execute | --recover]
 corpospec dispatch --schema
 corpospec simulate [root] [--horizon <months>] [--events-file <events.yaml>]
-corpospec runway [root]                      # monthly net cash burn
+corpospec runway [root] [--cash-basis {total,operating}] [--extra-burn <amount>]
 corpospec dilution [root] --investment <amount> --pre-money <amount> [--option-pool <percent>]
 corpospec compliance [root] --framework {soc2,gdpr}  # file presence only
-corpospec consistency [root]                 # findings and skipped checks
+corpospec consistency [root] [--as-of <date>] [--deny-errors]
 corpospec divergence [root]                  # exact forecast and actual periods
 corpospec schema generate <root>             # regenerate `schemas/`
 corpospec schema show <slug>                 # inspect one record type
@@ -50,6 +56,7 @@ together after checking for an existing singleton. Run `validate` afterwards.
 
 See [lifecycle reviews](../corpospec-report/LIFECYCLE.md) for the field explorer,
 evidence checks, baseline comparison and exit codes.
+See [group close](../corpospec-ontology/CONSOLIDATION.md) and [signed observations](../corpospec-ontology/EVIDENCE.md) for executable cash controls.
 See [analytics](ANALYTICS.md) for worked examples, financial assumptions and how to interpret missing evidence.
 See [value flows](../corpospec-ontology/FLOW.md) for executable programs, data bindings and comparisons.
 See [process replay](../corpospec-bridge/PROCESS.md) for role checks, decision branches and pending work.

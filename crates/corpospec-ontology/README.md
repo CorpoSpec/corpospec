@@ -5,6 +5,10 @@ data. Pure functions over typed inputs — no I/O.
 
 Capabilities:
 
+- [Financing](FINANCING.md) projects debt, equity, fees and covenant checks.
+- [Expansion](EXPANSION.md) compares market entry and remittance scenarios.
+- [Consolidation](CONSOLIDATION.md) translates trial balances and eliminates internal entries.
+- [Signed observations](EVIDENCE.md) verify event confirmations and link group cash to both operating plans with the optional `evidence` feature.
 - [Value flows](FLOW.md) model capacity, inventory, time delays, decisions and outcomes.
 - [Groups](GROUP.md) compose owners and settle intercompany transfers.
 - [Reconciliation](RECONCILE.md) matches individual postings and gross movements.

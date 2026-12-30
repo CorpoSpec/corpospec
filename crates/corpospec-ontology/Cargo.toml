@@ -14,10 +14,14 @@ readme = "README.md"
 
 [features]
 default = []
+evidence = ["dep:ring", "dep:serde_json"]
 schema = ["schemars"]
 ts = ["ts-rs"]
 
 [dependencies]
+chrono.workspace = true
+ring = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 serde.workspace = true
 thiserror.workspace = true
 schemars = { workspace = true, optional = true }

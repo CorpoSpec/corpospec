@@ -3,7 +3,8 @@
 Check one case against a specific revision of an approved [process map](../../schemas/process-map.schema.json).
 Each observation cites evidence and the role recorded for that step.
 Use history version 1 for a single path, [version 2](#parallel-work-in-version-2) for independent work that must converge,
-or [version 3](#bounded-rework-in-version-3) when a reviewer can send work back.
+or [version 3](#communication-and-procedure-evidence-in-version-3) for communication records,
+procedure calls, exclusive merges and [bounded rework](#bounded-rework-in-version-3).
 
 ```sh
 cargo run --locked -p corpospec-cli -- process release.yaml events.json --format json --require-complete
@@ -138,6 +139,22 @@ Place a recorded decision after the join when the final evidence must identify o
 A join alone identifies no reviewer. Either sibling may arrive last.
 Rust callers use [`replay_v2`](src/process/parallel.rs) for version 2. The original `replay` entry point accepts version 1 only.
 
+## Communication and procedure evidence in version 3
+
+Use version 3 to record a `send_task`, `receive_task` or `call_activity`.
+Each requires one observation with a distinct evidence reference and the lane role.
+As with other tasks, declare one outgoing sequence flow and omit `flow` on the event.
+A call must name a local `procedure_ref` under `operations/sops/`, even on a branch
+that was never taken. The engine checks its syntax only. Replay never sends or receives
+a message, loads a procedure, runs code or verifies the procedure's internal steps.
+
+An exclusive gateway may merge two or more incoming alternatives into one outgoing
+flow. Record the chosen outgoing `flow` explicitly, including at a merge. For
+example, after either exposure decision in the [incident response drill](../../examples/acme/operations/processes/incident-response-drill.yaml),
+record a `merge` observation from `people/roles/ciso` with `flow-10` and its own
+evidence. The parallel join still waits for the separate notification task.
+Message flows, script tasks and unbounded cycles remain unsupported.
+
 ## Bounded rework in version 3
 
 A reviewer can request a correction, then check the revised work before releasing it.
@@ -167,8 +184,9 @@ Declare each return as a sequence flow from an exclusive gateway.
   `corpospec.rework/v1:N` with a decimal limit from 1 through 16 and no leading zeros.
   The marker declares a bound. Every other condition remains descriptive.
   Record an explicit decision at the gateway even when only one choice remains.
-- Remove all marked returns to obtain a valid version 2 graph, allowing a gateway
-  with a return to have just one forward exit. Allow at most one return per gateway
+- Remove all marked returns to obtain an acyclic graph with the version 2 parallel
+  structure and the version 3 node kinds above. A gateway with a return may have
+  just one forward exit. Allow at most one return per gateway
   and 32 per map. Versions 1 and 2 continue to reject cycles.
 - Return to a task on every forward route from the start to the gateway.
   Both endpoints must be in the same parallel branch or both outside parallel work.

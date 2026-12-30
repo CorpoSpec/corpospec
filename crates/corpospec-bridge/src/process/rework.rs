@@ -1,7 +1,7 @@
 //! Bounded return edges on an otherwise acyclic, fully checked process.
 
 use super::{
-    BTreeMap, BTreeSet, Enabled, History, Kind, ProcessMap, ReplayError, Step, Transition, parallel,
+    BTreeMap, BTreeSet, Enabled, History, ProcessMap, ReplayError, Step, Transition, parallel,
 };
 use ReplayError::Map;
 use corpospec_types::process_map::ProcessFlow;
@@ -89,11 +89,7 @@ impl<'a> Returns<'a> {
         for (&source, &(edge, _)) in &self.0 {
             let target = edge.to.as_str();
             let step = steps.get(target).ok_or(Map("Unknown return target."))?;
-            if !matches!(
-                step.kind,
-                Kind::ManualTask | Kind::UserTask | Kind::ServiceTask | Kind::BusinessRuleTask
-            ) || branches.get(source) != branches.get(target)
-            {
+            if !super::recorded_task(step.kind, 3) || branches.get(source) != branches.get(target) {
                 return Err(Map("Return to a task in the same parallel branch."));
             }
             // Removing the target must disconnect the gateway from the start.

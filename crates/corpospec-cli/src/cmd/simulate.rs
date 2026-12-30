@@ -13,12 +13,13 @@ pub fn run(
     corpospec_dir_name: &str,
     events_file: Option<&Path>,
     horizon: usize,
+    options: analytics::CashOptions,
     format: OutputFormat,
 ) -> Result<()> {
     let mut records = Records::open(root, corpospec_dir_name)?;
     let statements = records.statements(false)?;
     let people = records.list("people/team")?;
-    let context = statements.baseline(&people)?;
+    let (context, cash) = statements.baseline(&people, options)?;
     let events: Vec<SimulationEvent> = if let Some(path) = events_file {
         let values = analytics::read(path, &mut super::yaml::Budget::default())
             .context("Check the simulation events file.")?;
@@ -42,11 +43,11 @@ pub fn run(
         }
     }
     let result = context.simulate(&events, horizon)?;
-    let details = statements.describe(&context, &people);
+    let details = statements.describe(&context, &people, &cash);
     let known = details["headcount_source"] != "unavailable";
     if matches!(format, OutputFormat::Text) {
         println!("{}", "Financial Simulation".bold());
-        analytics::print_basis(&context);
+        analytics::print_basis(&context, &cash);
         print_text(&result, known);
         return Ok(());
     }

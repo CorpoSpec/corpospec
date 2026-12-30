@@ -1,0 +1,261 @@
+{
+  "version": "corpospec.consolidation/v1",
+  "id": "atlas-first-quarter",
+  "parent": "entity/atlas",
+  "reporting_currency": "USD",
+  "start": "2026-01-01",
+  "end": "2026-03-31",
+  "rates": [
+    {"currency": "EUR", "basis": "historical", "date": "2025-01-01", "numerator": 1, "denominator": 1, "evidence": "fx/eur-usd/historical"},
+    {"currency": "EUR", "basis": "opening", "date": "2026-01-01", "numerator": 11, "denominator": 10, "evidence": "fx/eur-usd/opening"},
+    {"currency": "EUR", "basis": "average", "date": "2026-03-31", "numerator": 11, "denominator": 10, "evidence": "fx/eur-usd/average"},
+    {"currency": "EUR", "basis": "closing", "date": "2026-03-31", "numerator": 11, "denominator": 10, "evidence": "fx/eur-usd/closing"}
+  ],
+  "books": [
+    {
+      "entity": "entity/atlas",
+      "currency": "USD",
+      "opening_evidence": "trial/atlas/open",
+      "closing_evidence": "trial/atlas/close",
+      "accounts": [
+        {"id": "operating-usd", "kind": "cash", "opening": 20000000, "closing": 189209222},
+        {
+          "id": "eu-investment",
+          "kind": "investment",
+          "opening": 406000,
+          "closing": 406000,
+          "elimination": {"id": "eu-shares", "counterparty": "entity/atlas-eu", "evidence": "agreements/eu-shares"}
+        },
+        {
+          "id": "eu-receivable",
+          "kind": "due_from",
+          "opening": 653400,
+          "closing": 110000,
+          "elimination": {"id": "eu-current", "counterparty": "entity/atlas-eu", "evidence": "agreements/eu-current"}
+        },
+        {"id": "paid-in-capital", "kind": "equity", "opening": -21059400, "closing": -168059400},
+        {"id": "term-debt", "kind": "liability", "opening": 0, "closing": -22500000},
+        {"id": "origination-fee", "kind": "expense", "opening": 0, "closing": 300000},
+        {"id": "term-interest", "kind": "expense", "opening": 0, "closing": 644178},
+        {
+          "id": "eu-services",
+          "kind": "internal_revenue",
+          "opening": 0,
+          "closing": -110000,
+          "elimination": {"id": "eu-services", "counterparty": "entity/atlas-eu", "evidence": "agreements/eu-services"}
+        }
+      ],
+      "journals": [
+        {
+          "id": "finance-term-draw",
+          "date": "2026-01-01",
+          "evidence": "journals/finance-term-draw",
+          "lines": [
+            {"account": "operating-usd", "amount": 30000000, "posting": "finance-term-draw"},
+            {"account": "term-debt", "amount": -30000000}
+          ]
+        },
+        {
+          "id": "finance-term-fee",
+          "date": "2026-01-01",
+          "evidence": "journals/finance-term-fee",
+          "lines": [
+            {"account": "operating-usd", "amount": -300000, "posting": "finance-term-fee"},
+            {"account": "origination-fee", "amount": 300000}
+          ]
+        },
+        {
+          "id": "finance-term-interest-202601",
+          "date": "2026-01-31",
+          "evidence": "journals/finance-term-interest-202601",
+          "lines": [
+            {"account": "operating-usd", "amount": -242055, "posting": "finance-term-interest-202601"},
+            {"account": "term-interest", "amount": 242055}
+          ]
+        },
+        {
+          "id": "finance-term-principal-202601",
+          "date": "2026-01-31",
+          "evidence": "journals/finance-term-principal-202601",
+          "lines": [
+            {"account": "operating-usd", "amount": -2500000, "posting": "finance-term-principal-202601"},
+            {"account": "term-debt", "amount": 2500000}
+          ]
+        },
+        {
+          "id": "finance-seed-issue",
+          "date": "2026-02-10",
+          "evidence": "journals/finance-seed-issue",
+          "lines": [
+            {"account": "operating-usd", "amount": 150000000, "posting": "finance-seed-issue"},
+            {"account": "paid-in-capital", "amount": -150000000}
+          ]
+        },
+        {
+          "id": "finance-seed-fee",
+          "date": "2026-02-10",
+          "evidence": "journals/finance-seed-fee",
+          "lines": [
+            {"account": "operating-usd", "amount": -3000000, "posting": "finance-seed-fee"},
+            {"account": "paid-in-capital", "amount": 3000000}
+          ]
+        },
+        {
+          "id": "finance-term-interest-202602",
+          "date": "2026-02-28",
+          "evidence": "journals/finance-term-interest-202602",
+          "lines": [
+            {"account": "operating-usd", "amount": -200411, "posting": "finance-term-interest-202602"},
+            {"account": "term-interest", "amount": 200411}
+          ]
+        },
+        {
+          "id": "finance-term-principal-202602",
+          "date": "2026-02-28",
+          "evidence": "journals/finance-term-principal-202602",
+          "lines": [
+            {"account": "operating-usd", "amount": -2500000, "posting": "finance-term-principal-202602"},
+            {"account": "term-debt", "amount": 2500000}
+          ]
+        },
+        {
+          "id": "finance-term-interest-202603",
+          "date": "2026-03-31",
+          "evidence": "journals/finance-term-interest-202603",
+          "lines": [
+            {"account": "operating-usd", "amount": -201712, "posting": "finance-term-interest-202603"},
+            {"account": "term-interest", "amount": 201712}
+          ]
+        },
+        {
+          "id": "finance-term-principal-202603",
+          "date": "2026-03-31",
+          "evidence": "journals/finance-term-principal-202603",
+          "lines": [
+            {"account": "operating-usd", "amount": -2500000, "posting": "finance-term-principal-202603"},
+            {"account": "term-debt", "amount": 2500000}
+          ]
+        },
+        {
+          "id": "eu-q1-receipt",
+          "date": "2026-03-31",
+          "evidence": "journals/eu-q1-receipt",
+          "lines": [
+            {"account": "operating-usd", "amount": 653400, "posting": "eu-q1-receipt"},
+            {"account": "eu-receivable", "amount": -653400}
+          ]
+        },
+        {
+          "id": "atlas-support",
+          "date": "2026-03-31",
+          "evidence": "journals/atlas-support",
+          "lines": [
+            {"account": "eu-receivable", "amount": 110000},
+            {"account": "eu-services", "amount": -110000}
+          ]
+        }
+      ]
+    },
+    {
+      "entity": "entity/atlas-eu",
+      "currency": "EUR",
+      "opening_evidence": "trial/atlas-eu/open",
+      "closing_evidence": "trial/atlas-eu/close",
+      "accounts": [
+        {"id": "operating-eur", "kind": "cash", "opening": 1000000, "closing": 1100000},
+        {
+          "id": "issued-capital",
+          "kind": "capital",
+          "opening": -406000,
+          "closing": -406000,
+          "elimination": {"id": "eu-shares", "counterparty": "entity/atlas", "evidence": "agreements/eu-shares"}
+        },
+        {
+          "id": "parent-payable",
+          "kind": "due_to",
+          "opening": -594000,
+          "closing": -100000,
+          "elimination": {"id": "eu-current", "counterparty": "entity/atlas", "evidence": "agreements/eu-current"}
+        },
+        {"id": "subscriptions", "kind": "revenue", "opening": 0, "closing": -1000000},
+        {"id": "sales-tax", "kind": "liability", "opening": 0, "closing": 0},
+        {"id": "merchant-fees", "kind": "expense", "opening": 0, "closing": 25000},
+        {"id": "delivery", "kind": "expense", "opening": 0, "closing": 275000},
+        {"id": "transfer-fee", "kind": "expense", "opening": 0, "closing": 6000},
+        {
+          "id": "support",
+          "kind": "internal_expense",
+          "opening": 0,
+          "closing": 100000,
+          "elimination": {"id": "eu-services", "counterparty": "entity/atlas", "evidence": "agreements/eu-services"}
+        }
+      ],
+      "journals": [
+        {
+          "id": "eu-q1-sales",
+          "date": "2026-03-31",
+          "evidence": "journals/eu-q1-sales",
+          "lines": [
+            {"account": "operating-eur", "amount": 1100000, "posting": "eu-q1-sales"},
+            {"account": "subscriptions", "amount": -1000000},
+            {"account": "sales-tax", "amount": -100000}
+          ]
+        },
+        {
+          "id": "eu-q1-tax",
+          "date": "2026-03-31",
+          "evidence": "journals/eu-q1-tax",
+          "lines": [
+            {"account": "operating-eur", "amount": -100000, "posting": "eu-q1-tax"},
+            {"account": "sales-tax", "amount": 100000}
+          ]
+        },
+        {
+          "id": "eu-q1-processor",
+          "date": "2026-03-31",
+          "evidence": "journals/eu-q1-processor",
+          "lines": [
+            {"account": "operating-eur", "amount": -25000, "posting": "eu-q1-processor"},
+            {"account": "merchant-fees", "amount": 25000}
+          ]
+        },
+        {
+          "id": "eu-q1-cost",
+          "date": "2026-03-31",
+          "evidence": "journals/eu-q1-cost",
+          "lines": [
+            {"account": "operating-eur", "amount": -275000, "posting": "eu-q1-cost"},
+            {"account": "delivery", "amount": 275000}
+          ]
+        },
+        {
+          "id": "eu-q1-fx-fee",
+          "date": "2026-03-31",
+          "evidence": "journals/eu-q1-fx-fee",
+          "lines": [
+            {"account": "operating-eur", "amount": -6000, "posting": "eu-q1-fx-fee"},
+            {"account": "transfer-fee", "amount": 6000}
+          ]
+        },
+        {
+          "id": "eu-q1-remit",
+          "date": "2026-03-31",
+          "evidence": "journals/eu-q1-remit",
+          "lines": [
+            {"account": "operating-eur", "amount": -594000, "posting": "eu-q1-remit"},
+            {"account": "parent-payable", "amount": 594000}
+          ]
+        },
+        {
+          "id": "eu-support",
+          "date": "2026-03-31",
+          "evidence": "journals/eu-support",
+          "lines": [
+            {"account": "support", "amount": 100000},
+            {"account": "parent-payable", "amount": -100000}
+          ]
+        }
+      ]
+    }
+  ]
+}

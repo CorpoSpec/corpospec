@@ -9,8 +9,11 @@ use ratatui::{Terminal, backend::TestBackend};
 use std::path::PathBuf;
 
 fn load(name: &str) -> App {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples")
+    let path = std::env::var_os("CORPOSPEC_EXAMPLES_ROOT")
+        .map_or_else(
+            || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples"),
+            PathBuf::from,
+        )
         .join(name);
     let mut app = App::new(path, ".corpospec".into());
     load_all(&mut app);

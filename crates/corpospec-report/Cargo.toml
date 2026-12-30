@@ -25,7 +25,11 @@ include = [
     "README.md",
 ]
 
+[features]
+close = ["dep:corpospec-ontology"]
+
 [dependencies]
+corpospec-ontology = { workspace = true, features = ["evidence"], optional = true }
 corpospec-validate.workspace = true
 corpospec-types = { workspace = true, features = ["schema"] }
 serde.workspace = true

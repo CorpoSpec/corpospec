@@ -1,0 +1,18 @@
+{
+  "version": "corpospec.lifecycle/v1",
+  "stages": [
+    {
+      "id": "sell",
+      "title": "Check release status before announcing AI Templates",
+      "after": [],
+      "checks": [
+        {
+          "schema": "product-feature",
+          "scope": "all",
+          "select": [{"field": "id", "value": "product/features/templates"}],
+          "tests": [{"test": "equals", "field": "status", "value": "live"}]
+        }
+      ]
+    }
+  ]
+}

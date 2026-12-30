@@ -114,6 +114,14 @@ fn valid_revision(version: &Semver) -> bool {
         })
 }
 
+fn recorded_task(kind: Kind, version: u8) -> bool {
+    match kind {
+        Kind::ManualTask | Kind::UserTask | Kind::ServiceTask | Kind::BusinessRuleTask => true,
+        Kind::SendTask | Kind::ReceiveTask | Kind::CallActivity => version == 3,
+        _ => false,
+    }
+}
+
 fn graph(map: &ProcessMap, version: u8) -> Result<Graph<'_>, ReplayError> {
     use ReplayError::Map;
     let allow_parallel = version >= 2;
@@ -157,6 +165,19 @@ fn graph(map: &ProcessMap, version: u8) -> Result<Graph<'_>, ReplayError> {
         }
         if node.kind == Kind::StartEvent && start.replace(id).is_some() {
             return Err(Map("Use exactly one start event."));
+        }
+        // A call is a single recorded observation. Validate its reference
+        // without ever following it or invoking the referenced procedure.
+        if version == 3
+            && node.kind == Kind::CallActivity
+            && !node
+                .procedure_ref
+                .as_ref()
+                .is_some_and(|path| valid_ref(path) && path.0.starts_with("operations/sops/"))
+        {
+            return Err(Map(
+                "Give each call activity a local procedure_ref under operations/sops/.",
+            ));
         }
         let role = lanes
             .get(node.lane.as_str())
@@ -204,11 +225,13 @@ fn graph(map: &ProcessMap, version: u8) -> Result<Graph<'_>, ReplayError> {
         let valid = match step.kind {
             Kind::StartEvent => incoming[id] == 0 && step.outgoing.len() == 1,
             Kind::EndEvent => step.outgoing.is_empty(),
-            Kind::ManualTask | Kind::UserTask | Kind::ServiceTask | Kind::BusinessRuleTask => {
-                step.outgoing.len() == 1
-            }
+            kind if recorded_task(kind, version) => step.outgoing.len() == 1,
             Kind::ExclusiveGateway => {
-                step.outgoing.len() >= 2 || (step.outgoing.len() == 1 && returns.contains(id))
+                // A merge needs a recorded exit just like an exclusive choice.
+                // Parallel scope validation rejects concurrent incoming branches.
+                let merge = version == 3 && incoming[id] >= 2;
+                step.outgoing.len() >= 2
+                    || (step.outgoing.len() == 1 && (merge || returns.contains(id)))
             }
             Kind::ParallelGateway if allow_parallel => {
                 matches!((incoming[id], step.outgoing.len()), (1, 2..) | (2.., 1))
@@ -344,6 +367,100 @@ mod tests {
         assert_eq!(
             replay(&map, &log).expect("single-path history").trace,
             complete.trace
+        );
+    }
+
+    #[test]
+    fn v3_observes_communications_and_procedures_only_with_evidence() {
+        let mut map = map();
+        let evidence = PathRef("knowledge/artefacts/record".into());
+        for kind in [Kind::SendTask, Kind::ReceiveTask, Kind::CallActivity] {
+            map.nodes[1].kind = kind;
+            if kind == Kind::CallActivity {
+                map.nodes[1].procedure_ref = Some(PathRef("operations/sops/seal".into()));
+            }
+            let mut log = history(&map);
+            assert!(replay(&map, &log).is_err());
+            log.version = 2;
+            assert!(replay_v2(&map, &log).is_err());
+            log.version = 3;
+            let pending = replay_v3(&map, &log).expect("pending observation");
+            assert_eq!(pending.next[0].node, "seal");
+            assert!(pending.next[0].flows.is_empty());
+            log.events.push(Event {
+                node: "seal",
+                role: &map.lanes[0].role,
+                evidence: &evidence,
+                flow: None,
+            });
+            assert_eq!(replay_v3(&map, &log).expect("observed").end, Some("end"));
+            log.events[0].flow = Some("finish");
+            assert!(replay_v3(&map, &log).is_err());
+        }
+        for reference in [
+            None,
+            Some("operations/sops/.."),
+            Some("operations/processes/other"),
+            Some("operations/sops/"),
+        ] {
+            map.nodes[1].procedure_ref = reference.map(|s| PathRef(s.into()));
+            assert!(graph(&map, 3).is_err());
+        }
+        map.nodes[1].kind = Kind::ScriptTask;
+        assert!(graph(&map, 3).is_err());
+    }
+
+    #[test]
+    fn v3_records_the_outgoing_flow_of_an_exclusive_merge() {
+        let mut map = map();
+        map.nodes[1].kind = Kind::ExclusiveGateway;
+        assert!(graph(&map, 3).is_err(), "not a merge");
+        let mut branch = map.nodes[1].clone();
+        branch.id = "route".into();
+        map.nodes.push(branch);
+        map.flows[0].to = "route".into();
+        for id in ["one", "two"] {
+            map.flows.push(ProcessFlow {
+                id: id.into(),
+                from: "route".into(),
+                to: "seal".into(),
+                condition: None,
+                is_message_flow: false,
+            });
+        }
+        assert!(graph(&map, 1).is_err());
+        assert!(graph(&map, 2).is_err());
+        let first = PathRef("knowledge/artefacts/first".into());
+        let second = PathRef("knowledge/artefacts/second".into());
+        let mut log = History {
+            version: 3,
+            ..history(&map)
+        };
+        log.events.push(Event {
+            node: "route",
+            role: &map.lanes[0].role,
+            evidence: &first,
+            flow: Some("two"),
+        });
+        assert_eq!(
+            replay_v3(&map, &log).expect("confirm merge").next[0].flows,
+            ["finish"]
+        );
+        log.events.push(Event {
+            node: "seal",
+            role: &map.lanes[0].role,
+            evidence: &second,
+            flow: None,
+        });
+        assert!(replay_v3(&map, &log).is_err());
+        log.events[1].flow = Some("one");
+        assert!(replay_v3(&map, &log).is_err());
+        log.events[1].flow = Some("finish");
+        assert_eq!(replay_v3(&map, &log).expect("merged").end, Some("end"));
+        map.nodes[3].kind = Kind::ParallelGateway;
+        assert!(
+            graph(&map, 3).is_err(),
+            "a merge cannot replace a parallel join"
         );
     }
 

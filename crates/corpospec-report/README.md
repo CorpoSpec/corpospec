@@ -1,5 +1,11 @@
 # corpospec-report
 
+The optional `close` feature adds an offline [group close](../corpospec-ontology/CONSOLIDATION.md)
+report. Use `corpospec close --html <new.html>` with the linked programs, book,
+policy, evidence and reference date, or pass an evaluated report to `close::html`.
+Review the control results, individual confirmations and disputes, translations,
+eliminations, financing schedule and expansion scenarios without a network connection.
+
 PDF briefing generator for
 [CorpoSpec](https://corpospec.com) Company as Code repositories.
 

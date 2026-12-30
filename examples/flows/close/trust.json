@@ -1,0 +1,28 @@
+{
+  "version": "corpospec.trust/v1",
+  "book": "atlas-first-quarter",
+  "start": "2026-01-01",
+  "end": "2026-03-31",
+  "entities": [
+    "entity/atlas",
+    "entity/atlas-eu"
+  ],
+  "quorum": 2,
+  "maximum_age_days": 7,
+  "authorities": [
+    {
+      "id": "settlement",
+      "organization": "settlement-group",
+      "public_key_hex": "695cddf653a7b4f2248a9c6f105553d8f306761479bc1e7e693400f42e0fdf70",
+      "valid_from": "2026-01-01",
+      "valid_through": "2026-12-31"
+    },
+    {
+      "id": "counterparty",
+      "organization": "counterparty-group",
+      "public_key_hex": "584adfb05d09d80c5d7e795f6964b7482114257f93d5f350aefc550d2a9cdd44",
+      "valid_from": "2026-01-01",
+      "valid_through": "2026-12-31"
+    }
+  ]
+}
