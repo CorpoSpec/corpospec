@@ -3,7 +3,7 @@ use std::io::Read;
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, ensure};
-use corpospec_bridge::process::{Event, History, State, replay};
+use corpospec_bridge::process::{Enabled, Event, History, ReplayV2, State, replay, replay_v2};
 use corpospec_types::common::{PathRef, Semver};
 use corpospec_types::process_map::ProcessMap;
 use corpospec_validate::{layers::layer2_schema_validation, schemas::all_schemas};
@@ -93,15 +93,7 @@ fn read_log(path: &Path) -> Result<Log> {
         .map_err(|_| anyhow!("Check history fields, types and duplicate keys."))
 }
 
-pub fn run(
-    map: &Path,
-    events: &Path,
-    require_complete: bool,
-    require_end: Option<&str>,
-    format: OutputFormat,
-) -> Result<()> {
-    let map = read_map(map).context("Cannot load the process map.")?;
-    let log = read_log(events).context("Cannot load the event history.")?;
+fn evaluate<'a>(map: &'a ProcessMap, log: &'a Log) -> Result<ReplayV2<'a>> {
     let history = History {
         version: log.version,
         process: &log.process,
@@ -117,14 +109,60 @@ pub fn run(
             })
             .collect(),
     };
-    let result = replay(&map, &history)?;
-    let (status, next, end) = match &result.state {
-        State::Pending { node, role, flows } => (
-            "pending",
-            Some(json!({"node":node,"role":role,"flows":flows})),
-            None,
-        ),
-        State::Complete { end } => ("complete", None, Some(end)),
+    if log.version == 2 {
+        return replay_v2(map, &history).map_err(Into::into);
+    }
+    let result = replay(map, &history)?;
+    let (next, end) = match result.state {
+        State::Pending { node, role, flows } => (vec![Enabled { node, role, flows }], None),
+        State::Complete { end } => (vec![], Some(end)),
+    };
+    Ok(ReplayV2 {
+        trace: result.trace,
+        next,
+        end,
+    })
+}
+
+/// Read the process, revision, entity and last recorded evidence from the
+/// same replay. This checks references and ordering, never actor identity.
+#[cfg(any(unix, test))]
+pub(super) fn verified_end(
+    map: &Path,
+    events: &Path,
+    required: &str,
+) -> Result<(String, String, String, String)> {
+    let map = read_map(map).context("Cannot load the process map.")?;
+    let log = read_log(events).context("Cannot load the event history.")?;
+    let result = evaluate(&map, &log)?;
+    ensure!(
+        result.end == Some(required),
+        "The process did not reach the required terminal node."
+    );
+    let evidence = result
+        .trace
+        .last()
+        .context("Missing terminal evidence.")?
+        .evidence
+        .0
+        .clone();
+    Ok((map.id.0, map.version.0, map.entity.0, evidence))
+}
+
+pub fn run(
+    map: &Path,
+    events: &Path,
+    require_complete: bool,
+    require_end: Option<&str>,
+    format: OutputFormat,
+) -> Result<()> {
+    let map = read_map(map).context("Cannot load the process map.")?;
+    let log = read_log(events).context("Cannot load the event history.")?;
+    let result = evaluate(&map, &log)?;
+    let status = if result.end.is_some() {
+        "complete"
+    } else {
+        "pending"
     };
     match format {
         OutputFormat::Text => {
@@ -135,12 +173,13 @@ pub fn run(
                     step.node, step.role.0, step.evidence.0, step.flow
                 );
             }
-            if let State::Pending { node, role, flows } = &result.state {
+            for Enabled { node, role, flows } in &result.next {
                 println!("Next  {node}  {}", role.0);
                 if !flows.is_empty() {
                     println!("Flows  {}", flows.join(", "));
                 }
-            } else if let Some(id) = end {
+            }
+            if let Some(id) = result.end {
                 println!("End  {id}");
             }
         }
@@ -148,22 +187,90 @@ pub fn run(
             let trace: Vec<_> = result.trace.iter().map(|step| json!({
                 "node": step.node, "role": step.role, "evidence": step.evidence, "flow": step.flow
             })).collect();
+            let mut next: Vec<_> = result
+                .next
+                .iter()
+                .map(|step| {
+                    json!({
+                        "node": step.node, "role": step.role, "flows": step.flows
+                    })
+                })
+                .collect();
+            let next = if log.version == 1 {
+                next.pop().unwrap_or(Value::Null)
+            } else {
+                Value::Array(next)
+            };
             output::render(
                 &json!({
                     "version": log.version, "process": map.id, "revision": map.version,
-                    "status":status, "trace":trace, "next":next, "end":end
+                    "status":status, "trace":trace, "next":next, "end":result.end
                 }),
                 format,
             )?;
         }
     }
     ensure!(
-        !require_complete || end.is_some(),
+        !require_complete || result.end.is_some(),
         "The process is pending."
     );
     ensure!(
-        require_end.is_none_or(|id| end.copied() == Some(id)),
+        require_end.is_none_or(|id| result.end == Some(id)),
         "The process did not reach the required terminal node."
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn verifies_terminal_evidence_from_the_same_loaded_snapshot() -> Result<()> {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/flows");
+        let map = fixtures.join("parallel-release.yaml");
+        let events = fixtures.join("parallel-release.json");
+        assert_eq!(
+            verified_end(&map, &events, "released")?,
+            (
+                "operations/processes/parallel-release".into(),
+                "1.0.0".into(),
+                "entity/store".into(),
+                "knowledge/artefacts/review-42".into()
+            )
+        );
+        assert!(verified_end(&map, &events, "held").is_err());
+        let mut history: Value = serde_json::from_slice(&fs::read(&events)?)?;
+        history["events"] = json!([]);
+        let dir = tempfile::tempdir()?;
+        let missing = dir.path().join("pending.json");
+        fs::write(&missing, history.to_string())?;
+        assert!(verified_end(&map, &missing, "released").is_err());
+
+        let guide = include_str!("../../../corpospec-bridge/PROCESS.md");
+        let block = |marker| {
+            guide
+                .split_once(marker)
+                .expect("sample")
+                .1
+                .split_once("```")
+                .expect("end of sample")
+                .0
+        };
+        let source = dir.path().join("map.yaml");
+        fs::write(&source, block("```yaml"))?;
+        fs::write(&missing, block("```json"))?;
+        assert_eq!(
+            verified_end(&source, &missing, "release")?.0,
+            "operations/processes/release"
+        );
+        assert!(verified_end(&source, &missing, "hold").is_err());
+        fs::write(
+            &source,
+            block("```yaml").replace("entity/sample", "entity/.."),
+        )?;
+        assert!(verified_end(&source, &missing, "release").is_err());
+        Ok(())
+    }
 }

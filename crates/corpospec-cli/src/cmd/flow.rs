@@ -1,4 +1,4 @@
-mod facts;
+pub(super) mod facts;
 
 use std::collections::BTreeMap;
 use std::fs::{File, symlink_metadata};
@@ -57,7 +57,7 @@ struct Report<'a> {
     alternatives: Vec<Delta<'a>>,
 }
 
-fn load(path: &Path) -> Result<Flow> {
+pub(super) fn load(path: &Path) -> Result<Flow> {
     const MAX: u64 = 1024 * 1024;
     let input: Box<dyn Read> = if path == Path::new("-") {
         Box::new(io::stdin().lock())

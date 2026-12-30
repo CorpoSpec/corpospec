@@ -62,10 +62,10 @@ enum Token {
     Apply(Operator),
 }
 
-pub(super) struct Expression(Vec<Token>);
+pub(crate) struct Expression(Vec<Token>);
 
 impl Expression {
-    pub(super) fn compile(
+    pub(crate) fn compile(
         source: &Amount,
         indices: Option<&BTreeMap<&str, usize>>,
         resolve: &mut impl FnMut(&Fact) -> Result<u64, FlowError>,
@@ -122,7 +122,7 @@ impl Expression {
         Ok(Self(code))
     }
 
-    pub(super) fn evaluate(&self, balances: &[u64]) -> Result<u64, FlowError> {
+    pub(crate) fn evaluate(&self, balances: &[u64]) -> Result<u64, FlowError> {
         if let [Token::Constant(n)] = self.0.as_slice() {
             return Ok(*n);
         }

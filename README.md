@@ -32,6 +32,20 @@ cargo run --locked -p corpospec-ontology --example dispatch |
 The [Rust component](crates/corpospec-ontology/examples/dispatch.rs) generates the courier scenarios.
 The CLI interprets only the versioned program. It never discovers or launches scripts in a company repository.
 
+## Verify a shipment
+
+The [distribution model](crates/corpospec-ontology/GROUP.md) moves kits and cash between two entities.
+Match the store's [observed payments](crates/corpospec-ontology/RECONCILE.md) and check the parallel packing and inspection history.
+
+```sh
+cargo build --locked -p corpospec-cli
+target/debug/corpospec group run examples/flows/group-distribution.json
+target/debug/corpospec group reconcile examples/flows/group-distribution.json examples/flows/group-store-ledger.json
+target/debug/corpospec process examples/flows/parallel-release.yaml examples/flows/parallel-release.json --require-end released
+```
+
+These commands have no external effects. [Dispatch](crates/corpospec-ontology/DISPATCH.md) requires a separately approved action, the trusted process snapshot and a local adapter.
+
 ## Workspace
 
 | Crate | Purpose |

@@ -12,7 +12,15 @@ corpospec report coverage <root>
 corpospec flow run <program.json|-> [--corpospec-dir <dir>]
 corpospec flow compare <program.json|-> [--corpospec-dir <dir>]
 corpospec flow schema
+corpospec group run <group.json|->
+corpospec group compile <group.json|->
+corpospec group reconcile <group.json|-> <ledger.json|->
+corpospec group schema
+corpospec reconcile <flow.json|-> <ledger.json|-> [--corpospec-dir <dir>]
+corpospec reconcile --schema
 corpospec process <map.yaml> <events.json> [--require-complete] [--require-end <id>]
+corpospec dispatch <action.json> --control <operator-dir> [--execute | --recover]
+corpospec dispatch --schema
 corpospec simulate <root>                    # financial simulation
 corpospec runway <root>                      # cash-runway projection
 corpospec dilution <root> --investment <eur> --pre-money <eur>
@@ -31,6 +39,7 @@ output where the subcommand supports it.
 
 See [value flows](../corpospec-ontology/FLOW.md) for executable programs, data bindings and comparisons.
 See [process replay](../corpospec-bridge/PROCESS.md) for role checks, decision branches and pending work.
+See [groups](../corpospec-ontology/GROUP.md), [reconciliation](../corpospec-ontology/RECONCILE.md) and [dispatch](../corpospec-ontology/DISPATCH.md) for cross-entity operation, ledger checks and the adapter contract.
 
 ## Examples
 

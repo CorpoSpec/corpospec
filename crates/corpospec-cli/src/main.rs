@@ -50,6 +50,12 @@ enum Commands {
         command: cmd::flow::Command,
     },
 
+    /// Reconcile projected movements, transaction plans and recorded payments
+    Reconcile(cmd::reconcile::Args),
+
+    /// Compose owner flows with atomic intercompany transfers
+    Group(cmd::group::Args),
+
     /// Replay evidence against an approved process map
     Process {
         /// CorpoSpec process map (YAML)
@@ -63,6 +69,9 @@ enum Commands {
         #[arg(long)]
         require_end: Option<String>,
     },
+
+    /// Verify and deliver one approved action to a local adapter
+    Dispatch(cmd::dispatch::Args),
 
     /// Financial simulation
     Simulate {
@@ -274,6 +283,8 @@ fn main() -> ExitCode {
         },
 
         Commands::Flow { command } => cmd::flow::run(command, format),
+        Commands::Group(args) => cmd::group::run(args, format),
+        Commands::Reconcile(args) => cmd::reconcile::run(args, format),
         Commands::Process {
             map,
             events,
@@ -287,6 +298,7 @@ fn main() -> ExitCode {
             format,
         ),
 
+        Commands::Dispatch(args) => cmd::dispatch::run(args, format),
         Commands::Simulate {
             root,
             corpospec_dir,

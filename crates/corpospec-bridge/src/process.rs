@@ -1,4 +1,4 @@
-//! Replay an ordered history against an approved, single-path process map.
+//! Replay an ordered history against an approved process map.
 //!
 //! The engine checks recorded claims. It cannot authenticate an actor, issue
 //! an approval, resolve evidence or perform an action. See PROCESS.md.
@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use corpospec_types::common::{PathRef, Semver};
 use corpospec_types::process_map::{BpmnNodeKind as Kind, ProcessMap, ProcessMapStatus};
 use thiserror::Error;
+
+mod parallel;
+pub use parallel::{Enabled, ReplayV2, replay_v2};
 
 /// A history binds every observation to one revision of one process.
 #[derive(Clone, Debug)]
@@ -59,7 +62,7 @@ pub struct Replay<'a> {
 pub enum ReplayError {
     #[error("Invalid process map. {0}")]
     Map(&'static str),
-    #[error("Expected history version 1 for the supplied process and revision.")]
+    #[error("Check the history version, process ID and revision.")]
     History,
     #[error("Invalid event {ordinal}. {reason}")]
     Event {
@@ -77,6 +80,7 @@ struct Step<'a> {
 struct Graph<'a> {
     first: &'a str,
     steps: BTreeMap<&'a str, Step<'a>>,
+    joins: BTreeMap<&'a str, usize>,
 }
 
 fn valid_ref(path: &PathRef) -> bool {
@@ -107,7 +111,7 @@ fn valid_revision(version: &Semver) -> bool {
         })
 }
 
-fn graph(map: &ProcessMap) -> Result<Graph<'_>, ReplayError> {
+fn graph(map: &ProcessMap, allow_parallel: bool) -> Result<Graph<'_>, ReplayError> {
     use ReplayError::Map;
     if map.status != ProcessMapStatus::Approved {
         return Err(Map("Supply an approved map."));
@@ -118,10 +122,17 @@ fn graph(map: &ProcessMap) -> Result<Graph<'_>, ReplayError> {
     {
         return Err(Map("Check the process PathRef and revision."));
     }
+    if !valid_ref(&map.entity) || !map.entity.0.starts_with("entity/") {
+        return Err(Map("Expected a local entity PathRef."));
+    }
     let mut lanes = BTreeMap::new();
     for lane in &map.lanes {
         if !valid_id(&lane.id) || lanes.insert(lane.id.as_str(), &lane.role).is_some() {
             return Err(Map("Use distinct lane IDs."));
+        }
+        // A pending v2 report repeats the lane role for every enabled node.
+        if allow_parallel && lane.role.0.len() > 256 {
+            return Err(Map("Limit each version 2 lane role to 256 bytes."));
         }
         if !valid_ref(&lane.role)
             || !(lane.role.0.starts_with("people/roles/")
@@ -188,6 +199,9 @@ fn graph(map: &ProcessMap) -> Result<Graph<'_>, ReplayError> {
                 step.outgoing.len() == 1
             }
             Kind::ExclusiveGateway => step.outgoing.len() >= 2,
+            Kind::ParallelGateway if allow_parallel => {
+                matches!((incoming[id], step.outgoing.len()), (1, 2..) | (2.., 1))
+            }
             _ => return Err(Map("Unsupported node kind.")),
         };
         if !valid {
@@ -202,9 +216,9 @@ fn graph(map: &ProcessMap) -> Result<Graph<'_>, ReplayError> {
     // Kahn's algorithm starts at the sole start. Every node must be
     // reachable, including branches outside the observed history.
     let mut ready = vec![start];
-    let mut visited = 0;
+    let mut order = Vec::new();
     while let Some(id) = ready.pop() {
-        visited += 1;
+        order.push(id);
         for target in steps[id].outgoing.values() {
             let count = incoming
                 .get_mut(target)
@@ -215,68 +229,40 @@ fn graph(map: &ProcessMap) -> Result<Graph<'_>, ReplayError> {
             }
         }
     }
-    if visited != steps.len() {
+    if order.len() != steps.len() {
         return Err(Map("Remove cycles and disconnected nodes."));
     }
-    Ok(Graph { first, steps })
+    let joins = if allow_parallel {
+        parallel::validate(&steps, &order)?
+    } else {
+        BTreeMap::new()
+    };
+    Ok(Graph {
+        first,
+        steps,
+        joins,
+    })
 }
 
 /// Validate the entire map, then replay an ordered prefix without side effects.
 /// Invalid records return an error with a one-based event ordinal. No partial
 /// trace is returned on errors.
 pub fn replay<'a>(map: &'a ProcessMap, history: &History<'a>) -> Result<Replay<'a>, ReplayError> {
-    if history.version != 1 || history.process != &map.id || history.revision != &map.version {
-        return Err(ReplayError::History);
-    }
-    let graph = graph(map)?;
-    let mut node = graph.first;
-    let mut trace = Vec::new();
-    for (index, event) in history.events.iter().enumerate() {
-        let invalid = |reason| ReplayError::Event {
-            ordinal: index + 1,
-            reason,
-        };
-        let step = &graph.steps[node];
-        if step.kind == Kind::EndEvent {
-            return Err(invalid("The process has already ended."));
+    let mut result = parallel::evaluate(map, history, 1)?;
+    let state = match result.end {
+        Some(end) => State::Complete { end },
+        None => {
+            let Enabled { node, role, flows } = result
+                .next
+                .pop()
+                .ok_or(ReplayError::Map("Missing next step."))?;
+            State::Pending { node, role, flows }
         }
-        if event.node != node {
-            return Err(invalid("Record the next node in sequence."));
-        }
-        if event.role != step.role {
-            return Err(invalid("The role must match the node's lane."));
-        }
-        if !valid_ref(event.evidence) {
-            return Err(invalid("Supply a local evidence PathRef."));
-        }
-        let (&flow, &target) = match (step.kind, event.flow) {
-            (Kind::ExclusiveGateway, Some(id)) => step.outgoing.get_key_value(id),
-            (Kind::ExclusiveGateway, None) | (_, Some(_)) => None,
-            (_, None) => step.outgoing.first_key_value(),
-        }
-        .ok_or_else(|| invalid("Select a declared outgoing flow only at an exclusive gateway."))?;
-        trace.push(Transition {
-            node,
-            role: step.role,
-            evidence: event.evidence,
-            flow,
-        });
-        node = target;
-    }
-    let step = &graph.steps[node];
-    let state = match step.kind {
-        Kind::EndEvent => State::Complete { end: node },
-        _ => State::Pending {
-            node,
-            role: step.role,
-            flows: if step.kind == Kind::ExclusiveGateway {
-                step.outgoing.keys().copied().collect()
-            } else {
-                vec![]
-            },
-        },
     };
-    Ok(Replay { trace, state })
+    Ok(Replay {
+        trace: result.trace,
+        state,
+    })
 }
 
 #[cfg(test)]
@@ -312,6 +298,40 @@ mod tests {
             revision: &map.version,
             events: vec![],
         }
+    }
+
+    #[test]
+    fn versioned_entry_points_reject_mismatches_and_share_single_path_rules() {
+        let map = map();
+        let mut log = history(&map);
+        assert!(replay_v2(&map, &log).is_err());
+        log.version = 2;
+        assert!(replay(&map, &log).is_err());
+        let state = replay_v2(&map, &log).expect("pending seal task");
+        assert_eq!(state.end, None);
+        assert_eq!(
+            state.next,
+            [Enabled {
+                node: "seal",
+                role: &map.lanes[0].role,
+                flows: vec![]
+            }]
+        );
+        let evidence = PathRef("knowledge/artefacts/seal-1".into());
+        log.events.push(Event {
+            node: "seal",
+            role: &map.lanes[0].role,
+            evidence: &evidence,
+            flow: None,
+        });
+        let complete = replay_v2(&map, &log).expect("terminal");
+        assert_eq!(complete.end, Some("end"));
+        assert!(complete.next.is_empty());
+        log.version = 1;
+        assert_eq!(
+            replay(&map, &log).expect("single-path history").trace,
+            complete.trace
+        );
     }
 
     #[test]

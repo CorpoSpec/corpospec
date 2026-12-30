@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "process": "operations/processes/parallel-release",
+  "revision": "1.0.0",
+  "events": [
+    {"node": "weigh", "role": "people/roles/packer", "evidence": "knowledge/artefacts/weight-42"},
+    {"node": "papers", "role": "people/roles/dispatcher", "evidence": "knowledge/artefacts/manifest-42"},
+    {"node": "seal", "role": "people/roles/inspector", "evidence": "knowledge/artefacts/seal-42"},
+    {"node": "record", "role": "people/roles/inspector", "evidence": "knowledge/artefacts/inspection-42"},
+    {"node": "route", "role": "people/roles/dispatcher", "flow": "dispatch", "evidence": "knowledge/artefacts/review-42"}
+  ]
+}

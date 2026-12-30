@@ -1,0 +1,70 @@
+{
+  "version": "corpospec.group/v1",
+  "id": "distribution",
+  "entities": [
+    {
+      "version": "corpospec.flow/v1",
+      "id": "factory",
+      "period_unit": "day",
+      "stocks": [
+        {"id": "cash", "unit": "USD", "opening": 0},
+        {"id": "parts", "unit": "units", "opening": 4},
+        {"id": "kits", "unit": "units", "opening": 0}
+      ],
+      "rules": [
+        {
+          "id": "assemble",
+          "limit": 2,
+          "inputs": [{"stock": "parts", "amount": 1}],
+          "outputs": [{"stock": "kits", "amount": 1}]
+        }
+      ],
+      "scenarios": [
+        {"id": "current", "periods": 3},
+        {"id": "extra-cash", "periods": 3}
+      ]
+    },
+    {
+      "version": "corpospec.flow/v1",
+      "id": "store",
+      "period_unit": "day",
+      "stocks": [
+        {"id": "cash", "unit": "USD", "opening": 5, "renew": false},
+        {"id": "kits", "unit": "units", "opening": 0},
+        {"id": "orders", "unit": "orders", "opening": 4},
+        {"id": "sold", "unit": "units", "opening": 0}
+      ],
+      "rules": [
+        {
+          "id": "retail",
+          "limit": {"calc": [{"balance": "orders"}, {"literal": 2}, "min"]},
+          "inputs": [{"stock": "orders", "amount": 1}, {"stock": "kits", "amount": 1}],
+          "outputs": [{"stock": "cash", "amount": 8}, {"stock": "sold", "amount": 1}]
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "current",
+          "periods": 3,
+          "checks": [{"period": 3, "stock": "sold", "min": 3}]
+        },
+        {
+          "id": "extra-cash",
+          "periods": 3,
+          "events": [{"period": 1, "stock": "cash", "add": 1}],
+          "checks": [{"period": 3, "stock": "sold", "min": 4}]
+        }
+      ]
+    }
+  ],
+  "transfers": [
+    {
+      "id": "supply",
+      "from": "factory",
+      "to": "store",
+      "limit": 2,
+      "send": [{"stock": "kits", "amount": 1}],
+      "receive": [{"stock": "cash", "amount": 3}]
+    }
+  ]
+}

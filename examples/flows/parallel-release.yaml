@@ -1,0 +1,41 @@
+id: operations/processes/parallel-release
+entity: entity/store
+name: Shipment release
+description: Check the package and prepare dispatch papers before routing a shipment.
+status: approved
+owner: people/team/supervisor
+version: 1.0.0
+lanes:
+  - {id: shipping, label: Shipping, role: people/roles/dispatcher}
+  - {id: quality, label: Inspection, role: people/roles/inspector}
+  - {id: warehouse, label: Warehouse, role: people/roles/packer}
+nodes:
+  - {id: start, label: Packed, kind: start_event, lane: warehouse}
+  - {id: prepare, label: Start checks and paperwork, kind: parallel_gateway, lane: shipping}
+  - {id: papers, label: Prepare manifest, kind: user_task, lane: shipping}
+  - {id: inspect, label: Begin checks, kind: parallel_gateway, lane: quality}
+  - {id: seal, label: Check seal, kind: manual_task, lane: quality}
+  - {id: weigh, label: Weigh package, kind: manual_task, lane: warehouse}
+  - {id: checked, label: Receive both readings, kind: parallel_gateway, lane: quality}
+  - {id: record, label: Record inspection, kind: user_task, lane: quality}
+  - {id: prepared, label: Receive manifest and record, kind: parallel_gateway, lane: shipping}
+  - {id: route, label: Review shipment, kind: exclusive_gateway, lane: shipping}
+  - {id: released, label: Ready for dispatch, kind: end_event, lane: shipping}
+  - {id: held, label: Rework required, kind: end_event, lane: warehouse}
+flows:
+  - {id: begin, from: start, to: prepare, is_message_flow: false}
+  - {id: manifest, from: prepare, to: papers, is_message_flow: false}
+  - {id: checks, from: prepare, to: inspect, is_message_flow: false}
+  - {id: visual, from: inspect, to: seal, is_message_flow: false}
+  - {id: mass, from: inspect, to: weigh, is_message_flow: false}
+  - {id: observed, from: seal, to: checked, is_message_flow: false}
+  - {id: measured, from: weigh, to: checked, is_message_flow: false}
+  - {id: readings, from: checked, to: record, is_message_flow: false}
+  - {id: inspection, from: record, to: prepared, is_message_flow: false}
+  - {id: paperwork, from: papers, to: prepared, is_message_flow: false}
+  - {id: review, from: prepared, to: route, is_message_flow: false}
+  - {id: dispatch, from: route, to: released, is_message_flow: false}
+  - {id: rework, from: route, to: held, is_message_flow: false}
+control_basis: Shipment inspection and manifest review
+last_modeled_on: "2026-03-01"
+next_review_due: "2027-03-01"

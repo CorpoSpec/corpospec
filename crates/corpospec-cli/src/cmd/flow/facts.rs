@@ -14,7 +14,7 @@ use crate::cmd::yaml::Budget;
 const MAX_SOURCE_BYTES: u64 = 256 * 1024;
 const MAX_SOURCES: usize = 256;
 
-pub(super) struct Repository {
+pub(crate) struct Repository {
     dir: PathBuf,
     documents: BTreeMap<String, Value>,
     remaining: u64,
@@ -22,7 +22,7 @@ pub(super) struct Repository {
 }
 
 impl Repository {
-    pub(super) fn new(dir: &Path) -> Self {
+    pub(crate) fn new(dir: &Path) -> Self {
         Self {
             // A trailing slash or "/." makes lstat follow a terminal symlink.
             dir: dir.components().collect(),
@@ -32,7 +32,7 @@ impl Repository {
         }
     }
 
-    pub(super) fn resolve(&mut self, document: &str, pointer: &str) -> Result<u64> {
+    pub(crate) fn resolve(&mut self, document: &str, pointer: &str) -> Result<u64> {
         ensure!(
             !document.contains(':') && validate_path_ref_shape(document).is_ok(),
             "Use a local PathRef for each fact source."
