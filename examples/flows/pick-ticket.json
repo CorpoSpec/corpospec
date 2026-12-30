@@ -1,0 +1,24 @@
+{
+  "version": "corpospec.action/v1",
+  "id": "pick-42",
+  "entity": "entity/store",
+  "adapter": "warehouse",
+  "operation": "create-pick-ticket",
+  "resource": "operations/orders/order-42",
+  "unit": "kits",
+  "quantity": 1,
+  "process": "operations/processes/parallel-release",
+  "revision": "1.0.0",
+  "end": "released",
+  "evidence": "knowledge/artefacts/review-42",
+  "settlement": {
+    "group": "distribution",
+    "scenario": "current",
+    "stock": "store--cash",
+    "account": "financials/accounts/operating",
+    "unit": "USD",
+    "line": "sales-2",
+    "period": 2,
+    "amount": 8
+  }
+}

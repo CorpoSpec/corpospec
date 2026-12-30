@@ -5,8 +5,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-mod calculation;
-mod engine;
+pub(crate) mod calculation;
+pub(crate) mod engine;
 
 pub use calculation::{Calculation, Instruction, Operator};
 

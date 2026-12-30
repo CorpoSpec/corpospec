@@ -1,0 +1,48 @@
+{
+  "version": "corpospec.reconcile/v1",
+  "flow": "distribution",
+  "scenario": "current",
+  "entity": "entity/store",
+  "account": "financials/accounts/operating",
+  "unit": "USD",
+  "stock": "store--cash",
+  "expected": [
+    {"id": "supply-1", "period": 1, "amount": -3},
+    {"id": "sales-2", "period": 2, "amount": 8},
+    {"id": "supply-2", "period": 2, "amount": -6},
+    {"id": "sales-3", "period": 3, "amount": 16},
+    {"id": "supply-3", "period": 3, "amount": -3}
+  ],
+  "recorded": [
+    {
+      "id": "line-1", "expected_id": "supply-1", "period": 1, "amount": -3,
+      "entity": "entity/store", "account": "financials/accounts/operating", "unit": "USD",
+      "evidence": "financials/subledger/bank-transactions/101"
+    },
+    {
+      "id": "line-2", "expected_id": "sales-2", "period": 2, "amount": 8,
+      "entity": "entity/store", "account": "financials/accounts/operating", "unit": "USD",
+      "evidence": "financials/subledger/bank-transactions/102"
+    },
+    {
+      "id": "line-3", "expected_id": "supply-2", "period": 2, "amount": -6,
+      "entity": "entity/store", "account": "financials/accounts/operating", "unit": "USD",
+      "evidence": "financials/subledger/bank-transactions/103"
+    },
+    {
+      "id": "line-4", "expected_id": "sales-3", "period": 3, "amount": 8,
+      "entity": "entity/store", "account": "financials/accounts/operating", "unit": "USD",
+      "evidence": "financials/subledger/bank-transactions/104"
+    },
+    {
+      "id": "line-5", "expected_id": "sales-3", "period": 3, "amount": 8,
+      "entity": "entity/store", "account": "financials/accounts/operating", "unit": "USD",
+      "evidence": "financials/subledger/bank-transactions/105"
+    },
+    {
+      "id": "line-6", "expected_id": "supply-3", "period": 3, "amount": -3,
+      "entity": "entity/store", "account": "financials/accounts/operating", "unit": "USD",
+      "evidence": "financials/subledger/bank-transactions/106"
+    }
+  ]
+}

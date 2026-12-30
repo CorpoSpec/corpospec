@@ -187,5 +187,7 @@ Use the smallest time interval that preserves the decision and the smallest unit
 | Can a grant fund a programme? | Restricted funds, eligible units, reporting milestones | Units delivered and restricted balance |
 | Does a service meet an energy budget? | Energy input, volume, waste and recovered output | Output target and resource ceiling together |
 
-The reference cases cover deterministic quantities and single-path histories. They do not model probability distributions, prove regulatory compliance or optimize schedules.
+The [group model](GROUP.md) composes deterministic flows across entities. [Reconciliation](RECONCILE.md) matches observed transactions.
+Process replay supports single paths and parallel branches. [Dispatch](DISPATCH.md) is a separate operator command.
+These cases do not model probability distributions, prove regulatory compliance or optimize schedules.
 For closed-loop validation, compare period checks against independently observed outcomes. Preserve the differences when revising assumptions.

@@ -1,0 +1,42 @@
+{
+  "version": "corpospec.reconcile/v1",
+  "flow": "kit-assembly",
+  "scenario": "regular",
+  "entity": "entity/workshop",
+  "account": "financials/accounts/receipts",
+  "unit": "USD-cent",
+  "stock": "cash",
+  "expected": [
+    {"id": "sale-a", "period": 2, "amount": 3200},
+    {"id": "sale-b", "period": 2, "amount": 3200},
+    {"id": "sale-c", "period": 3, "amount": 6400},
+    {"id": "sale-d", "period": 4, "amount": 6400}
+  ],
+  "recorded": [
+    {
+      "id": "entry-1", "expected_id": "sale-a", "period": 2, "amount": 1200,
+      "entity": "entity/workshop", "account": "financials/accounts/receipts", "unit": "USD-cent",
+      "evidence": "financials/subledger/bank-transactions/001"
+    },
+    {
+      "id": "entry-2", "expected_id": "sale-a", "period": 2, "amount": 2000,
+      "entity": "entity/workshop", "account": "financials/accounts/receipts", "unit": "USD-cent",
+      "evidence": "financials/subledger/bank-transactions/002"
+    },
+    {
+      "id": "entry-3", "expected_id": "sale-b", "period": 2, "amount": 3200,
+      "entity": "entity/workshop", "account": "financials/accounts/receipts", "unit": "USD-cent",
+      "evidence": "financials/subledger/bank-transactions/003"
+    },
+    {
+      "id": "entry-4", "expected_id": "sale-c", "period": 3, "amount": 6400,
+      "entity": "entity/workshop", "account": "financials/accounts/receipts", "unit": "USD-cent",
+      "evidence": "financials/subledger/bank-transactions/004"
+    },
+    {
+      "id": "entry-5", "expected_id": "sale-d", "period": 4, "amount": 6400,
+      "entity": "entity/workshop", "account": "financials/accounts/receipts", "unit": "USD-cent",
+      "evidence": "financials/subledger/bank-transactions/005"
+    }
+  ]
+}

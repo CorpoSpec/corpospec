@@ -136,7 +136,7 @@ impl Flow {
         Ok(runs)
     }
 
-    fn validate_shape(&self) -> Result<(), FlowError> {
+    pub(crate) fn validate_shape(&self) -> Result<(), FlowError> {
         identifier(&self.id)?;
         identifier(&self.period_unit)?;
         unique(self.stocks.iter().map(|s| s.id.as_str()), "stocks", 512)?;
@@ -334,7 +334,7 @@ fn check_period(period: u32, scenario: &Scenario) -> Result<(), FlowError> {
     Ok(())
 }
 
-fn identifier(name: &str) -> Result<(), FlowError> {
+pub(crate) fn identifier(name: &str) -> Result<(), FlowError> {
     if name.is_empty()
         || name.len() > 64
         || name.starts_with('-')
@@ -367,8 +367,7 @@ fn unique<'a>(
     Ok(())
 }
 
-fn validate_fact(fact: &Fact) -> Result<(), FlowError> {
-    let doc = &fact.document;
+pub(crate) fn path_ref(doc: &str) -> Result<(), FlowError> {
     if doc.len() > 256
         || !doc.contains('/')
         || doc.split('/').any(|p| {
@@ -381,6 +380,11 @@ fn validate_fact(fact: &Fact) -> Result<(), FlowError> {
     {
         return Err(Invalid("expected a local document PathRef".into()));
     }
+    Ok(())
+}
+
+fn validate_fact(fact: &Fact) -> Result<(), FlowError> {
+    path_ref(&fact.document)?;
     let ptr = &fact.pointer;
     if ptr.len() > 512
         || !ptr.starts_with('/')

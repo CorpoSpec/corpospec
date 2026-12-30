@@ -1,14 +1,15 @@
-# Process replay v1
+# Process replay
 
 Check one case against a specific revision of an approved [process map](../../schemas/process-map.schema.json).
-The command follows one path through a directed acyclic graph. Each observation cites evidence and the role recorded for that step.
+Each observation cites evidence and the role recorded for that step.
+Use history version 1 for a single path or [version 2](#parallel-work-in-version-2) for independent work that must converge.
 
 ```sh
 cargo run --locked -p corpospec-cli -- process release.yaml events.json --format json --require-complete
 cargo test --locked -p corpospec-cli --test process
 ```
 
-## Example
+## Single path in version 1
 
 Save this batch inspection map as `release.yaml`.
 
@@ -65,10 +66,10 @@ Save the observations for one batch as `events.json`.
 The example ends at `release`. Changing `pass` to `fail` ends at `hold`.
 Both histories are complete. Add `--require-end release` to fail on a pending history or a batch routed to rework. Removing the second event leaves `route` pending with two choices, `fail` and `pass`.
 
-## Contract
+## Version 1 contract
 
 - Supply two regular files, each at most 1 MiB. The CLI rejects duplicate and unknown fields. It bounds YAML expansion.
-- Use an `approved` map under `operations/processes/`. Match its PathRef and numeric `MAJOR.MINOR.PATCH` version exactly in the history.
+- Use an `approved` map under `operations/processes/` with a local `entity/` reference. Match its PathRef and numeric `MAJOR.MINOR.PATCH` version exactly in the history.
 - Give lanes, nodes and flows unique IDs within each group. IDs use ASCII letters, digits, dots, underscores or hyphens.
 - Connect every node to one start through sequence flows. The start has no incoming flows and exactly one outgoing flow.
   Every path includes a recorded step and reaches an end. Ends have no outgoing flows.
@@ -80,7 +81,7 @@ Both histories are complete. Add `--require-end release` to fail on a pending hi
   An exclusive gateway has at least two outgoing flows. Record the chosen outgoing flow ID.
   Conditions may describe gateway branches. The engine never evaluates their text.
 
-## Results and limits
+## Version 1 results
 
 JSON and YAML include `version`, `process`, `revision`, `status`, `trace`, `next` and `end`.
 Each trace entry carries the node, role, evidence and traversed flow, including automatic task transitions.
@@ -93,3 +94,45 @@ Invalid histories fail without a partial trace. Rust applications can call [`cor
 
 Replay checks the order and shape of recorded claims. It cannot verify identities, open evidence, authorize work or dispatch tasks.
 Keep source records and histories in a trusted, versioned store. Review evidence separately and inspect the terminal outcome before making a decision.
+
+## Parallel work in version 2
+
+The [shipment map](../../examples/flows/parallel-release.yaml) and [observations](../../examples/flows/parallel-release.json)
+demonstrate a release that depends on both paperwork and inspection.
+Replay them from the workspace root.
+
+```sh
+cargo run --locked -p corpospec-cli -- process examples/flows/parallel-release.yaml \
+  examples/flows/parallel-release.json --format json --require-end released
+cargo test --locked -p corpospec-cli --test process_parallel
+```
+
+Set the history's `version` to `2`. Keep `revision` equal to the map's own semantic version.
+All version 1 rules apply, with the following additions.
+
+- Limit each lane's role PathRef to 256 bytes. A pending report repeats that role for every enabled node.
+- The `parallel_gateway` node kind has two forms. A fork has one incoming flow and at least two outgoing flows.
+  A join has at least two incoming flows and one outgoing flow.
+- A fork enables every branch. A join waits for one arrival from each sibling of exactly one fork.
+  Nest forks inside branches and close the inner fork first. Every branch requires a recorded step.
+- Exclusive choices inside a branch must converge before the join, for example at a shared review task.
+  Branches cannot cross, skip a join or reach an end while a fork remains open.
+  Replay checks the complete graph, including choices absent from the history.
+- Parallel gateways transition automatically. Record only tasks and exclusive decisions.
+  Events on independent branches may interleave. Each observation must name a currently enabled node and match its lane.
+  Repeated events fail even if another branch is still active.
+- `next` is an array of enabled observations in ascending node ID order. Each entry contains `node`, `role` and `flows`.
+  Only exclusive gateways offer flow choices. A complete case has an empty array and a terminal `end`.
+  The trace keeps the recorded order. A valid partial history never counts as completion.
+
+| Recorded observations in the example | Enabled next |
+| --- | --- |
+| None | `papers`, `seal`, `weigh` |
+| `weigh` | `papers`, `seal` |
+| `weigh`, `papers` | `seal` |
+| `weigh`, `papers`, `seal` | `record` |
+| All four tasks | `route` with `dispatch` and `rework` choices |
+
+Place a recorded decision after the join when the final evidence must identify one specific review.
+A join alone identifies no reviewer. Either sibling may arrive last.
+Rust callers use [`replay_v2`](src/process/parallel.rs) for version 2. The original `replay` entry point accepts version 1 only.
