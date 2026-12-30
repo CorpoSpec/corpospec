@@ -29,6 +29,11 @@ pub fn replay_v3<'a>(
     map: &'a ProcessMap,
     history: &History<'a>,
 ) -> Result<ReplayV3<'a>, ReplayError> {
+    if !super::valid_ref(&map.owner) || !map.owner.0.starts_with("people/team/") {
+        return Err(Map(
+            "Assign the process to a local person under people/team/.",
+        ));
+    }
     if map.nodes.len() > 2048 || map.flows.len() > 8192 {
         return Err(Map("Version 3 allows up to 2,048 nodes and 8,192 flows."));
     }

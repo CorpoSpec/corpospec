@@ -98,6 +98,8 @@ fn rejects_stale_evidence_skipped_work_and_excess_visits_without_partial_trace()
 #[test]
 fn rejects_unbounded_or_unsafe_maps_before_the_first_observation() {
     for invalid in [
+        MAP.replace("people/team/supervisor", "people/team/.."),
+        MAP.replace("people/team/supervisor", "people/roles/manager"),
         MAP.replace("corpospec.rework/v1:2", "try again"),
         MAP.replace("corpospec.rework/v1:2", "corpospec.rework/v1:0"),
         MAP.replace("corpospec.rework/v1:2", "corpospec.rework/v1:17"),

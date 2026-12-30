@@ -152,7 +152,8 @@ cargo test --locked -p corpospec-cli --test process_rework
 ```
 
 Set the history's `version` to `3`. Reuse the version 2 observation format.
-The approved map declares each return as a sequence flow from an exclusive gateway.
+The approved map names a local person under `people/team/` as its `owner`.
+Declare each return as a sequence flow from an exclusive gateway.
 
 ```yaml
 - id: repack
