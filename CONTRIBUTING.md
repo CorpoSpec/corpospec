@@ -15,8 +15,23 @@ CI=true scripts/check.sh
 ```
 
 The check runs formatting, Clippy, workspace tests, feature tests, TypeScript
-exports, both example validations, report coverage and schema verification.
+exports, validation of every example company, report coverage and schema verification.
 For a focused check use `cargo test --locked -p <crate>`.
+
+## Updating examples
+
+Edit public sample records here first. Follow the [root registry](crates/corpospec-types/src/roots/registry.rs)
+for file locations and include the published schema ID in the first YAML line,
+including in decision front matter. Keep both example manifest versions aligned
+with the workspace release. This is a convention for these examples. An independent
+company may maintain its own content version.
+
+Use existing IDs for references. Reconcile invoices with payments, revenue with
+the relevant period, and physical quantities with the reported stock. Update
+the company coverage in [roundtrip.rs](crates/corpospec-types/tests/roundtrip.rs)
+when adding a company or migrating an extension. Run `scripts/check.sh`.
+The [website](https://github.com/CorpoSpec/corpospec.com) mirrors the reviewed
+text files with `pnpm examples:sync ../corpospec --write`.
 
 ## Changing a schema
 
@@ -28,8 +43,14 @@ refresh `Cargo.lock` with Cargo. Regenerate and review the resulting diff.
 
 ```sh
 cargo run --locked -p corpospec-validate -- generate-schemas .
+python3 scripts/update_examples.py
 python3 scripts/release.py
 ```
+
+The example update refreshes schema URLs and both manifest versions. CI runs
+`python3 scripts/update_examples.py --check` without writing files, then checks
+registered paths, schema IDs, decision metadata and record references. Review any
+field or path migrations separately and rerun the workspace checks.
 
 The generator writes `schemas/*.schema.json`. Review `schemas/context.jsonld`
 separately when changing the vocabulary. Each schema ID must point to its exact
@@ -50,8 +71,10 @@ It has read-only repository access. It cannot change the site.
    stages only the schemas and context in a new `public/schemas/$TAG/` directory.
    It refuses to overwrite an existing version. Without `--site`, the command
    only verifies and builds the local archive in `dist/`.
-3. Compare the archive contents with the tag workflow artifact. Review the
-   site diff and open a site pull request for that directory alone. Include the
+3. Compare the archive contents with the tag workflow artifact. From the site,
+   run `pnpm examples:sync ../corpospec --write`. Review the example changes
+   and the new schema directory together. Run the site checks and open a pull
+   request. Include the
    source tag and commit, schema count and checksum. The site publishes on merge.
 4. Verify the served files against the archive. For corrections, publish a new
    version. Keep earlier files and their URLs intact.

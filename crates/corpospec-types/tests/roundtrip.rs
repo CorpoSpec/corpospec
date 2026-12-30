@@ -366,7 +366,16 @@ fn every_registered_root_has_a_roundtrip_entry() {
 #[test]
 fn every_example_company_yaml_document_roundtrips() {
     let root = examples_dir();
-    for (company, minimum, extensions) in [("acme", 199, 117), ("creator-acme", 47, 1)] {
+    for (company, minimum, extensions) in [
+        ("acme", 278, 57),
+        ("creator-acme", 60, 0),
+        ("fieldwork", 45, 0),
+        ("forge", 47, 0),
+        ("relay", 41, 0),
+        ("roastery", 49, 0),
+        ("studio", 43, 0),
+        ("swim", 45, 0),
+    ] {
         let path = root.join(company);
         assert!(path.join("manifest.yaml").is_file(), "{company} is missing");
         let (count, unclaimed) = roundtrip_tree(&path);

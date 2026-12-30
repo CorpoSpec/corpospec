@@ -1,3 +1,4 @@
+# Company-specific record. No published CorpoSpec schema applies to this file.
 id: engineering/tech-debt/n-plus-one-workflow-queries
 title: "N+1 Queries in Workflow List API"
 category: performance

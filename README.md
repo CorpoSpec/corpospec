@@ -2,7 +2,7 @@
 
 CorpoSpec describes a company with versioned documents and executable models.
 This workspace contains the Rust reference implementation, [JSON Schemas](schemas/)
-and two [example companies](examples/). The [specification](https://corpospec.com/spec/)
+and eight [example companies](examples/). The [specification](https://corpospec.com/spec/)
 and [published versions](https://corpospec.com/schemas/) are available on CorpoSpec.com.
 
 ## Try it
@@ -17,6 +17,28 @@ cargo install --locked --path crates/corpospec-validate
 
 Run `corpospec-validate validate .` in a repository with a `.corpospec/manifest.yaml`.
 Validation reads local files. Keep real company records, validation output and reports private.
+
+## Explore the examples
+
+Each folder below represents a fictional company's `.corpospec/` directory.
+Start with its `manifest.yaml` or [browse the linked records online](https://corpospec.com/example/).
+
+| Company | Case to follow |
+| --- | --- |
+| [ACME](examples/acme/) | [API latency incident](examples/acme/operations/incidents/2026-04-015-api-degradation.yaml), emergency database change and release review |
+| [Creator ACME](examples/creator-acme/) | [Three sponsored videos](examples/creator-acme/creator/sponsorships/2026-q3-pipeline-deal.yaml), invoicing and receipt of payment |
+| [Fallow Forge](examples/forge/) | [Machined parts](examples/forge/operations/processes/sleeve-lot.yaml), a gauge check and batch release |
+| [Harbor Roast](examples/roastery/) | [Coffee inventory](examples/roastery/financials/reconciliations/2026-09-stock.yaml), roasting yield and retail sales |
+| [Lantern Studio](examples/studio/) | [An architecture commission](examples/studio/product/roadmap/mill-house.yaml), milestone billing and utilization |
+| [Relay Market](examples/relay/) | [Equipment rentals](examples/relay/market/services-pricing.yaml), refunds, commissions and host payouts |
+| [Fieldwork Trust](examples/fieldwork/) | [Restoration grant](examples/fieldwork/legal/contracts/springwater-award.yaml), restricted funds and field results |
+| [Tidepool Swim](examples/swim/) | [Class capacity](examples/swim/governance/decisions/0001-cohort-cap.md), lesson changes and guardian consent |
+
+The records illustrate selected periods and events. Names, payment references and amounts
+are sample data. The YAML header links to the exact schema for each registered path.
+ACME also demonstrates company-specific records, such as monthly metric observations.
+These have an explicit comment and no published schema. The separate [flows](examples/flows/)
+directory contains executable scenarios for the CLI.
 
 ## Run a business process
 

@@ -42,7 +42,7 @@ The tests use the public companies under `examples/` in this workspace.
 cargo test --locked -p corpospec-types --test roundtrip
 ```
 
-Set `CORPOSPEC_EXAMPLES_DIR` to an alternate directory containing both example companies.
+Set `CORPOSPEC_EXAMPLES_DIR` to an alternate directory containing all the public example companies.
 For a downstream repository, `CORPOSPEC_DIR` selects the company data directory
 for the individual model tests and an additional full-tree check. This check
 expects more than 100 registered documents. If the repository includes extensions,
