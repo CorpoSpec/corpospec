@@ -141,7 +141,7 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/year-end-form.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/year-end-form.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One year-end form per person per jurisdiction per year.",
@@ -209,7 +209,8 @@
       },
       "type": "array",
       "x-corpospec-ref": [
-        "payslip"
+        "payslip",
+        "payroll-batch"
       ]
     },
     "person": {

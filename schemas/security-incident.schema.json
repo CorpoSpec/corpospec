@@ -79,6 +79,18 @@
         }
       ]
     },
+    "EventTime": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IsoDate"
+        },
+        {
+          "format": "date-time",
+          "type": "string"
+        }
+      ],
+      "description": "Schema for operational timestamps. Older records may know only the day.\nTime-of-day values must carry a UTC offset. The wire value stays a\nstring so existing SDK readers preserve the original precision."
+    },
     "IncidentKind": {
       "description": "Incident kind.",
       "oneOf": [
@@ -213,7 +225,7 @@
           ]
         },
         "at": {
-          "$ref": "#/$defs/IsoDate"
+          "$ref": "#/$defs/EventTime"
         },
         "event": {
           "type": "string"
@@ -237,7 +249,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/security-incident.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/security-incident.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Security incident.",

@@ -56,6 +56,10 @@ pub struct Bdr {
     pub id: PathRef,
     pub status: BdrStatus,
     pub date: IsoDate,
+    /// Date the recorded text was last revised, distinct from the decision
+    /// and its scheduled review. Preserve this when importing older records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_updated: Option<IsoDate>,
     /// Optional explicit title for the decision. When present, the Cockpit and
     /// report pipeline prefer this over the first body H1 heading.
     #[serde(default, skip_serializing_if = "Option::is_none")]

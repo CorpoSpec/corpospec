@@ -105,9 +105,18 @@
       "description": "Path-based cross-reference relative to .corpospec/ root.\nPattern: `^[a-z0-9_-]+(/[a-z0-9_.-]+)+$`",
       "pattern": "^[a-z0-9_-]+(/[a-z0-9_.-]+)+$",
       "type": "string"
+    },
+    "YieldCalculation": {
+      "description": "Percentage of started units. Rework, scrap and accepted counts come from linked executions.",
+      "enum": [
+        "first_pass_yield",
+        "acceptance_rate",
+        "scrap_rate"
+      ],
+      "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/metric.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/metric.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Metric definition with formula, source, and standards mapping.",
@@ -117,6 +126,17 @@
         "string",
         "null"
       ]
+    },
+    "calculation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/YieldCalculation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "If set, every linked observation must declare and reproduce this\ncalculation from its source executions. The formula stays descriptive."
     },
     "description": {
       "type": "string"

@@ -145,9 +145,13 @@ pub struct StandaloneConsentRecord {
 }
 
 impl StandaloneConsentRecord {
-    /// Whether consent is currently in force.
+    /// Current recorded state and dates, with the expiry day inclusive.
+    /// This is not a historical reconstruction of earlier choices.
     pub fn is_in_force(&self, today: &IsoDate) -> bool {
-        if !matches!(self.state, ConsentState::Granted) {
+        if !matches!(self.state, ConsentState::Granted)
+            || self.granted_at.as_ref().is_none_or(|day| day.0 > today.0)
+            || self.withdrawn_at.is_some()
+        {
             return false;
         }
         if let Some(exp) = &self.expires_at
@@ -158,7 +162,8 @@ impl StandaloneConsentRecord {
         true
     }
 
-    /// Whether the consent is valid under Art. 4(11) + Recital 32.
+    /// Legacy check of two capture flags only. It does not check the current
+    /// state, evidence or legal sufficiency of a consent.
     /// Returns false if pre-ticked / silent or bundled non-distinctly
     /// with contract (Art. 7(4) failure).
     pub fn is_valid_under_gdpr(&self) -> bool {
@@ -196,6 +201,19 @@ mod tests {
     fn is_in_force_when_granted_and_not_expired() {
         let c = sample_consent();
         assert!(c.is_in_force(&IsoDate("2027-01-01".into())));
+    }
+
+    #[test]
+    fn is_in_force_requires_evidence_dates_consistent_with_grant() {
+        let mut c = sample_consent();
+        assert!(!c.is_in_force(&IsoDate("2026-04-30".into())));
+        assert!(c.is_in_force(&IsoDate("2026-05-01".into())));
+        assert!(c.is_in_force(&IsoDate("2028-05-01".into())));
+        c.withdrawn_at = Some(IsoDate("2026-05-02".into()));
+        assert!(!c.is_in_force(&IsoDate("2026-05-03".into())));
+        c.withdrawn_at = None;
+        c.granted_at = None;
+        assert!(!c.is_in_force(&IsoDate("2026-05-03".into())));
     }
 
     #[test]

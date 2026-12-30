@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use crate::collect::collect_yaml_files;
 use crate::error::{ValidationError, ValidationResult as Result};
 use crate::layers::{
-    cross_references::layer3_with_schemas, layer1_yaml_syntax, layer2_schema_validation,
-    layer4_domain_consistency, layer5_bdr_completeness, layer6_scalar_style,
+    cross_references::layer3_with_schemas, domain_consistency::layer4_for_root, layer1_yaml_syntax,
+    layer2_schema_validation, layer5_bdr_completeness, layer6_scalar_style,
     layer7_company_completeness,
 };
 use crate::schemas::all_schemas;
@@ -395,10 +395,12 @@ pub fn run_structured_with_dir(
         }
     }
     if selected(4) {
+        let (mut errors, warnings) = layer4_for_root(&parsed, &data_root);
+        crate::layers::foundation::validate(&parsed, &data_root, &mut errors);
         layers.push(LayerResult::diagnostics(
             4,
             "Domain Consistency",
-            layer4_domain_consistency(&parsed),
+            (errors, warnings),
         ));
     }
     if selected(5) {
@@ -661,7 +663,7 @@ mod tests {
                     .ends_with(".schema.json")
             })
             .count();
-        assert_eq!(count, 165);
+        assert_eq!(count, 191);
     }
 
     #[test]

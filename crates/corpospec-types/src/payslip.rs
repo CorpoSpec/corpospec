@@ -127,7 +127,7 @@ pub struct Payslip {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["person"])))]
     pub person: PathRef,
     /// PathRef into the PayrollRun this payslip belongs to.
-    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["payslip"])))]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["payslip", "payroll-batch"])))]
     pub run: PathRef,
     pub gross: MonetaryAmount,
     pub deductions: Vec<Deduction>,

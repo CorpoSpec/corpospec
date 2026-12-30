@@ -99,7 +99,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/manifest.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/manifest.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Repository metadata declaring spec version and company identity.",
@@ -135,7 +135,7 @@
       "description": "Optional ISO 17442 Legal Entity Identifier assigned by an LOU.\nRequired only for entities subject to regulatory LEI obligations."
     },
     "pillars": {
-      "description": "Pillars the repository currently maintains. Subset of the canonical\nten-pillar CorpoSpec set; absent pillars mean the company has not yet\nmodelled that domain.",
+      "description": "Pillars the repository currently maintains. Subset of the canonical\nfifteen-pillar CorpoSpec set. The optional governance/model record\ndistinguishes planned, outsourced and inapplicable work.",
       "items": {
         "$ref": "#/$defs/Pillar"
       },

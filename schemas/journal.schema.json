@@ -270,7 +270,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/journal.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/journal.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "The atomic posting unit.\n\nFile layout: `.corpospec/financials/journal/<YYYY>/<MM>/<entity>/<id>.yaml`.\nOne file per entry; never overwrite once `status: posted`.",

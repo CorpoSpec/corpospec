@@ -125,7 +125,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/privacy-classification.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/privacy-classification.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Privacy classification for a B2C product. Aggregates the regulatory flags\nand store-compliance signals that drive age-gate logic, ad-targeting\npolicy, and store-listing content ratings.\n\nScope: one per product (or per tenant for single-product shops). Lives\nat `legal/privacy-classification.yaml`.",

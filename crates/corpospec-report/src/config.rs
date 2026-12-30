@@ -60,6 +60,7 @@ impl ReportProfile {
                 SectionId::Market,
                 SectionId::People,
                 SectionId::Fundraising,
+                SectionId::OperatingRecords,
             ],
         }
     }
@@ -127,6 +128,8 @@ pub enum SectionId {
     CapTable,
     RiskRegister,
     Fundraising,
+    /// Internal evidence appendix, restricted to the data room.
+    OperatingRecords,
     /// privacy / data-protection records (GDPR processing,
     /// DPIAs, subject requests, consents, DPAs, subprocessors,
     /// retention schedules).
@@ -166,6 +169,7 @@ impl SectionId {
             Self::CapTable => "cap-table",
             Self::RiskRegister => "risk-register",
             Self::Fundraising => "fundraising",
+            Self::OperatingRecords => "operating-records",
             Self::Privacy => "privacy",
             Self::Operations => "operations",
             Self::Knowledge => "knowledge",
@@ -205,6 +209,7 @@ impl FromStr for SectionId {
             "cap-table" => Ok(Self::CapTable),
             "risk-register" => Ok(Self::RiskRegister),
             "fundraising" => Ok(Self::Fundraising),
+            "operating-records" => Ok(Self::OperatingRecords),
             "privacy" => Ok(Self::Privacy),
             "operations" => Ok(Self::Operations),
             "knowledge" => Ok(Self::Knowledge),
@@ -238,6 +243,15 @@ impl Default for ReportConfig {
 }
 
 impl ReportConfig {
+    /// Applies to library-created configurations as well as both CLIs.
+    pub(crate) fn includes_operating_records(&self) -> Result<bool, String> {
+        let requested = self.sections.contains(&SectionId::OperatingRecords);
+        if requested && self.profile != ReportProfile::DataRoom {
+            return Err("The operating-records section requires the data-room profile.".into());
+        }
+        Ok(requested)
+    }
+
     /// Create config from a profile with its default sections.
     pub fn from_profile(profile: ReportProfile) -> Self {
         Self {
@@ -296,6 +310,7 @@ pub fn build_config(
         crate::loader::period_to_date_range(&spec).map_err(|e| e.to_string())?;
         config.period = Some(spec);
     }
+    config.includes_operating_records()?;
     Ok(config)
 }
 
@@ -365,9 +380,23 @@ mod tests {
     #[test]
     fn data_room_sections() {
         let sections = ReportProfile::DataRoom.default_sections();
-        assert_eq!(sections.len(), 7);
+        assert_eq!(sections.len(), 8);
         assert_eq!(sections[0], SectionId::Entity);
         assert_eq!(sections[6], SectionId::Fundraising);
+        assert_eq!(sections[7], SectionId::OperatingRecords);
+        for profile in ["board-pack", "monthly-update", "founder-briefing"] {
+            assert!(build_config(profile, Some("operating-records"), None, None).is_err());
+            let config = ReportConfig::from_profile(profile.parse().unwrap());
+            assert!(!config.includes_operating_records().unwrap());
+            assert!(
+                config
+                    .with_sections(vec![SectionId::OperatingRecords])
+                    .includes_operating_records()
+                    .is_err()
+            );
+        }
+        let restricted = build_config("data-room", Some("people"), None, None).unwrap();
+        assert!(!restricted.includes_operating_records().unwrap());
     }
 
     #[test]
@@ -395,6 +424,7 @@ mod tests {
             SectionId::CapTable,
             SectionId::RiskRegister,
             SectionId::Fundraising,
+            SectionId::OperatingRecords,
             SectionId::Privacy,
             SectionId::Operations,
             SectionId::Knowledge,

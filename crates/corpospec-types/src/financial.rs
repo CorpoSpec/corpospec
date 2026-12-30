@@ -211,6 +211,10 @@ pub struct FinancialModelCustom {
     pub pre_seed_wandeldarlehen_scenarios: Option<WandeldarlehenScenarios>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumptions: Vec<FinancialAssumption>,
+    /// Preserve company-specific fields such as cash_split and monthly_breakdown
+    /// when a typed reader updates another part of the financial model.
+    #[serde(flatten)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// Foreign exchange reference rates.
@@ -627,6 +631,18 @@ pub struct BankAccountRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn additional_model_fields_survive_the_first_typed_read() {
+        let original = serde_json::json!({
+            "description": "Quarterly review",
+            "cash_split": {"operating": 6000, "restricted": 4000},
+            "monthly_breakdown": [{"month":"2026-01", "ending_cash":10000}],
+            "extra": {"kept": true}
+        });
+        let model: FinancialModelCustom = serde_json::from_value(original.clone()).unwrap();
+        assert_eq!(serde_json::to_value(model).unwrap(), original);
+    }
 
     // --- OperatingExpenses::total() ------------------------------------
 

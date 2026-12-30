@@ -88,6 +88,7 @@ pub enum IncidentStatus {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct IncidentTimelineEvent {
+    #[cfg_attr(feature = "schema", schemars(with = "crate::common::EventTime"))]
     pub at: IsoDate,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["person"])))]
     pub actor: PathRef,

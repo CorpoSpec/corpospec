@@ -171,13 +171,31 @@ pub struct EmissionsInventory {
 }
 
 impl EmissionsInventory {
-    /// Total tCO2e in a given scope.
+    /// Total tCO2e in one scope. For Scope 2 use location-based reporting
+    /// when available and otherwise market-based reporting. The two describe
+    /// alternative estimates of the same purchases and must never be added.
+    /// Call `scope2_total` when a particular basis is required.
     pub fn total_tco2e_scope(&self, scope: EmissionScope) -> f64 {
+        if scope == EmissionScope::Scope2 {
+            return self
+                .scope2_total(Scope2Method::LocationBased)
+                .or_else(|| self.scope2_total(Scope2Method::MarketBased))
+                .unwrap_or(0.0);
+        }
         self.lines
             .iter()
             .filter(|l| l.scope == scope)
             .map(|l| l.tco2e)
             .sum()
+    }
+
+    /// Missing method data is distinct from a reported zero.
+    pub fn scope2_total(&self, method: Scope2Method) -> Option<f64> {
+        self.lines
+            .iter()
+            .filter(|l| l.scope == EmissionScope::Scope2 && l.scope2_method == Some(method))
+            .map(|l| l.tco2e)
+            .reduce(|a, b| a + b)
     }
 
     /// Whether dual Scope 2 reporting (location AND market) is
@@ -265,9 +283,23 @@ mod tests {
     fn total_tco2e_per_scope() {
         let i = sample_inventory();
         assert!((i.total_tco2e_scope(EmissionScope::Scope1) - 3.012).abs() < 1e-9);
-        // Scope 2 totals both location AND market lines.
+        // The compatibility total selects location-based emissions.
         assert!((i.total_tco2e_scope(EmissionScope::Scope2) - 3.04).abs() < 1e-9);
         assert!((i.total_tco2e_scope(EmissionScope::Scope3) - 2.844).abs() < 1e-9);
+    }
+
+    #[test]
+    fn scope_two_never_adds_alternative_estimates() {
+        let mut i = sample_inventory();
+        assert_eq!(i.scope2_total(Scope2Method::MarketBased), Some(0.0));
+        i.lines[2].emission_factor_kg_co2e = 0.25;
+        i.lines[2].tco2e = 2.0;
+        assert_eq!(i.scope2_total(Scope2Method::MarketBased), Some(2.0));
+        assert_eq!(i.scope2_total(Scope2Method::LocationBased), Some(3.04));
+        assert_eq!(i.total_tco2e_scope(EmissionScope::Scope2), 3.04);
+        i.lines.remove(1);
+        assert_eq!(i.scope2_total(Scope2Method::LocationBased), None);
+        assert_eq!(i.total_tco2e_scope(EmissionScope::Scope2), 2.0);
     }
 
     #[test]

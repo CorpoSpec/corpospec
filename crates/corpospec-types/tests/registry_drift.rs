@@ -278,6 +278,33 @@ fn recognised_non_roots_are_unique() {
 /// Empty entry (`&[]`) means: this file's doc structs are all known
 /// roots; gate accepts whatever is registered for that file.
 const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
+    // Nested quantities and scope requirements have no independent record identity.
+    (
+        "foundation",
+        &["Money", "Quantity", "PillarPlan", "RecordRequirement"],
+    ),
+    // Components, order lines and readings are meaningful only in their parent.
+    (
+        "commerce",
+        &[
+            "Component",
+            "TradeLine",
+            "Dimension",
+            "MetricSample",
+            "MonthlyReading",
+            "MetricMonth",
+        ],
+    ),
+    // Publication and impact measurements and retention steps share the parent ID.
+    (
+        "stewardship",
+        &[
+            "PublicationMeasurement",
+            "RetentionHold",
+            "RetentionCompletion",
+            "ImpactTarget",
+        ],
+    ),
     // multi-document files where the children ARE registered roots
     // (the file stem is listed because the parent module name maps to
     // multiple slugs, not a single one)

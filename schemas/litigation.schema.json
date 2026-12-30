@@ -200,7 +200,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/litigation.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/litigation.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Litigation record.",

@@ -14,7 +14,7 @@ use corpospec_types::expected_currency_for_jurisdiction;
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 /// Floating-point comparison tolerance for financial checks.
@@ -52,6 +52,13 @@ fn approx_eq(a: f64, b: f64) -> bool {
 ///
 /// Returns (error_messages, warning_messages).
 pub fn layer4_domain_consistency(parsed: &[(PathBuf, Value)]) -> (Vec<String>, Vec<String>) {
+    layer4_for_root(parsed, Path::new(""))
+}
+
+pub(crate) fn layer4_for_root(
+    parsed: &[(PathBuf, Value)],
+    data_root: &Path,
+) -> (Vec<String>, Vec<String>) {
     let mut errors: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
 
@@ -61,10 +68,9 @@ pub fn layer4_domain_consistency(parsed: &[(PathBuf, Value)]) -> (Vec<String>, V
         // Financial model checks
         if let Some(income) = value.get("income_statement") {
             check_income_statement(income, &relative, &mut errors, &mut warnings);
-
-            if let Some(bs) = value.get("balance_sheet") {
-                check_balance_sheet(bs, &relative, &mut errors);
-            }
+        }
+        if let Some(bs) = value.get("balance_sheet") {
+            check_balance_sheet(bs, &relative, &mut errors);
         }
 
         if let Some(cf) = value.get("cash_flow") {
@@ -103,7 +109,7 @@ pub fn layer4_domain_consistency(parsed: &[(PathBuf, Value)]) -> (Vec<String>, V
     }
 
     check_currency_jurisdiction(parsed, &mut warnings);
-    check_creator_business_completeness(parsed, &mut errors);
+    check_creator_business_completeness(parsed, data_root, &mut errors);
     check_creator_paid_placement_disclosure(parsed, &mut warnings);
     check_creator_lineage_invariant(parsed, &mut errors);
     check_creator_personal_data_guard(parsed, &mut errors);
@@ -541,49 +547,71 @@ fn check_currency_jurisdiction(parsed: &[(PathBuf, Value)], warnings: &mut Vec<S
     }
 }
 
-/// Check that any entity declaring `business_type: creator_business`
-/// carries the load-bearing creator-pillar minima: at least one
-/// `creator/channels/*.yaml` and at least one
-/// `creator/revenue-streams/*.yaml`.
-///
-/// A creator-business tenant with zero channels and zero revenue streams
-/// is not a valid creator-business — it is a tenant that mis-declared
-/// its business type. This is a hard domain-consistency error rather
-/// than a Layer 7 advisory because the rule encodes a schema invariant:
-/// every Entity carrying `creator_business` must back that declaration
-/// with the creator pillar's two load-bearing entity types.
-fn check_creator_business_completeness(parsed: &[(PathBuf, Value)], errors: &mut Vec<String>) {
-    let mut creator_entity_files: Vec<&PathBuf> = Vec::new();
+/// A registered, entity-owned publication outlet can represent a creator
+/// before monetisation, or without a video channel. Keep the legacy channel
+/// and revenue-stream route for existing creator repositories.
+fn check_creator_business_completeness(
+    parsed: &[(PathBuf, Value)],
+    data_root: &Path,
+    errors: &mut Vec<String>,
+) {
+    let mut creator_entity_files = Vec::new();
+    let mut outlet_owners = HashSet::new();
     let mut channel_count = 0_usize;
     let mut revenue_stream_count = 0_usize;
 
     for (file, value) in parsed {
-        let id = value.get("id").and_then(|v| v.as_str()).unwrap_or("");
+        let id = value.get("id").and_then(Value::as_str).unwrap_or("");
+        let relative = file
+            .strip_prefix(data_root)
+            .unwrap_or(file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let slug = crate::schemas::schema_for_path(&relative);
 
-        if id.starts_with("entity/")
-            && !id.starts_with("entity/equity/")
-            && !id.starts_with("entity/jurisdiction")
-            && let Some(business_type) = value.get("business_type").and_then(|v| v.as_str())
-            && business_type == "creator_business"
+        if (slug == Some("entity")
+            || (relative.starts_with("entity/")
+                && id.starts_with("entity/")
+                && !id.starts_with("entity/equity/")
+                && !id.starts_with("entity/jurisdiction")))
+            && value["business_type"] == "creator_business"
         {
-            creator_entity_files.push(file);
+            let key = relative
+                .strip_suffix(".yaml")
+                .unwrap_or(&relative)
+                .to_owned();
+            creator_entity_files.push((file, id, key));
         }
 
-        if id.starts_with("creator/channels/") {
-            channel_count += 1;
-        } else if id.starts_with("creator/revenue-streams/") {
-            revenue_stream_count += 1;
+        // File registration is essential. Local extension documents can
+        // otherwise impersonate these roots with a matching id or suffix.
+        match slug {
+            Some("publication-outlet") if relative.strip_suffix(".yaml") == Some(id) => {
+                if let Some(owner) = value["entity"].as_str() {
+                    outlet_owners.insert(owner);
+                }
+            }
+            Some("channel") if id.starts_with("creator/channels/") => channel_count += 1,
+            Some("revenue-stream") if id.starts_with("creator/revenue-streams/") => {
+                revenue_stream_count += 1
+            }
+            _ => {}
         }
     }
 
-    if creator_entity_files.is_empty() {
-        return;
-    }
+    // An outlet is local to its operator. File references may use either
+    // the declared entity ID or the registered entity file path.
+    let creator_entity_files: Vec<_> = creator_entity_files
+        .into_iter()
+        .filter_map(|(file, id, key)| {
+            (!outlet_owners.contains(id) && !outlet_owners.contains(key.as_str())).then_some(file)
+        })
+        .collect();
 
     if channel_count == 0 {
         for file in &creator_entity_files {
             errors.push(format!(
-                "Layer 4: {} declares business_type=creator_business but the tenant has no creator/channels/*.yaml records.",
+                "Layer 4: {} declares business_type=creator_business but the tenant has no creator/channels/*.yaml records. Alternatively declare an owned creator/outlets/ record.",
                 file.to_string_lossy()
             ));
         }
@@ -592,7 +620,7 @@ fn check_creator_business_completeness(parsed: &[(PathBuf, Value)], errors: &mut
     if revenue_stream_count == 0 {
         for file in &creator_entity_files {
             errors.push(format!(
-                "Layer 4: {} declares business_type=creator_business but the tenant has no creator/revenue-streams/*.yaml records.",
+                "Layer 4: {} declares business_type=creator_business but the tenant has no creator/revenue-streams/*.yaml records. An owned creator/outlets/ record also supports pre-revenue publication.",
                 file.to_string_lossy()
             ));
         }
@@ -1360,6 +1388,14 @@ balance_sheet:
         let parsed = vec![(file, value)];
         let (errors, _) = layer4_domain_consistency(&parsed);
         assert!(!errors.is_empty());
+        let mut standalone = parsed;
+        standalone[0]
+            .1
+            .as_object_mut()
+            .unwrap()
+            .remove("income_statement");
+        let (errors, _) = layer4_domain_consistency(&standalone);
+        assert!(!errors.is_empty(), "standalone balance sheet must balance");
     }
 
     // ---- Cash Flow ----
@@ -1891,6 +1927,57 @@ custom:
     }
 
     #[test]
+    fn publication_outlet_only_qualifies_its_owner_before_monetisation() {
+        let mut parsed = vec![
+            (
+                PathBuf::from("entity/company.yaml"),
+                named_entity_yaml("a", Some("creator_business")),
+            ),
+            (
+                PathBuf::from("entity/company-b.yaml"),
+                named_entity_yaml("b", Some("creator_business")),
+            ),
+            (
+                PathBuf::from("creator/outlets/radio.yaml"),
+                serde_json::json!({
+                    "id": "creator/outlets/radio", "entity": "entity/a", "name": "Nightly news", "medium": "radio"
+                }),
+            ),
+        ];
+        let (errors, _) = layer4_domain_consistency(&parsed);
+        assert_eq!(errors.len(), 2);
+        assert!(errors.iter().all(|e| e.contains("entity/company-b.yaml")));
+        parsed[2].1["entity"] = "entity/company-b".into();
+        let (errors, _) = layer4_domain_consistency(&parsed);
+        assert_eq!(errors.len(), 2);
+        assert!(errors.iter().all(|e| e.contains("entity/company.yaml")));
+        parsed[2].0 = PathBuf::from("extensions/radio.yaml");
+        assert_eq!(layer4_domain_consistency(&parsed).0.len(), 4);
+    }
+
+    #[test]
+    fn creator_support_requires_registered_paths_relative_to_the_data_root() {
+        let root = Path::new("/tmp/company/records");
+        let mut parsed = vec![
+            (
+                root.join("entity/company.yaml"),
+                entity_yaml(Some("creator_business")),
+            ),
+            (
+                root.join("local/creator/outlets/empty.yaml"),
+                serde_json::json!({
+                    "id": "creator/outlets/empty", "entity": "entity/company"
+                }),
+            ),
+            (root.join("local/ch.yaml"), channel_yaml("ghost")),
+            (root.join("local/rev.yaml"), revenue_stream_yaml("ghost")),
+        ];
+        assert_eq!(layer4_for_root(&parsed, root).0.len(), 2);
+        parsed[1].0 = root.join("creator/outlets/empty.yaml");
+        assert!(layer4_for_root(&parsed, root).0.is_empty());
+    }
+
+    #[test]
     fn layer4_creator_business_passes_with_channel_and_revenue_stream() {
         let parsed = vec![
             (
@@ -2232,10 +2319,8 @@ custom:
 
     #[test]
     fn layer4_creator_records_in_subdirectories_satisfy_the_rule() {
-        // The check matches by `id` prefix (`creator/channels/...`,
-        // `creator/revenue-streams/...`), not by file path. A record
-        // filed at a deeper path is recognised iff its `id` carries
-        // the right prefix. Pin the current contract.
+        // Registered channel and revenue collections permit nested files.
+        // Existing records must still carry the corresponding ID prefix.
         let parsed = vec![
             (
                 PathBuf::from("entity/company.yaml"),
@@ -2264,7 +2349,7 @@ custom:
         // Negative case for the previous: a record filed under
         // `creator/channels/...` but whose `id` is not prefixed with
         // `creator/channels/` does not satisfy the rule. The check
-        // is `id`-prefix-based, not path-based.
+        // requires both the registered path and the expected ID prefix.
         let parsed = vec![
             (
                 PathBuf::from("entity/company.yaml"),

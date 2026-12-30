@@ -161,7 +161,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/brand-asset-catalog.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/brand-asset-catalog.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Inventory of brand assets — logos, fonts, illustration sets, sound marks,\nmotion files — addressable by PathRef. Each entry pairs a file reference\nwith a role (`logo-primary`, `font-display`, `motion-loader`) and the\nsurfaces it ships on. The catalog is the single source of truth that other\nbrand records (logo, typography, iconography, photography) point into; it\nMUST stay in sync with what the repository actually contains.\n\nScope: one per company. Lives at `brand/asset-catalog.yaml`.",

@@ -1,0 +1,768 @@
+//! Layer 4 checks for publication rights, scoped terms, retention and impact.
+//! Layer 2 validates shapes, dates and scales. Layer 3 resolves typed edges.
+
+use super::foundation::Record;
+use chrono::{Months, NaiveDate};
+use corpospec_types::common::{IsoCountry, PathRef};
+use corpospec_types::consent_record::{ConsentState, StandaloneConsentRecord};
+use corpospec_types::emissions_inventory::{EmissionScope, EmissionsInventory};
+use corpospec_types::retention_schedule::{
+    DispositionAction, RetentionSchedule, RetentionTrigger, ScheduleStatus,
+};
+use corpospec_types::stewardship::{
+    BrandUse, ImpactObservation, KnowledgeTerm, Publication, PublicationOutlet, RetentionAction,
+};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+
+/// Use either a declared identity or a local, suffixless file path.
+struct Graph<'a>(HashMap<&'a str, &'a Value>);
+
+impl<'a> Graph<'a> {
+    fn new(records: &[Record<'a>]) -> Self {
+        let mut map = HashMap::new();
+        for r in records {
+            let path = r
+                .path
+                .strip_suffix(".yaml")
+                .or_else(|| r.path.strip_suffix(".yml"))
+                .unwrap_or(r.path);
+            map.insert(path, r.value);
+        }
+        for r in records {
+            if let Some(id) = r.value["id"].as_str() {
+                map.insert(id, r.value);
+            }
+        }
+        Self(map)
+    }
+
+    fn get(&self, key: &PathRef) -> Option<&'a Value> {
+        self.0.get(key.0.as_str()).copied()
+    }
+
+    fn canonical<'b>(&'b self, key: &'b str) -> &'b str {
+        self.0
+            .get(key)
+            .and_then(|v| v["id"].as_str())
+            .unwrap_or(key)
+    }
+
+    fn same(&self, left: &PathRef, right: &PathRef) -> bool {
+        self.canonical(&left.0) == self.canonical(&right.0)
+    }
+
+    fn check_entity(
+        &self,
+        entity: &PathRef,
+        key: &PathRef,
+        field: &str,
+        fail: &mut impl FnMut(&str),
+    ) {
+        if let Some(owner) = self.get(key).and_then(|v| v[field].as_str())
+            && self.canonical(owner) != self.canonical(&entity.0)
+        {
+            fail(&format!("{} belongs to another entity", key.0));
+        }
+    }
+}
+
+fn duplicate<'a>(mut values: impl Iterator<Item = &'a str>) -> bool {
+    let mut seen = HashSet::new();
+    values.any(|value| !seen.insert(value))
+}
+
+fn duplicate_territory(territories: &[IsoCountry]) -> bool {
+    duplicate(territories.iter().map(|region| region.0.as_str()))
+}
+
+fn publication(graph: &Graph<'_>, p: &Publication, fail: &mut impl FnMut(&str)) {
+    // A published date supersedes the plan, which may legitimately have moved.
+    let release = p.published_on.as_ref().or(p.scheduled_for.as_ref());
+    if let Some(day) = &p.withdrawn_on
+        && p.published_on.as_ref().is_none_or(|start| day.0 < start.0)
+    {
+        fail("withdrawn_on requires an earlier or same-day publication");
+    }
+    if duplicate(p.brand_uses.iter().map(|r| graph.canonical(&r.0)))
+        || duplicate(p.contributors.iter().map(|r| graph.canonical(&r.0)))
+    {
+        fail("duplicate brand use or contributor");
+    }
+    let mut seen = HashSet::new();
+    let mut units = HashMap::new();
+    for m in &p.measurements {
+        if m.period_start.0 > m.period_end.0
+            || p.published_on
+                .as_ref()
+                .is_none_or(|start| m.period_start.0 < start.0)
+        {
+            fail(
+                "measurement window must start on or after actual publication and end on or after its start",
+            );
+        }
+        let name = m
+            .definition
+            .as_ref()
+            .map(|d| graph.canonical(&d.0))
+            .unwrap_or(m.name.trim());
+        if !seen.insert((name, &m.period_start.0, &m.period_end.0)) {
+            fail("duplicate measurement for the same metric and window");
+        }
+        if units
+            .insert(name, &m.value.unit)
+            .is_some_and(|previous| previous != &m.value.unit)
+        {
+            fail("measurement unit changed for the same metric");
+        }
+    }
+    if let Some(invoice) = &p.invoice {
+        graph.check_entity(&p.entity, invoice, "entity", fail);
+    }
+    graph.check_entity(&p.entity, &p.outlet, "entity", fail);
+    let Some(outlet) = graph
+        .get(&p.outlet)
+        .and_then(|v| PublicationOutlet::deserialize(v).ok())
+    else {
+        fail("release requires a readable publication outlet");
+        return;
+    };
+    if let Some(day) = release
+        && (outlet.opened_on.is_some_and(|open| day.0 < open.0)
+            || outlet.closed_on.is_some_and(|close| day.0 > close.0))
+    {
+        fail("release date is outside the outlet's operating dates");
+    }
+    for key in &p.brand_uses {
+        let Some(grant) = graph.get(key).and_then(|v| BrandUse::deserialize(v).ok()) else {
+            fail("unreadable brand use");
+            continue;
+        };
+        if !graph.same(&grant.entity, &p.entity) || grant.medium != outlet.medium {
+            fail("brand use does not cover this entity and medium");
+        }
+        if !grant.territories.is_empty()
+            && (outlet.territories.is_empty()
+                || outlet
+                    .territories
+                    .iter()
+                    .any(|place| !grant.territories.contains(place)))
+        {
+            fail("outlet territories must be declared and covered by the brand use");
+        }
+        if release.is_some_and(|date| !grant.effective_on(date)) {
+            fail("brand use is not effective on the release date");
+        }
+    }
+}
+
+fn retention(graph: &Graph<'_>, a: &RetentionAction, fail: &mut impl FnMut(&str)) {
+    graph.check_entity(&a.entity, &a.asset, "entity", fail);
+    graph.check_entity(&a.entity, &a.schedule, "entity", fail);
+    if let Some(key) = &a.processing_record {
+        graph.check_entity(&a.entity, key, "entity", fail);
+    }
+    if let Some(key) = &a.consent {
+        graph.check_entity(&a.entity, key, "controller", fail);
+    }
+    if a.triggered_on.0 > a.due_on.0 {
+        fail("due_on is before triggered_on");
+    }
+    if let Some(done) = &a.completion
+        && done.completed_on.0 < a.due_on.0
+    {
+        fail("completion predates the retention deadline");
+    }
+    for hold in &a.holds {
+        if hold.released_on.is_some() != hold.release_evidence.is_some()
+            || hold
+                .released_on
+                .as_ref()
+                .is_some_and(|day| day.0 < hold.placed_on.0)
+        {
+            fail("a hold release needs both evidence and a date on or after placement");
+        }
+        if let Some(done) = &a.completion
+            && hold
+                .released_on
+                .as_ref()
+                .is_none_or(|day| day.0 > done.completed_on.0)
+        {
+            fail("completion requires every hold to be released by the completion date");
+        }
+    }
+    let Some(policy) = graph
+        .get(&a.schedule)
+        .and_then(|v| RetentionSchedule::deserialize(v).ok())
+    else {
+        fail("action requires a readable retention schedule");
+        return;
+    };
+    if policy.status == ScheduleStatus::Draft || policy.effective_from.0 > a.triggered_on.0 {
+        fail("retention schedule was not effective at the trigger");
+    }
+    if !policy
+        .covers_assets
+        .iter()
+        .any(|key| graph.same(key, &a.asset))
+    {
+        fail("asset is outside schedule coverage");
+    }
+    if let Some(key) = &a.processing_record
+        && !policy.ropa_refs.is_empty()
+        && !policy
+            .ropa_refs
+            .iter()
+            .any(|record| graph.same(record, key))
+    {
+        fail("processing record is outside schedule coverage");
+    }
+    if !policy.supports_legal_hold && !a.holds.is_empty() {
+        fail("this schedule does not support holds");
+    }
+    if policy.disposition == DispositionAction::NoAction {
+        fail("an indefinite schedule cannot be used for a dated disposition");
+    }
+    if let Some(done) = &a.completion
+        && done.disposition != policy.disposition
+    {
+        fail("completed disposition differs from the schedule");
+    }
+    let deadline = a.triggered_on.0.parse::<NaiveDate>().ok().and_then(|day| {
+        day.checked_add_months(Months::new(policy.retention_months.try_into().ok()?))
+    });
+    if deadline.is_none_or(|day| day.to_string() != a.due_on.0) {
+        fail("due_on must equal triggered_on plus the schedule's calendar months");
+    }
+    if policy.trigger == RetentionTrigger::ConsentWithdrawal {
+        let consent = a.consent.as_ref().and_then(|key| graph.get(key));
+        if !consent
+            .is_some_and(|c| c["state"] == "withdrawn" && c["withdrawn_at"] == a.triggered_on.0)
+        {
+            fail("consent withdrawal trigger requires a linked withdrawal on triggered_on");
+        }
+    }
+}
+
+fn impact(graph: &Graph<'_>, obs: &ImpactObservation, fail: &mut impl FnMut(&str)) {
+    if obs.period_end.0 < obs.period_start.0 {
+        fail("reversed observation period");
+    }
+    if obs.target.is_some() && obs.target_met().is_none() {
+        fail("target must use the observed unit and a supported scale");
+    }
+    if let Some(key) = &obs.baseline {
+        graph.check_entity(&obs.entity, key, "entity", fail);
+        if let Some(base) = graph.get(key) {
+            if base["period_end"]
+                .as_str()
+                .is_none_or(|day| day >= obs.period_start.0.as_str())
+            {
+                fail("baseline must end before the observation starts");
+            }
+            if base["boundary"] != obs.boundary
+                || base["indicator"] != obs.indicator
+                || base["value"]["unit"] != obs.value.unit
+            {
+                fail("baseline must use the same boundary, indicator and unit");
+            }
+        }
+    }
+    if let Some(key) = &obs.disclosure {
+        graph.check_entity(&obs.entity, key, "entity", fail);
+        if let Some(d) = graph.get(key)
+            && (d["reporting_period_start"]
+                .as_str()
+                .is_some_and(|day| day > obs.period_start.0.as_str())
+                || d["reporting_period_end"]
+                    .as_str()
+                    .is_some_and(|day| day < obs.period_end.0.as_str()))
+        {
+            fail("observation falls outside the disclosure period");
+        }
+    }
+}
+
+fn consent(c: &StandaloneConsentRecord, fail: &mut impl FnMut(&str)) {
+    let granted = c.granted_at.is_some();
+    let valid = match c.state {
+        ConsentState::Granted => granted && c.withdrawn_at.is_none(),
+        ConsentState::Expired => granted && c.expires_at.is_some() && c.withdrawn_at.is_none(),
+        ConsentState::Withdrawn => granted && c.withdrawn_at.is_some(),
+        ConsentState::Declined | ConsentState::PendingConfirmation => {
+            !granted && c.withdrawn_at.is_none()
+        }
+    };
+    if !valid {
+        fail("consent state conflicts with the grant, withdrawal or expiry dates");
+    }
+    if let Some(start) = &c.granted_at
+        && (c.withdrawn_at.as_ref().is_some_and(|day| day.0 < start.0)
+            || c.expires_at.as_ref().is_some_and(|day| day.0 < start.0)
+            || c.retention_until.0 < start.0)
+    {
+        fail("withdrawal, expiry and retention cannot predate consent");
+    }
+    if c.withdrawn_at
+        .as_ref()
+        .is_some_and(|day| day.0 > c.retention_until.0)
+    {
+        fail("consent evidence retention ends before withdrawal");
+    }
+}
+
+fn inventory(i: &EmissionsInventory, fail: &mut impl FnMut(&str)) {
+    if i.reporting_period_end.0 < i.reporting_period_start.0 {
+        fail("reversed inventory period");
+    }
+    for (n, line) in i.lines.iter().enumerate() {
+        if (line.scope == EmissionScope::Scope2) != line.scope2_method.is_some()
+            || (line.scope == EmissionScope::Scope3) != line.scope3_category.is_some()
+        {
+            fail(&format!(
+                "lines[{n}] must specify a method only for Scope 2 and a category only for Scope 3"
+            ));
+        }
+        // Legacy float inputs. Allow half a gram of rounding and normal
+        // binary error, not silent discrepancies measured in tonnes.
+        if line.activity_quantity < 0.0 || line.emission_factor_kg_co2e < 0.0 || line.tco2e < 0.0 {
+            fail(&format!(
+                "lines[{n}] needs nonnegative activity, factor and gross emissions"
+            ));
+        }
+        let tonnes = line.activity_quantity * line.emission_factor_kg_co2e / 1_000.0;
+        if !tonnes.is_finite()
+            || !line.tco2e.is_finite()
+            || (line.tco2e - tonnes).abs() > 0.000_000_5 + tonnes.abs() * 8.0 * f64::EPSILON
+        {
+            fail(&format!(
+                "lines[{n}].tco2e differs from activity_quantity × emission_factor_kg_co2e / 1000"
+            ));
+        }
+    }
+}
+
+// JSON Schema accepts integer-valued decimals such as 12.0. A typed
+// decoder can reject those, or integers wider than a Rust field. Always
+// report that mismatch, so a failed decode cannot suppress domain checks.
+fn decode<T: serde::de::DeserializeOwned>(
+    r: &Record<'_>,
+    fail: &mut impl FnMut(&str),
+) -> Option<T> {
+    T::deserialize(r.value)
+        .map_err(|_| fail(&format!("cannot decode typed {} record", r.slug)))
+        .ok()
+}
+
+pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
+    let graph = Graph::new(records);
+    let mut batches = HashSet::new();
+    let mut terms = Vec::new();
+
+    for r in records {
+        let mut fail = |detail: &str| errors.push(format!("Layer 4: {}: {detail}", r.path));
+        match r.slug {
+            "brand-use" => {
+                if let Some(g) = decode::<BrandUse>(r, &mut fail) {
+                    if g.valid_until
+                        .is_some_and(|end| end.0 < g.valid_from.0 || end.0 < g.approved_on.0)
+                        || g.withdrawn_on.is_some_and(|day| day.0 < g.approved_on.0)
+                    {
+                        fail("brand use end or withdrawal precedes approval or validity");
+                    }
+                    if duplicate_territory(&g.territories) {
+                        fail("duplicate brand territory");
+                    }
+                    if let Some(catalog) = g.catalog.as_ref().and_then(|key| graph.get(key))
+                        && catalog["assets"].as_array().is_none_or(|assets| {
+                            assets.iter().filter(|v| v["slug"] == g.asset).count() != 1
+                        })
+                    {
+                        fail("asset must identify one unique slug in the linked catalog");
+                    }
+                }
+            }
+            "publication-outlet" => {
+                if let Some(o) = decode::<PublicationOutlet>(r, &mut fail) {
+                    if let (Some(start), Some(end)) = (o.opened_on, o.closed_on)
+                        && end.0 < start.0
+                    {
+                        fail("outlet closes before opening");
+                    }
+                    if duplicate_territory(&o.territories) {
+                        fail("duplicate outlet territory");
+                    }
+                    if let Some(channel) = &o.channel {
+                        graph.check_entity(&o.entity, channel, "entity_id", &mut fail);
+                    }
+                }
+            }
+            "publication" => {
+                if let Some(p) = decode::<Publication>(r, &mut fail) {
+                    publication(&graph, &p, &mut fail);
+                }
+            }
+            "retention-action" => {
+                if let Some(a) = decode::<RetentionAction>(r, &mut fail) {
+                    retention(&graph, &a, &mut fail);
+                    let key = (
+                        graph.canonical(&a.schedule.0).to_owned(),
+                        graph.canonical(&a.asset.0).to_owned(),
+                        a.batch.trim().to_owned(),
+                    );
+                    if !batches.insert(key) {
+                        fail("duplicate retention batch for this asset and schedule");
+                    }
+                }
+            }
+            "knowledge-term" => {
+                if let Some(t) = decode::<KnowledgeTerm>(r, &mut fail) {
+                    if t.retired_on
+                        .as_ref()
+                        .is_some_and(|day| day.0 <= t.effective_from.0)
+                        || t.review_due
+                            .as_ref()
+                            .is_some_and(|day| day.0 < t.effective_from.0)
+                    {
+                        fail("term retirement or review date conflicts with effective_from");
+                    }
+                    let scope = (
+                        graph.canonical(&t.entity.0).to_owned(),
+                        t.context.trim().to_lowercase(),
+                        t.language.trim().to_lowercase(),
+                    );
+                    for label in std::iter::once(t.term).chain(t.aliases) {
+                        terms.push((
+                            (scope.clone(), label.trim().to_lowercase()),
+                            t.effective_from.0.clone(),
+                            t.retired_on.as_ref().map(|v| v.0.clone()),
+                            r.path,
+                        ));
+                    }
+                }
+            }
+            "impact-observation" => {
+                if let Some(o) = decode::<ImpactObservation>(r, &mut fail) {
+                    impact(&graph, &o, &mut fail);
+                }
+            }
+            "consent-record" => {
+                if let Some(c) = decode::<StandaloneConsentRecord>(r, &mut fail) {
+                    consent(&c, &mut fail);
+                }
+            }
+            "emissions-inventory" => {
+                if let Some(i) = decode::<EmissionsInventory>(r, &mut fail) {
+                    inventory(&i, &mut fail);
+                }
+            }
+            "retention-schedule" => {
+                if let Some(policy) = decode::<RetentionSchedule>(r, &mut fail)
+                    && policy.retention_months < 0
+                {
+                    fail("negative retention_months");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Within one meaning scope, consecutive definitions may touch but not overlap.
+    terms.sort_unstable();
+    for pair in terms.windows(2) {
+        let (prior, next) = (&pair[0], &pair[1]);
+        if prior.0 == next.0 && prior.2.as_ref().is_none_or(|end| next.1 < *end) {
+            errors.push(format!(
+                "Layer 4: {}: term or alias overlaps a definition in {}",
+                next.3, prior.3
+            ));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schemas::schema_for_path;
+    use serde_json::json;
+    use std::{fs, path::Path};
+
+    const USE: &str = "brand/uses/course-letter";
+    const OUTLET: &str = "creator/outlets/course-letter";
+    const RELEASE: &str = "creator/publications/week-one";
+    const TERM: &str = "knowledge/terms/annual-recurring-revenue";
+    const ACTION: &str = "privacy/retention-actions/withdrawal-evidence";
+    const SCHEDULE: &str = "privacy/retention/withdrawal-evidence";
+    const CONSENT: &str = "privacy/consents/guardian-17";
+    const IMPACT: &str = "sustainability/observations/planted-area";
+
+    fn example(company: &str, id: &str) -> Value {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples")
+            .join(company)
+            .join(format!("{id}.yaml"));
+        serde_yaml::from_str(&fs::read_to_string(file).unwrap()).unwrap()
+    }
+
+    fn errors(items: &[&Value]) -> Vec<String> {
+        let files: Vec<_> = items
+            .iter()
+            .map(|v| format!("{}.yaml", v["id"].as_str().unwrap()))
+            .collect();
+        let records: Vec<_> = files
+            .iter()
+            .zip(items)
+            .map(|(path, value)| Record {
+                path,
+                value,
+                slug: schema_for_path(path).unwrap(),
+            })
+            .collect();
+        let mut out = Vec::new();
+        validate(&records, &mut out);
+        out
+    }
+
+    fn passes(items: &[&Value]) {
+        let out = errors(items);
+        assert!(out.is_empty(), "{out:?}");
+    }
+
+    fn fails(items: &[&Value], expected: &str) {
+        let out = errors(items);
+        assert!(
+            out.iter().any(|msg| msg.contains(expected)),
+            "{expected}: {out:?}"
+        );
+    }
+
+    #[test]
+    fn all_six_roots_round_trip_and_reject_unknown_fields() {
+        fn check<T: serde::de::DeserializeOwned + serde::Serialize + schemars::JsonSchema>(
+            company: &str,
+            id: &str,
+        ) {
+            let mut doc = example(company, id);
+            let schema = serde_json::to_value(schemars::schema_for!(T)).unwrap();
+            let validator = jsonschema::draft202012::new(&schema).unwrap();
+            assert!(validator.is_valid(&doc), "{id}");
+            let typed = T::deserialize(&doc).unwrap();
+            assert_eq!(serde_json::to_value(typed).unwrap(), doc);
+            doc["typo"] = true.into();
+            assert!(!validator.is_valid(&doc), "{id}");
+            assert!(T::deserialize(&doc).is_err());
+        }
+        check::<BrandUse>("creator-acme", USE);
+        check::<PublicationOutlet>("creator-acme", OUTLET);
+        check::<Publication>("creator-acme", RELEASE);
+        check::<KnowledgeTerm>("acme", TERM);
+        check::<RetentionAction>("swim", ACTION);
+        check::<ImpactObservation>("fieldwork", IMPACT);
+        let mut doc = example("creator-acme", RELEASE);
+        doc["measurements"][0]["recipient"] = "individual".into();
+        assert!(Publication::deserialize(&doc).is_err());
+    }
+
+    #[test]
+    fn asset_identity_and_permission_scope_cannot_be_inferred() {
+        let grant = example("acme", "brand/uses/launch-wordmark");
+        let mut catalog = example("acme", "brand/asset-catalog");
+        passes(&[&grant, &catalog]);
+        catalog["assets"][0]["slug"] = "wordmark".into();
+        fails(&[&grant, &catalog], "unique slug");
+        catalog["assets"] = json!([]);
+        fails(&[&grant, &catalog], "unique slug");
+
+        let mut grant = example("creator-acme", USE);
+        let mut outlet = example("creator-acme", OUTLET);
+        let issue = example("creator-acme", RELEASE);
+        passes(&[&grant, &outlet, &issue]);
+        grant["territories"] = json!(["CA"]);
+        fails(&[&grant, &outlet, &issue], "territories");
+        outlet["territories"] = json!(["CA", "US"]);
+        fails(&[&grant, &outlet, &issue], "territories");
+        outlet["territories"] = json!(["CA"]);
+        passes(&[&grant, &outlet, &issue]);
+        grant["valid_until"] = "2026-06-02".into();
+        passes(&[&grant, &outlet, &issue]);
+        grant["withdrawn_on"] = "2026-06-02".into();
+        fails(&[&grant, &outlet, &issue], "release date");
+        grant["withdrawn_on"] = "2026-06-03".into();
+        grant["medium"] = "radio".into();
+        fails(&[&grant, &outlet, &issue], "medium");
+        grant["medium"] = "email".into();
+        grant["entity"] = "entity/other".into();
+        fails(&[&grant, &outlet, &issue], "entity");
+    }
+
+    #[test]
+    fn publication_supports_drafts_and_separates_plans_from_actuals() {
+        let mut outlet = example("creator-acme", OUTLET);
+        let mut issue = example("creator-acme", RELEASE);
+        issue["published_on"] = Value::Null;
+        fails(&[&outlet, &issue], "actual publication");
+        issue["measurements"] = json!([]);
+        issue["scheduled_for"] = Value::Null;
+        issue["brand_uses"] = json!([]);
+        passes(&[&outlet, &issue]);
+        issue["withdrawn_on"] = "2026-06-01".into();
+        fails(&[&outlet, &issue], "withdrawn_on");
+        issue = example("creator-acme", RELEASE);
+        issue["measurements"][0]["period_start"] = "2026-05-31".into();
+        fails(&[&outlet, &issue], "actual publication");
+        issue["measurements"][0]["period_start"] = "2026-06-02".into();
+        let first = issue["measurements"][0].clone();
+        issue["measurements"].as_array_mut().unwrap().push(first);
+        fails(&[&outlet, &issue], "duplicate measurement");
+        issue["measurements"][1]["period_end"] = "2026-06-04".into();
+        issue["measurements"][1]["value"]["unit"] = "people".into();
+        fails(&[&outlet, &issue], "unit changed");
+        outlet["closed_on"] = "2026-06-01".into();
+        fails(&[&outlet, &issue], "operating dates");
+        outlet["entity"] = "entity/other".into();
+        fails(&[&outlet, &issue], "another entity");
+    }
+
+    #[test]
+    fn definitions_resolve_by_entity_context_language_and_date() {
+        let mut a = example("acme", TERM);
+        let mut b = a.clone();
+        b["id"] = "knowledge/terms/arr".into();
+        b["term"] = "arr".into();
+        b["aliases"] = json!([]);
+        b["effective_from"] = "2026-08-01".into();
+        fails(&[&a, &b], "overlaps");
+        a["retired_on"] = "2026-08-01".into();
+        passes(&[&a, &b]);
+        a["retired_on"] = "2026-08-02".into();
+        fails(&[&a, &b], "overlaps");
+        b["context"] = "Freight".into();
+        passes(&[&a, &b]);
+        a["aliases"] = json!(["ARR", "arr"]);
+        fails(&[&a], "overlaps");
+    }
+
+    #[test]
+    fn retention_traces_controller_policy_asset_trigger_and_disposition() {
+        let mut a = example("swim", ACTION);
+        let mut s = example("swim", SCHEDULE);
+        let mut c = example("swim", CONSENT);
+        passes(&[&a, &s, &c]);
+        c["state"] = "granted".into();
+        fails(&[&a, &s, &c], "consent state");
+        c["state"] = "withdrawn".into();
+        c["withdrawn_at"] = "2026-04-09".into();
+        fails(&[&a, &s, &c], "linked withdrawal");
+        c["withdrawn_at"] = "2026-04-10".into();
+        c["controller"] = "entity/other".into();
+        fails(&[&a, &s, &c], "another entity");
+        c["controller"] = "entity/company".into();
+        s["covers_assets"] = json!(["operations/assets/different"]);
+        fails(&[&a, &s, &c], "asset is outside");
+        s = example("swim", SCHEDULE);
+        a["triggered_on"] = "2028-01-31".into();
+        s["trigger"] = "creation".into();
+        s["retention_months"] = 1.into();
+        fails(&[&a, &s], "calendar months");
+        a["due_on"] = "2028-02-29".into();
+        passes(&[&a, &s]);
+        a["completion"] = json!({"completed_on":"2028-02-28","disposition":"secure_wipe",
+            "performed_by":"people/team/ella-reed","evidence":"evidence/logs/done"});
+        fails(&[&a, &s], "predates");
+        a["completion"]["completed_on"] = "2028-03-10".into();
+        a["completion"]["disposition"] = "transfer_out".into();
+        fails(&[&a, &s], "disposition differs");
+        a["completion"]["disposition"] = "secure_wipe".into();
+        a["holds"] =
+            json!([{"placed_on":"2028-02-27","evidence":"evidence/holds/start","reason":"Audit"}]);
+        fails(&[&a, &s], "every hold");
+        a["holds"][0]["released_on"] = "2028-03-11".into();
+        fails(&[&a, &s], "release needs");
+        a["holds"][0]["release_evidence"] = "evidence/holds/end".into();
+        fails(&[&a, &s], "every hold");
+        a["holds"][0]["released_on"] = "2028-03-10".into();
+        passes(&[&a, &s]);
+        let typed = RetentionAction::deserialize(&a).unwrap();
+        assert!(typed.held_on(&typed.due_on));
+        assert!(!typed.held_on(&typed.completion.as_ref().unwrap().completed_on));
+        let mut duplicate = a.clone();
+        duplicate["id"] = "privacy/retention-actions/copy".into();
+        fails(&[&a, &s, &duplicate], "duplicate retention batch");
+        s["supports_legal_hold"] = false.into();
+        fails(&[&a, &s], "support holds");
+    }
+
+    #[test]
+    fn measured_impact_compares_scaled_quantities_without_claiming_assurance() {
+        let mut obs = example("fieldwork", IMPACT);
+        let disclosure = example("fieldwork", "sustainability/disclosures/marsh-review");
+        let met = |value: &Value| ImpactObservation::deserialize(value).unwrap().target_met();
+        assert_eq!(met(&obs), Some(true));
+        obs["value"]["units"] = 59.into();
+        assert_eq!(met(&obs), Some(false));
+        obs["target"]["direction"] = "at_most".into();
+        assert_eq!(met(&obs), Some(true));
+        obs["target"]["value"]["unit"] = "hectare".into();
+        assert_eq!(met(&obs), None);
+        fails(&[&obs, &disclosure], "observed unit");
+        obs["target"]["value"]["unit"] = "acre".into();
+        obs["period_end"] = "2026-04-01".into();
+        fails(&[&obs, &disclosure], "disclosure period");
+        obs["period_end"] = "2026-03-31".into();
+        let mut prior = obs.clone();
+        prior["id"] = "sustainability/observations/prior".into();
+        prior["period_start"] = "2025-01-01".into();
+        prior["disclosure"] = Value::Null;
+        obs["baseline"] = prior["id"].clone();
+        fails(&[&obs, &prior, &disclosure], "baseline must end");
+        prior["period_end"] = "2025-03-31".into();
+        passes(&[&obs, &prior, &disclosure]);
+        prior["boundary"] = "Other region".into();
+        fails(&[&obs, &prior, &disclosure], "same boundary");
+    }
+
+    #[test]
+    fn typed_decode_errors_do_not_suppress_domain_checks() {
+        let mut inventory = example("fieldwork", "sustainability/emissions/2026-q1");
+        inventory["base_year"] = json!(2026.0);
+        inventory["lines"][0]["tco2e"] = json!(720);
+        fails(&[&inventory], "cannot decode typed emissions-inventory");
+        let mut schedule = example("swim", SCHEDULE);
+        let mut action = example("swim", ACTION);
+        action["due_on"] = action["triggered_on"].clone();
+        for value in [json!(12.0), json!(-1.0), json!(2_147_483_648u64)] {
+            schedule["retention_months"] = value;
+            fails(
+                &[&schedule, &action],
+                "cannot decode typed retention-schedule",
+            );
+            fails(&[&schedule, &action], "readable retention schedule");
+        }
+        fails(&[&action], "readable retention schedule");
+        let issue = example("creator-acme", RELEASE);
+        fails(&[&issue], "readable publication outlet");
+        fails(
+            &[&issue, &example("creator-acme", OUTLET)],
+            "unreadable brand use",
+        );
+    }
+
+    #[test]
+    fn emissions_require_consistent_factors_scope_and_method() {
+        let mut inventory = example("fieldwork", "sustainability/emissions/2026-q1");
+        passes(&[&inventory]);
+        inventory["lines"][0]["tco2e"] = 720.into();
+        fails(&[&inventory], "emission_factor");
+        inventory["lines"][0]["tco2e"] = 0.72.into();
+        inventory["lines"][1]["scope2_method"] = Value::Null;
+        fails(&[&inventory], "method");
+        inventory["lines"][1]["scope2_method"] = "location_based".into();
+        inventory["lines"][0]["scope3_category"] = "business_travel".into();
+        fails(&[&inventory], "category");
+        inventory["lines"][0]["scope3_category"] = Value::Null;
+        inventory["lines"][0]["activity_quantity"] = json!(-300);
+        inventory["lines"][0]["emission_factor_kg_co2e"] = json!(-2.4);
+        fails(&[&inventory], "nonnegative");
+    }
+}

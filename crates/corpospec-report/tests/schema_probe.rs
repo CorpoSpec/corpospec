@@ -37,6 +37,7 @@ fn string_sample(schema: &Value) -> Value {
     }
     json!(match schema["format"].as_str() {
         Some("date") => "2024-02-29",
+        Some("date-time") => "2024-02-29T12:35:11Z",
         Some("uri") => "https://example.org/",
         Some("email") => "sample@example.org",
         _ => "sample",
@@ -146,8 +147,8 @@ fn every_canonical_field_has_schema_valid_inventory_evidence() {
             (slug.clone(), schema)
         })
         .collect::<std::collections::HashMap<_, _>>();
-    assert_eq!(canonical.len(), 165);
-    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4246);
+    assert_eq!(canonical.len(), 191);
+    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4614);
     let mut batches: Vec<Vec<(PathBuf, Value)>> = vec![];
     for root in published_roots() {
         let schema = &schemas[root.slug];

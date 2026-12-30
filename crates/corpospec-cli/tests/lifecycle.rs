@@ -50,10 +50,10 @@ fn discovery_indexes_every_schema_in_every_example_without_source_values() {
         let snap = corpospec_report::inventory::Snapshot::load(&dir).unwrap();
         let data = snap.inventory();
         assert_eq!(data.invalid, 0, "{name}");
-        assert_eq!(data.roots.len(), 165);
+        assert_eq!(data.roots.len(), 191);
         assert_eq!(
             data.roots.values().map(|u| u.fields.len()).sum::<usize>(),
-            4246
+            4614
         );
         let report = corpospec_report::lifecycle::Assessment::explore(&snap);
         assert_eq!(report.stages.len(), 17);
@@ -66,9 +66,10 @@ fn discovery_indexes_every_schema_in_every_example_without_source_values() {
         assert_eq!(sources.len(), data.records + data.unmapped);
         assert!(sources.iter().any(|s| s.schema == Some("bdr")));
         if name == "acme" {
-            assert!(sources.iter().any(|s| s.status == "unmapped"
-                && s.file.starts_with("metrics/snapshots/")
-                && s.fields.contains("/value")));
+            assert!(
+                sources.iter().any(|s| s.schema == Some("metric-snapshot")
+                    && s.file.starts_with("metrics/snapshots/"))
+            );
         }
     }
 }
@@ -215,7 +216,7 @@ fn schema_catalog_and_coverage_work_programmatically() {
         .assert()
         .success();
     let body = json(&result.get_output().stdout);
-    assert_eq!(body["total"], 4246);
+    assert_eq!(body["total"], 4614);
     assert_eq!(body["total"], body["covered"]);
     assert_eq!(body["passed"], true);
     let schema = cli().args(["lifecycle", "--schema"]).assert().success();
@@ -432,9 +433,9 @@ fn field_counts_across_directories_use_distinct_paths_and_never_join_records() {
     assert_eq!(doc["directories"], 8);
     assert_eq!(
         doc["usage"],
-        json!({"schemas":165,"schemas_used":103,"fields":4246,"fields_used":2034})
+        json!({"schemas":191,"schemas_used":129,"fields":4614,"fields_used":2347})
     );
-    assert_eq!(doc["records"], 653);
+    assert_eq!(doc["records"], 727);
     assert_eq!(doc["roots"]["manifest"]["fields"]["company_id"], 8);
     let content = fs::read_to_string(&html).unwrap();
     assert!(content.contains("Unused fields"));

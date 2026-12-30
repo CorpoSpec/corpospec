@@ -62,6 +62,14 @@ templates receive the full aggregate, so review their contents before sharing.
 - Progress is `(current − start) / (target − start)`. A missing or
   unchanged baseline has no progress percentage.
 
+## Review the operating model
+
+Use `corpospec-report pillars . --json` to compare all fifteen pillars with
+the [company model](../../PILLARS.md). Add `--check` to enforce the company’s
+chosen requirements. Use `--html review.html` to save a local review without
+record values, owner names or source paths. The data-room PDF includes operating
+records with their values. Treat that PDF as confidential.
+
 ## Coverage gate
 
 Run `coverage` on a root containing the complete set of published schemas.

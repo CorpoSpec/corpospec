@@ -128,7 +128,7 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/intercompany.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/intercompany.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Typed inter-company relationship record.\n\nNote: this is the *relationship* record (continuous over time). For\nthe per-year transaction-summary record used in BDR 0072\nTransferPricingDocs.controlled_transactions[], a separate\n`ControlledTransaction` type is referenced from there. Both coexist.",

@@ -151,9 +151,8 @@ const EXPECTED_FILES: &[ExpectedFile] = &[
         reason: "KPI definitions enable data-driven decision tracking.",
         is_glob: true,
     },
-    // creator (advisory entries surface when the creator pillar is active
-    // for any tenant; the Layer 4 hard rule additionally enforces channels
-    // + revenue-streams as required for creator-business tenants).
+    // Channel-oriented suggestions. An outlet may operate independently
+    // of video distribution and monetisation.
     ExpectedFile {
         path: "creator/channels/*.yaml",
         pillar: "creator",
@@ -280,7 +279,7 @@ fn pillar_hint_reason(pillar: &Pillar) -> &'static str {
         Pillar::Integrations => "Tracks external tools and service integrations.",
         Pillar::Brand => "Defines brand identity, colors, typography, and voice.",
         Pillar::Creator => {
-            "Models channels, audience snapshots, content series, videos, sponsorships, revenue streams, and digital products for creator-business tenants."
+            "Models publications and outlets, channel measurements, sponsorships, revenue streams and digital products."
         }
         Pillar::Privacy => {
             "Models GDPR processing records, DPIAs, data-subject requests, consent records, DPAs, subprocessors, and retention schedules."
@@ -419,8 +418,11 @@ pub fn layer7_company_completeness(
         .collect();
 
     // Scope 2: File presence
+    let outlet_only = active_pillars.contains("creator")
+        && has_yaml_files_recursive(&data_root.join("creator/outlets"))
+        && !has_yaml_files_recursive(&data_root.join("creator/channels"));
     for ef in EXPECTED_FILES {
-        if !active_pillars.contains(ef.pillar) {
+        if !active_pillars.contains(ef.pillar) || (outlet_only && ef.pillar == "creator") {
             continue;
         }
 
@@ -509,6 +511,27 @@ mod tests {
         )
         .unwrap();
         data_root
+    }
+
+    #[test]
+    fn outlet_only_creators_do_not_receive_channel_or_monetisation_suggestions() {
+        let dir = TempDir::new().unwrap();
+        let root = create_layer7_repo(&dir);
+        fs::create_dir_all(root.join("creator/outlets")).unwrap();
+        fs::write(root.join("creator/outlets/radio.yaml"), "medium: radio").unwrap();
+        let suggestions = || layer7_company_completeness(&[], &root, InsightFilter::All);
+        assert!(
+            !suggestions()
+                .iter()
+                .any(|i| i.category == InsightCategory::File && i.path.starts_with("creator/"))
+        );
+        fs::create_dir_all(root.join("creator/channels")).unwrap();
+        fs::write(root.join("creator/channels/main.yaml"), "platform: youtube").unwrap();
+        assert!(
+            suggestions()
+                .iter()
+                .any(|i| i.path == "creator/audience-snapshots/*.yaml")
+        );
     }
 
     #[test]

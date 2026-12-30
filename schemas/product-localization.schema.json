@@ -54,7 +54,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/product-localization.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/product-localization.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Locale coverage matrix for a product — the list of languages the product\nships in, with per-locale completeness, script, RTL flag, and the surfaces\n(`app`, `landing`, or both) the locale targets. The default language\nanchors the source-of-truth strings; every other locale is measured against\nit.\n\nScope: one per product. Lives at `product/localization.yaml`.",

@@ -107,6 +107,27 @@ macro_rules! register_roots {
             tracking_issue: $issue,
         }),+];
 
+        impl RootSpec {
+            /// Verify the canonical reader can consume the document. JSON Schema
+            /// treats 1.0 as an integer and leaves integer format ranges optional.
+            #[cfg(feature="schema")]
+            pub fn accepts_document<'de>(&self, value: impl serde::Deserializer<'de>) -> bool {
+                use serde::Deserialize;
+                match self.slug {
+                    $($slug => crate::$module::$model::deserialize(value).is_ok(),)+
+                    _ => false,
+                }
+            }
+
+            /// Records with path-bound identity, nonblank text and scaled decimals.
+            pub fn is_operating_record(&self) -> bool {
+                match self.slug {
+                    $($slug => matches!(stringify!($module), "commerce"|"organization"|"stewardship"|"foundation"),)+
+                    _ => false,
+                }
+            }
+        }
+
         /// Generate one raw schema per published root. Consumers supply the draft
         /// settings and add their own publication metadata.
         #[cfg(feature = "schema")]
@@ -260,7 +281,7 @@ mod tests {
         // Each added or removed root requires an explicit count update.
         let published = ROOTS.iter().filter(|r| r.is_published()).count();
         assert_eq!(
-            published, 165,
+            published, 191,
             "published root count drifted — bump intentionally"
         );
     }

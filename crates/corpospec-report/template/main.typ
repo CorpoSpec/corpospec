@@ -33,6 +33,7 @@
 // --- pillar imports (privacy, operations, knowledge, sustainability) ---
 #import "sections/privacy.typ": render-privacy
 #import "sections/operations.typ": render-operations
+#import "sections/operating-records.typ": render-operating-records
 #import "sections/knowledge.typ": render-knowledge
 #import "sections/sustainability.typ": render-sustainability
 
@@ -70,6 +71,9 @@
   else if id == "fundraising" { render-fundraising() }
   else if id == "privacy" { render-privacy() }
   else if id == "operations" { render-operations() }
+  else if id == "operating-records" and config != none and config.profile == "data-room" {
+    render-operating-records()
+  }
   else if id == "knowledge" { render-knowledge() }
   else if id == "sustainability" { render-sustainability() }
 }

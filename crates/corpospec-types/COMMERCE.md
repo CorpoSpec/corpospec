@@ -1,0 +1,140 @@
+# Items, commitments, fulfilment and measurements
+
+The records in [commerce.rs](src/commerce.rs) connect a product or material
+to the work performed, quantities moved, prices accepted and results observed.
+Run these commands from the repository root.
+
+```sh
+corpospec validate . --corpospec-dir examples/forge
+corpospec validate . --corpospec-dir examples/swim
+corpospec validate . --corpospec-dir examples/creator-acme
+corpospec validate . --corpospec-dir examples/acme
+```
+
+Use the YAML path without its extension as the record ID. Dates are inclusive.
+Keep the same owning entity across a chain of linked records. A counterparty
+can be a customer on a sale or a vendor on a purchase.
+
+| Record | Collection | What to record |
+| --- | --- | --- |
+| Location | `operations/locations/` | Accountable person or role and optional parent, from a site to a bin |
+| Item revision | `product/revisions/` | SKU, revision, unit, validity and optional bill of materials |
+| Offer | `market/offers/` | Item, direction, channel, net price per unit, validity and optional minimum |
+| Trade order | `market/orders/` | Accepted offers, quantities, line amounts, net subtotal and optional invoice |
+| Execution | `operations/executions/` | Completed work, location, operator, dates, disposition and evidence |
+| Stock movement | `operations/stock-movements/` | Dated lot movement or opening quantity at a location |
+| Integration binding | `integrations/bindings/` | Direction, non-secret account alias, dataset, key fields and local schema |
+| Integration run | `integrations/runs/` | Idempotency key, disposition, counts and links to accepted records |
+| Metric observation | `metrics/observations/` | Entity, interval, exact value, dimensions and supporting records |
+| Metric snapshot | `metrics/snapshots/` | Existing company-level reporting files, single readings or monthly batches |
+
+## Follow one lot
+
+Forge [buys 400 blanks](../../examples/forge/market/orders/blanks.yaml) at
+USD 16.50 each. The [sleeve revision](../../examples/forge/product/revisions/m42.yaml)
+requires one blank per started sleeve. The
+[release](../../examples/forge/operations/executions/ff-0507.yaml) records
+396 accepted pieces, including ten recovered after rework, and four rejects.
+Material consumption therefore totals 400 pieces. An entirely rejected lot
+consumes its inputs and contributes zero to usable stock.
+
+Replay movements in `(date, sequence)` order per entity. A sequence is unique
+within that day. Each opening precedes all other movements for that item and
+lot. A transfer debits one location and credits another. Balances stay
+nonnegative at every step for each revision, lot and location. Receipts,
+production and shipments must match the execution's accepted quantity on
+its completion date. Consume the required components during the execution
+before releasing output. A write-off requires evidence. Old stock can
+still move after the offer closes. Only declared components are reconciled.
+Check bill completeness, historical revisions and inventory condition independently. Location parents and
+component dependencies cannot form cycles.
+
+Forge moves the 396 sleeves to dispatch and
+[ships 360](../../examples/forge/operations/stock-movements/sleeves.yaml),
+leaving 36. Its [sales order](../../examples/forge/market/orders/cedar-bend.yaml)
+also ships all 120 opening rings. The two lines reconcile to
+[USD 29,520 net](../../examples/forge/financials/subledger/invoices-issued/ff-0521.yaml).
+The movement ledger checks quantities only. Opening values, costing, taxes,
+returns and independent inspection of physical inventory require separate work.
+
+## Price and deliver a commitment
+
+Use integer `units` or `minor` and a decimal `scale` from 0 through 9.
+For example, `{ minor: 1650, scale: 2, currency: USD }` means USD 16.50.
+Quantities can differ in decimal scale but must use the item's unit. Monetary
+amounts in one order share currency and scale. Each line must equal the
+quantity times the accepted unit price exactly. If the offer links a one-off
+plan, its base price must agree. A linked invoice covers one order in full.
+List its lines in the same order. The comparison uses the parsed decimal
+values in the existing invoice format and checks quantities, unit prices,
+products when specified and net totals. If a receipt or delivery cites
+an invoice as evidence, link that same invoice on the order.
+
+For a linked invoice, line VAT amounts must sum to the stated VAT and
+gross must equal net plus VAT. The validator checks reported arithmetic
+up to nine decimal places. It leaves the choice of tax rate and tax
+rounding to the issuer. A sales invoice cannot be due before issue.
+A supplier invoice may arrive after its due date.
+
+Apply payments in the invoice currency. A paid invoice must account for
+the amount payable, after any declared supplier withholding. A partially
+paid invoice needs a positive application and a remaining balance.
+Applications refer to a bank entry for the same entity. A sale uses an
+inflow and a purchase uses an outflow. Several invoices may share a
+receipt. Their same-currency applications cannot exceed its amount.
+When the bank marks the receipt reconciled, it must link back to the
+invoices. If those applications account for every reconciliation target
+in the same currency, their sum must equal the receipt. For a foreign
+payment provide a positive `fx_rate`. Conversion, fees and settlement
+differences still need independent reconciliation.
+
+Use separate executions for partial receipts or deliveries. An open order can
+be partially fulfilled. All lines must be satisfied for `fulfilled`, and none
+can be satisfied for `cancelled`. The due date is a commitment, so a late
+delivery still records when work finished. Services and digital goods do
+not move through stock. Swim [delivers five sponsored course places](../../examples/swim/operations/executions/club.yaml)
+against [one EUR 600 order](../../examples/swim/market/orders/club.yaml)
+without recording individual learners.
+
+## Trace observations
+
+An [import receipt](../../examples/creator-acme/integrations/runs/channel-october.yaml)
+records one accepted local record per successful row. Key fields must agree
+with a declared data contract. Each binding has unique run keys. Success
+has no rejected rows, partial success has both accepted and rejected rows,
+and failure has no accepted rows. An imported observation and its receipt
+reference one another. One observation cannot be imported twice. Validation
+does not contact providers, authenticate receipts or execute queries.
+Keep tokens, secrets and provider payloads outside these records.
+
+Use one observation per entity, metric, interval and set of dimensions.
+Currency readings include the currency code. For a physical measure use a
+specific unit such as `kg`. No conversion between physical units is inferred.
+Ordinary readings assert an observed value. For a production percentage, set the
+same `calculation` on both the percentage definition and each observation.
+The validator checks the value against distinct manufacturing executions in
+the interval with a common unit. The denominator is total accepted plus
+rejected quantity. A `lot` dimension must match the single released lot
+of every cited execution with output. A fully rejected run has no release
+to compare. Other dimension labels remain assertions. Round to the observation's decimal scale, ties up.
+
+| Calculation | Numerator | Forge |
+| --- | --- | --- |
+| `first_pass_yield` | Accepted less recovered | 386 / 400 = 96.5% |
+| `acceptance_rate` | Accepted | 396 / 400 = 99% |
+| `scrap_rate` | Rejected | 4 / 400 = 1% |
+
+In a copy of Forge, change the
+[reported first-pass yield](../../examples/forge/metrics/observations/ff-0507.yaml)
+from 965 to 966 at scale 1. Validation reports a discrepancy even though
+the observation still has the correct shape.
+
+For existing report snapshots, a single file contains `metric`, `date`,
+optional `as_of` and numeric `value`. Its ID may be omitted. A monthly file
+has `id`, `period` in YYYY-MM form, `recorded_at` in that month and `values`
+rows. A row needs both `metric` and `value`. Null means unavailable, and zero
+is a reading. Supply a date and reason together for a restatement. Duplicate
+metric readings on one closing date are rejected. Keep company-specific scalar
+annotations under `custom`. The legacy report reader still uses snapshots.
+Scoped observations are separately validated and are never silently combined
+into a company total.
