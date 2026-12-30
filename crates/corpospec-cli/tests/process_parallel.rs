@@ -113,7 +113,7 @@ fn recorded_events_cannot_skip_a_join_or_claim_another_lane() {
         log["events"][0][key] = json!(bad);
         run(MAP, &log, &[]).failure().stdout("");
     }
-    for version in [1, 3] {
+    for version in [1, 4] {
         let mut log = history(&[]);
         log["version"] = json!(version);
         run(MAP, &log, &[]).failure().stdout("");

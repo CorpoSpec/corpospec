@@ -24,7 +24,7 @@ enum Command {
     Reconcile {
         /// Group program (JSON). Use - to read either input from standard input
         program: PathBuf,
-        /// Expected and recorded transactions for one qualified stock (JSON)
+        /// Ledger or portfolio for one qualified stock (JSON)
         ledger: PathBuf,
     },
     /// Emit the equivalent joint value flow as JSON
@@ -79,17 +79,12 @@ pub fn run(args: Args, format: OutputFormat) -> Result<()> {
                 "Only one input may use stdin."
             );
             let model = load(&program)?;
-            let ledger = reconcile::read_ledger(&ledger)?;
-            let report = model.reconcile(&ledger)?;
-            match format {
-                OutputFormat::Text => reconcile::print_text(&report),
-                _ => output::render(&report, format)?,
-            }
-            ensure!(
-                report.passed(),
-                "The ledger differs from this owner's movements or transaction plan."
-            );
-            return Ok(());
+            return match reconcile::read_ledger(&ledger)? {
+                reconcile::Statement::Single(l) => reconcile::render(&model.reconcile(&l)?, format),
+                reconcile::Statement::Portfolio(p) => {
+                    reconcile::render_portfolio(&p.reconcile_group(&model)?, format)
+                }
+            };
         }
         Command::Compile { program } => {
             let flow = load(&program)?.compile()?;

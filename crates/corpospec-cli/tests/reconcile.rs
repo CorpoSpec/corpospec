@@ -93,3 +93,81 @@ fn positionally_encoded_structs_cannot_bypass_the_ledger_schema() {
         .failure()
         .stdout("");
 }
+
+#[test]
+fn portfolio_uses_the_same_command_and_reports_native_differences() {
+    let schema = Command::cargo_bin("corpospec")
+        .expect("CLI")
+        .args(["reconcile", "--portfolio-schema"])
+        .assert()
+        .success();
+    let schema: Value = serde_json::from_slice(&schema.get_output().stdout).expect("schema");
+    assert_eq!(schema["title"], "Portfolio");
+    assert_eq!(schema["$defs"]["Account"]["additionalProperties"], false);
+    let sample = include_str!("../../../examples/flows/portfolio-factory.json");
+    reconcile()
+        .arg("-")
+        .write_stdin(sample)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "financials/accounts/export (EUR-cent)  matched",
+        ));
+    let mut portfolio: Value = serde_json::from_str(sample).expect("portfolio");
+    portfolio["accounts"][1]["recorded"][0]["amount"] = json!(1201);
+    let failed = reconcile()
+        .args(["-", "--format", "json"])
+        .write_stdin(portfolio.to_string())
+        .assert()
+        .failure();
+    let report: Value = serde_json::from_slice(&failed.get_output().stdout).expect("report");
+    assert_eq!(report["passed"], false);
+    assert_eq!(
+        report["accounts"][1]["lines"][0]["differences"],
+        json!(["amount"])
+    );
+    for bad in [
+        sample.replacen('{', r#"{"version":"corpospec.reconcile/v1","#, 1),
+        sample.replacen("1202", "1202.0", 1),
+        sample.replacen("portfolio/v1", "portfolio/v4", 1),
+        sample.replacen(r#""account":"#, r#""account":"secret","account":"#, 1),
+        sample.replace(
+            r#"{"id": "sale-a", "period": 2, "amount": 3200}"#,
+            r#"["sale-a",2,3200]"#,
+        ),
+    ] {
+        reconcile()
+            .arg("-")
+            .write_stdin(bad)
+            .assert()
+            .failure()
+            .stdout("")
+            .stderr(predicate::str::contains("secret").not());
+    }
+}
+
+#[test]
+fn group_portfolio_accepts_piped_program() {
+    let mut cli = Command::cargo_bin("corpospec").expect("CLI");
+    let output = cli
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .args([
+            "group",
+            "reconcile",
+            "-",
+            "examples/flows/portfolio-store.json",
+            "--format",
+            "yaml",
+        ])
+        .write_stdin(include_str!(
+            "../../../examples/flows/group-distribution.json"
+        ))
+        .assert()
+        .success();
+    let report: Value = serde_yaml::from_slice(&output.get_output().stdout).expect("report");
+    assert_eq!(report["passed"], true);
+    assert_eq!(
+        report["periods"][1]["recorded"],
+        json!({"inflow":8,"outflow":6})
+    );
+}

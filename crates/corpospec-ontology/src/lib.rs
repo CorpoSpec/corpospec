@@ -7,6 +7,7 @@ mod divergence;
 mod error;
 pub mod flow;
 pub mod group;
+pub mod portfolio;
 pub mod reconcile;
 mod runway;
 mod simulation;

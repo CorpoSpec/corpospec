@@ -1,0 +1,60 @@
+{
+  "version": "corpospec.portfolio/v1",
+  "flow": "kit-assembly",
+  "scenario": "regular",
+  "entity": "entity/workshop",
+  "stock": "cash",
+  "unit": "USD-cent",
+  "accounts": [
+    {
+      "account": "financials/accounts/domestic",
+      "unit": "USD-cent",
+      "expected": [
+        {"id": "sale-a", "period": 2, "amount": 3200}
+      ],
+      "recorded": [
+        {
+          "id": "entry-1", "expected_id": "sale-a", "period": 2, "amount": 3200,
+          "entity": "entity/workshop", "account": "financials/accounts/domestic", "unit": "USD-cent",
+          "evidence": "financials/subledger/bank-transactions/001"
+        }
+      ]
+    },
+    {
+      "account": "financials/accounts/export",
+      "unit": "EUR-cent",
+      "expected": [
+        {"id": "sale-b", "period": 2, "amount": 2560},
+        {"id": "sale-c", "period": 3, "amount": 4267},
+        {"id": "sale-d", "period": 4, "amount": 3657}
+      ],
+      "recorded": [
+        {
+          "id": "entry-2", "expected_id": "sale-b", "period": 2, "amount": 1202,
+          "entity": "entity/workshop", "account": "financials/accounts/export", "unit": "EUR-cent",
+          "evidence": "financials/subledger/bank-transactions/002"
+        },
+        {
+          "id": "entry-3", "expected_id": "sale-b", "period": 2, "amount": 1358,
+          "entity": "entity/workshop", "account": "financials/accounts/export", "unit": "EUR-cent",
+          "evidence": "financials/subledger/bank-transactions/003"
+        },
+        {
+          "id": "entry-4", "expected_id": "sale-c", "period": 3, "amount": 4267,
+          "entity": "entity/workshop", "account": "financials/accounts/export", "unit": "EUR-cent",
+          "evidence": "financials/subledger/bank-transactions/004"
+        },
+        {
+          "id": "entry-5", "expected_id": "sale-d", "period": 4, "amount": 3657,
+          "entity": "entity/workshop", "account": "financials/accounts/export", "unit": "EUR-cent",
+          "evidence": "financials/subledger/bank-transactions/005"
+        }
+      ]
+    }
+  ],
+  "quotes": [
+    {"id": "day-2", "unit": "EUR-cent", "period": 2, "numerator": 5, "denominator": 4, "evidence": "financials/rates/002"},
+    {"id": "day-3", "unit": "EUR-cent", "period": 3, "numerator": 3, "denominator": 2, "evidence": "financials/rates/003"},
+    {"id": "day-4", "unit": "EUR-cent", "period": 4, "numerator": 7, "denominator": 4, "evidence": "financials/rates/004"}
+  ]
+}

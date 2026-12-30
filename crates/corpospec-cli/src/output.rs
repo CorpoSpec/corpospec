@@ -1,5 +1,6 @@
 use anyhow::Result;
 use serde::Serialize;
+use std::io::{BufWriter, Write};
 
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum OutputFormat {
@@ -21,14 +22,19 @@ impl OutputFormat {
 /// Render a serializable value as JSON or YAML.
 /// Text format is handled per-command; calling this with Text is a bug.
 pub fn render<T: Serialize>(value: &T, format: OutputFormat) -> Result<()> {
+    // A 64-account portfolio can contain hundreds of thousands of account
+    // periods. Stream a complete, validated report without another full copy.
+    let mut out = BufWriter::new(std::io::stdout().lock());
     match format {
         OutputFormat::Text => unreachable!("text output handled per-command"),
         OutputFormat::Json => {
-            println!("{}", serde_json::to_string_pretty(value)?);
+            serde_json::to_writer_pretty(&mut out, value)?;
+            writeln!(out)?;
         }
         OutputFormat::Yaml => {
-            print!("{}", serde_yaml::to_string(value)?);
+            serde_yaml::to_writer(&mut out, value)?;
         }
     }
+    out.flush()?;
     Ok(())
 }

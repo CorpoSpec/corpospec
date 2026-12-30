@@ -103,7 +103,7 @@ fn rejects_malformed_records_before_output() {
     for invalid in [
         missing.to_string(),
         positional.to_string(),
-        valid.replace("\"version\":1", "\"version\":3"),
+        valid.replace("\"version\":1", "\"version\":4"),
         valid.replace("\"version\":1", "\"version\":2,\"version\":1"),
         valid.replace("\"version\":1", "\"version\":1,\"extra\":true"),
         valid.replace("\"flow\":\"pass\"", "\"flow\":\"pass\",\"approved\":true"),

@@ -10,7 +10,9 @@ use corpospec_types::process_map::{BpmnNodeKind as Kind, ProcessMap, ProcessMapS
 use thiserror::Error;
 
 mod parallel;
+mod rework;
 pub use parallel::{Enabled, ReplayV2, replay_v2};
+pub use rework::{ReplayV3, Rework, replay_v3};
 
 /// A history binds every observation to one revision of one process.
 #[derive(Clone, Debug)]
@@ -81,6 +83,7 @@ struct Graph<'a> {
     first: &'a str,
     steps: BTreeMap<&'a str, Step<'a>>,
     joins: BTreeMap<&'a str, usize>,
+    rework: BTreeMap<&'a str, Rework<'a>>,
 }
 
 fn valid_ref(path: &PathRef) -> bool {
@@ -94,7 +97,7 @@ fn valid_ref(path: &PathRef) -> bool {
         })
 }
 
-fn valid_id(id: &str) -> bool {
+fn has_id_syntax(id: &str) -> bool {
     !id.is_empty()
         && id
             .bytes()
@@ -111,8 +114,10 @@ fn valid_revision(version: &Semver) -> bool {
         })
 }
 
-fn graph(map: &ProcessMap, allow_parallel: bool) -> Result<Graph<'_>, ReplayError> {
+fn graph(map: &ProcessMap, version: u8) -> Result<Graph<'_>, ReplayError> {
     use ReplayError::Map;
+    let allow_parallel = version >= 2;
+    let valid_id = |id: &str| has_id_syntax(id) && (version != 3 || id.len() <= 128);
     if map.status != ProcessMapStatus::Approved {
         return Err(Map("Supply an approved map."));
     }
@@ -130,9 +135,9 @@ fn graph(map: &ProcessMap, allow_parallel: bool) -> Result<Graph<'_>, ReplayErro
         if !valid_id(&lane.id) || lanes.insert(lane.id.as_str(), &lane.role).is_some() {
             return Err(Map("Use distinct lane IDs."));
         }
-        // A pending v2 report repeats the lane role for every enabled node.
+        // A pending parallel report repeats the lane role for every enabled node.
         if allow_parallel && lane.role.0.len() > 256 {
-            return Err(Map("Limit each version 2 lane role to 256 bytes."));
+            return Err(Map("Limit each parallel lane role to 256 bytes."));
         }
         if !valid_ref(&lane.role)
             || !(lane.role.0.starts_with("people/roles/")
@@ -167,6 +172,7 @@ fn graph(map: &ProcessMap, allow_parallel: bool) -> Result<Graph<'_>, ReplayErro
     }
     let start = start.ok_or(Map("Add a start event."))?;
     let mut flows = BTreeSet::new();
+    let mut returns = rework::Returns::default();
     let mut first = None;
     for flow in &map.flows {
         if !valid_id(&flow.id) || !flows.insert(&flow.id) {
@@ -181,6 +187,9 @@ fn graph(map: &ProcessMap, allow_parallel: bool) -> Result<Graph<'_>, ReplayErro
             return Err(Map(
                 "Use sequence flows with conditions only on exclusive branches.",
             ));
+        }
+        if version == 3 && returns.take(flow)? {
+            continue;
         }
         *incoming
             .get_mut(flow.to.as_str())
@@ -198,7 +207,9 @@ fn graph(map: &ProcessMap, allow_parallel: bool) -> Result<Graph<'_>, ReplayErro
             Kind::ManualTask | Kind::UserTask | Kind::ServiceTask | Kind::BusinessRuleTask => {
                 step.outgoing.len() == 1
             }
-            Kind::ExclusiveGateway => step.outgoing.len() >= 2,
+            Kind::ExclusiveGateway => {
+                step.outgoing.len() >= 2 || (step.outgoing.len() == 1 && returns.contains(id))
+            }
             Kind::ParallelGateway if allow_parallel => {
                 matches!((incoming[id], step.outgoing.len()), (1, 2..) | (2.., 1))
             }
@@ -232,15 +243,17 @@ fn graph(map: &ProcessMap, allow_parallel: bool) -> Result<Graph<'_>, ReplayErro
     if order.len() != steps.len() {
         return Err(Map("Remove cycles and disconnected nodes."));
     }
-    let joins = if allow_parallel {
+    let layout = if allow_parallel {
         parallel::validate(&steps, &order)?
     } else {
-        BTreeMap::new()
+        parallel::Layout::default()
     };
+    let rework = returns.attach(start, &mut steps, &layout.branches)?;
     Ok(Graph {
         first,
         steps,
-        joins,
+        joins: layout.joins,
+        rework,
     })
 }
 
@@ -332,6 +345,105 @@ mod tests {
             replay(&map, &log).expect("single-path history").trace,
             complete.trace
         );
+    }
+
+    #[test]
+    fn bounded_rework_is_opt_in_and_counts_each_return_once() {
+        let mut map = map();
+        let mut gate = map.nodes[1].clone();
+        gate.id = "check".into();
+        gate.kind = Kind::ExclusiveGateway;
+        map.nodes.push(gate);
+        map.flows[1].from = "check".into();
+        map.flows.extend([
+            ProcessFlow {
+                id: "submit".into(),
+                from: "seal".into(),
+                to: "check".into(),
+                condition: None,
+                is_message_flow: false,
+            },
+            ProcessFlow {
+                id: "retry".into(),
+                from: "check".into(),
+                to: "seal".into(),
+                condition: Some("corpospec.rework/v1:16".into()),
+                is_message_flow: false,
+            },
+        ]);
+        let mut log = history(&map);
+        assert!(replay(&map, &log).is_err());
+        assert!(replay_v3(&map, &log).is_err());
+        log.version = 2;
+        assert!(replay_v2(&map, &log).is_err());
+        log.version = 3;
+        let evidence: Vec<_> = (0..34)
+            .map(|i| PathRef(format!("evidence/step-{i}")))
+            .collect();
+        let event = |index, node, flow| Event {
+            node,
+            role: &map.lanes[0].role,
+            evidence: &evidence[index],
+            flow,
+        };
+        for i in 0..16 {
+            log.events.push(event(i * 2, "seal", None));
+            log.events.push(event(i * 2 + 1, "check", Some("retry")));
+        }
+        log.events.push(event(32, "seal", None));
+        let pending = replay_v3(&map, &log).expect("must exit");
+        assert_eq!(pending.next[0].flows, ["finish"]);
+        assert_eq!(
+            pending.rework,
+            [Rework {
+                flow: "retry",
+                limit: 16,
+                used: 16
+            }]
+        );
+        log.events.push(event(33, "check", Some("retry")));
+        assert!(matches!(
+            replay_v3(&map, &log),
+            Err(ReplayError::Event { ordinal: 34, .. })
+        ));
+        log.events[33].flow = Some("finish");
+        assert_eq!(replay_v3(&map, &log).expect("exit").end, Some("end"));
+    }
+
+    #[test]
+    fn version_three_caps_input_without_changing_earlier_versions() {
+        let mut map = map();
+        map.flows[0].id = "f".repeat(129);
+        let mut log = history(&map);
+        assert!(replay(&map, &log).is_ok());
+        log.version = 2;
+        assert!(replay_v2(&map, &log).is_ok());
+        log.version = 3;
+        assert!(replay_v3(&map, &log).is_err());
+        map.flows[0].id.pop();
+        let evidence = PathRef(format!("e/{}", "x".repeat(254)));
+        let mut log = History {
+            version: 3,
+            ..history(&map)
+        };
+        let event = Event {
+            node: "seal",
+            role: &map.lanes[0].role,
+            evidence: &evidence,
+            flow: None,
+        };
+        log.events.push(event);
+        let completed = replay_v3(&map, &log).expect("at boundary");
+        assert_eq!(completed.end, Some("end"));
+        assert!(completed.rework.is_empty());
+        let oversized = PathRef(format!("{}y", evidence.0));
+        log.events[0].evidence = &oversized;
+        assert!(replay_v3(&map, &log).is_err());
+        log.events = vec![event; 8193];
+        assert!(matches!(
+            replay_v3(&map, &log),
+            Err(ReplayError::Event { ordinal: 8193, .. })
+        ));
     }
 
     #[test]

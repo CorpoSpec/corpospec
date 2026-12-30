@@ -203,3 +203,65 @@ fn rejects_symlinks_changed_grants_and_permissive_controls() {
     cli(&dir).arg("--execute").assert().failure();
     assert_eq!(fs::read_dir(journal).expect("journal").count(), 0);
 }
+
+#[test]
+fn release_after_rework_depends_on_every_native_posting() {
+    let dir = fixture();
+    let grant = dir.path().join("grants/pick-42");
+    let file = grant.join("grant.json");
+    let mut approval: Value =
+        serde_json::from_slice(&fs::read(&file).expect("grant")).expect("json");
+    approval["action"]["process"] = json!("operations/processes/rework-release");
+    approval["action"]["evidence"] = json!("knowledge/artefacts/review-42-final");
+    fs::write(&file, approval.to_string()).expect("approval");
+    fs::write(
+        dir.path().join("request.json"),
+        approval["action"].to_string(),
+    )
+    .expect("action");
+    fs::write(
+        grant.join("map.yaml"),
+        include_bytes!("../../../examples/flows/rework-release.yaml"),
+    )
+    .expect("map");
+    fs::write(
+        grant.join("history.json"),
+        include_bytes!("../../../examples/flows/rework-release.json"),
+    )
+    .expect("events");
+    let path = grant.join("ledger.json");
+    let sample = include_str!("../../../examples/flows/portfolio-store.json");
+    fs::write(&path, sample).expect("ledger");
+    cli(&dir).assert().success();
+    let mut portfolio: Value = serde_json::from_str(sample).expect("portfolio");
+    // A one-cent discrepancy in a different account rounds away in the base unit.
+    portfolio["accounts"][1]["recorded"][1]["amount"] = json!(-479);
+    fs::write(&path, portfolio.to_string()).expect("ledger");
+    cli(&dir).assert().failure().stdout("");
+    fs::write(&path, sample).expect("restore");
+    approval["action"]["settlement"]["unit"] = json!("EUR-cent");
+    fs::write(&file, approval.to_string()).expect("grant");
+    fs::write(
+        dir.path().join("request.json"),
+        approval["action"].to_string(),
+    )
+    .expect("action");
+    cli(&dir).assert().failure().stdout("");
+}
+
+#[test]
+fn provider_schema_excludes_local_authority_and_evidence() {
+    let output = Command::cargo_bin("corpospec")
+        .expect("cli")
+        .args(["dispatch", "--provider-schema"])
+        .assert()
+        .success();
+    let schema: Value = serde_json::from_slice(&output.get_output().stdout).expect("schema");
+    let work = &schema["work"];
+    assert_eq!(work["properties"].as_object().expect("fields").len(), 5);
+    assert_eq!(work["additionalProperties"], false);
+    assert_eq!(schema["confirmation"]["additionalProperties"], false);
+    for field in ["approved_by", "entity", "settlement", "evidence", "control"] {
+        assert!(work["properties"].get(field).is_none());
+    }
+}

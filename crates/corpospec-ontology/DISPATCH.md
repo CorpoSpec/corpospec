@@ -61,7 +61,10 @@ The operator must prevent concurrent changes to the approval snapshot and its pa
   Place an explicit decision after a join when the final evidence must be unique.
 - When the action includes `settlement`, install a [group program](GROUP.md) and its observed ledger.
   The selected owner, group, scenario, account, stock, unit, expected line, period and signed amount must agree.
-  All postings must reconcile. Omit these two files for actions without settlement.
+  For a [portfolio](PORTFOLIO.md), put the entire portfolio in `ledger.json`.
+  Specify the line amount and unit in its native account denomination. All accounts, quotes and projected amounts must reconcile.
+  A discrepancy that disappears in the converted total still blocks dispatch.
+  Omit these two files for actions without settlement.
   This check establishes a condition at a snapshot. Enforce any exclusive allocation of funds or stock at the receiver.
 
 The example inputs are `parallel-release.yaml`, `parallel-release.json`, `group-distribution.json` and
@@ -102,3 +105,36 @@ Discard empty connections. A competing client can lose its journal claim before 
    Close without a receipt on rejection, ambiguity or missing results. Never echo secrets in errors.
 4. Keep receipts and evidence private. Record adapter-side timestamps and the accountable operator with each business event.
    Reconcile the outcome with a later observation before inferring downstream effects.
+
+## Validating JSON in a host
+
+Validate the object shape against the exported schema and decode the original bytes into the Rust type.
+Do both before using the result. A typed decoder alone can accept positional arrays.
+An intermediate JSON value can discard duplicate keys. The CLI checks both representations.
+
+## HTTPS provider profile v1
+
+An operator may bridge a local adapter to a provider with idempotent writes and read-only lookup.
+Use `corpospec dispatch --provider-schema` for the two object contracts.
+The [Rust projection](src/dispatch/provider.rs) exposes `Work::from_action`, `Work::path` and `Confirmation::into_receipt`.
+The company program cannot configure an endpoint, a credential or a delivery policy.
+
+1. Provision a separate authenticated account namespace for one tenant and entity.
+   Bind the adapter ID to its exact HTTPS origin, credential scope, allowed operations, resources and units.
+   Use TLS 1.3, server verification, bounded requests and no redirects. Do not retry writes.
+2. Validate the local request and current grant. Persist the original intent and destination before the first send.
+   Use one unique action ID per business operation within the provider account.
+3. For apply, use `PUT /corpospec/v1/actions/{id}` with `Idempotency-Key` equal to the ID.
+   The JSON work object contains only `id`, `operation`, `resource`, `quantity` and `unit`.
+   Use opaque resource references. Keep the grant, process, settlement and operator identity local.
+4. The provider checks the authenticated scope and stores the result atomically by account and ID.
+   A duplicate with identical work returns the same confirmation. Conflicting work must fail.
+   After an ambiguous response, use only `GET` at the same path with no body and the same account scope.
+   Never change the destination or recreate missing work during lookup.
+5. Accept HTTP 200 on either method or 201 on apply, with `application/json` and at most 16 KiB.
+   Require a confirmation with `status` equal to `applied`, the exact `work` object and a stable `reference`.
+   Verify it against the original action before writing the local receipt.
+   A queued job, timeout, malformed reply or missing record leaves the outcome unconfirmed.
+
+The profile covers the operation named in the work record. For example, an applied pick ticket
+confirms creation of that ticket. Actual shipment requires separate evidence.

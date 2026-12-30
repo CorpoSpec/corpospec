@@ -68,6 +68,16 @@ target/debug/corpospec process examples/flows/parallel-release.yaml examples/flo
 
 These commands have no external effects. [Dispatch](crates/corpospec-ontology/DISPATCH.md) requires a separately approved action, the trusted process snapshot and a local adapter.
 
+For a shipment that needs another inspection, replay the [bounded rework](crates/corpospec-bridge/PROCESS.md) and reconcile
+the [portfolio](crates/corpospec-ontology/PORTFOLIO.md). The store collects dollars and pays its supplier in euro cents.
+
+```sh
+target/debug/corpospec process examples/flows/rework-release.yaml examples/flows/rework-release.json --require-end released
+target/debug/corpospec group reconcile examples/flows/group-distribution.json examples/flows/portfolio-store.json
+target/debug/corpospec reconcile examples/flows/factory.json examples/flows/portfolio-factory.json --format json
+target/debug/corpospec reconcile --portfolio-schema
+```
+
 ## Workspace
 
 | Crate | Purpose |
