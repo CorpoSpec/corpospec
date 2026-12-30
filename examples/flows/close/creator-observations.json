@@ -1,0 +1,15 @@
+{
+  "version": "corpospec.evidence/v1",
+  "envelopes": [
+    {
+      "source": "settlement",
+      "payload": "{\"version\":\"corpospec.observations/v1\",\"source\":\"settlement\",\"book\":\"creator-campaign\",\"start\":\"2026-07-01\",\"end\":\"2026-10-12\",\"issued_on\":\"2026-10-13\",\"observations\":[{\"reference\":\"settlement/creator-campaign/101\",\"event\":{\"type\":\"activity\",\"id\":\"pipeline-delivered\",\"entity\":\"entity/creator-acme\",\"date\":\"2026-09-30\",\"action\":\"campaign-completed\",\"subject\":\"creator/sponsorships/2026-q3-pipeline-deal\",\"quantity\":3,\"unit\":\"integrations\"}},{\"reference\":\"settlement/creator-campaign/102\",\"event\":{\"type\":\"cash\",\"posting\":{\"id\":\"pipeline-paid\",\"entity\":\"entity/creator-acme\",\"account\":\"operating-usd\",\"date\":\"2026-10-12\",\"currency\":\"USD\",\"amount\":1850000}}}]}",
+      "signature_hex": "c552967abdeab4d4eaf8dece3018bb5abcf7b262ba0c933de38acb43faafbd70c56fc2c3f009f142a7f8ad94c658603f2ba32adc4f66da7b863121b174b3580b"
+    },
+    {
+      "source": "counterparty",
+      "payload": "{\"version\":\"corpospec.observations/v1\",\"source\":\"counterparty\",\"book\":\"creator-campaign\",\"start\":\"2026-07-01\",\"end\":\"2026-10-12\",\"issued_on\":\"2026-10-13\",\"observations\":[{\"reference\":\"counterparty/creator-campaign/102\",\"event\":{\"type\":\"cash\",\"posting\":{\"id\":\"pipeline-paid\",\"entity\":\"entity/creator-acme\",\"account\":\"operating-usd\",\"date\":\"2026-10-12\",\"currency\":\"USD\",\"amount\":1850000}}},{\"reference\":\"counterparty/creator-campaign/101\",\"event\":{\"type\":\"activity\",\"id\":\"pipeline-delivered\",\"entity\":\"entity/creator-acme\",\"date\":\"2026-09-30\",\"action\":\"campaign-completed\",\"subject\":\"creator/sponsorships/2026-q3-pipeline-deal\",\"quantity\":3,\"unit\":\"integrations\"}}]}",
+      "signature_hex": "98d716cfdfa00061600e9210f82df6d8c3ebb1166046be929f6acacd855695d88a1d20045264f567508cdb8aeefc709a966d37f3a8d4d5b0c5cca8e08317140e"
+    }
+  ]
+}

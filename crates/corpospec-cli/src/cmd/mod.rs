@@ -1,4 +1,5 @@
 mod analytics;
+pub mod close;
 pub mod compliance;
 pub mod consistency;
 pub mod dilution;

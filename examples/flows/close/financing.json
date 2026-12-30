@@ -1,0 +1,41 @@
+{
+  "version": "corpospec.financing/v1",
+  "entity": "entity/atlas",
+  "account": "operating-usd",
+  "currency": "USD",
+  "start": "2026-01-01",
+  "end": "2026-03-31",
+  "opening_cash": 20000000,
+  "authorized_shares": 12000000,
+  "holders": [
+    { "holder": "founders", "shares": 7200000 },
+    { "holder": "employees", "shares": 800000 }
+  ],
+  "monthly_burn": 12000000,
+  "covenants": {
+    "minimum_cash": 15000000,
+    "minimum_runway_months": 3,
+    "maximum_principal": 30000000
+  },
+  "events": [
+    {
+      "kind": "draw",
+      "id": "term",
+      "date": "2026-01-01",
+      "lender": "harbor-bank",
+      "amount": 30000000,
+      "annual_bps": 950,
+      "term_months": 12,
+      "fee": 300000
+    },
+    {
+      "kind": "issue",
+      "id": "seed",
+      "date": "2026-02-10",
+      "investor": "meridian-ventures",
+      "shares": 2000000,
+      "price_per_share": 75,
+      "fee": 3000000
+    }
+  ]
+}

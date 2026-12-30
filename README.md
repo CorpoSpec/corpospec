@@ -18,6 +18,29 @@ cargo install --locked --path crates/corpospec-validate
 Run `corpospec-validate validate .` in a repository with a `.corpospec/manifest.yaml`.
 Validation reads local files. Keep real company records, validation output and reports private.
 
+## Follow financing through a group close
+
+Run a synthetic parent and subsidiary through the first quarter of 2026.
+Compare funding and remittance plans to a translated ledger, then verify
+each original cash movement against two signed statements.
+
+```sh
+d=examples/flows/close
+corpospec finance "$d/financing.json"
+corpospec expand "$d/expansion.json"
+corpospec consolidate "$d/consolidation.json"
+corpospec close --financing "$d/financing.json" --expansion "$d/expansion.json" \
+  --consolidation "$d/consolidation.json" --policy "$d/trust.json" \
+  --evidence "$d/observations.json" --as-of 2026-04-02 --html atlas.html
+```
+
+[Financing](crates/corpospec-ontology/FINANCING.md) covers debt service and share issues.
+[Expansion](crates/corpospec-ontology/EXPANSION.md) compares local sales and treasury decisions.
+[Consolidation](crates/corpospec-ontology/CONSOLIDATION.md) reconciles books and eliminations.
+[Signed observations](crates/corpospec-ontology/EVIDENCE.md) also work independently
+for operational events such as Creator ACME's campaign delivery and settlement.
+The fixtures are synthetic and the commands are read-only apart from requested local output.
+
 ## Review the company lifecycle
 
 Install the unified CLI with `cargo install --locked --path crates/corpospec-cli`.

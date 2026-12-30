@@ -471,6 +471,8 @@ dependencies = [
  "corpospec-types",
  "corpospec-validate",
  "predicates",
+ "ring",
+ "schemars",
  "serde",
  "serde_json",
  "tempfile",
@@ -481,6 +483,8 @@ dependencies = [
 name = "corpospec-ontology"
 version = "0.18.2"
 dependencies = [
+ "chrono",
+ "ring",
  "schemars",
  "serde",
  "serde_json",
@@ -496,6 +500,7 @@ dependencies = [
  "chrono",
  "clap",
  "colored",
+ "corpospec-ontology",
  "corpospec-types",
  "corpospec-validate",
  "glob",

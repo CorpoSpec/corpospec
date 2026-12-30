@@ -358,3 +358,116 @@ fn nested_collections_accept_same_scope_aliases_and_reject_duplicate_ids() {
     command("runway", root).assert().failure().stdout("");
     command("consistency", root).assert().failure().stdout("");
 }
+
+#[test]
+fn acme_available_cash_and_extra_spending_match_the_projection_and_do_not_mutate_actuals() {
+    let dir = example("acme");
+    let actual = dir.join("financials/actuals/2026-03.yaml");
+    let saved = fs::read(&actual).unwrap();
+    for (basis, extra, opening, burn, months) in [
+        ("total", "0", 7_300_000., 355_000., 20.56),
+        ("operating", "0", 6_200_000., 355_000., 17.46),
+        ("operating", "50000", 6_200_000., 405_000., 15.31),
+    ] {
+        let options = ["--cash-basis", basis, "--extra-burn", extra];
+        let runway = report(command("runway", &dir).args(options));
+        let simulation = report(
+            command("simulate", &dir)
+                .args(options)
+                .args(["--horizon", "3"]),
+        );
+        for output in [&runway, &simulation] {
+            assert_eq!(output["cash_scope"], basis);
+            assert_eq!(output["opening_cash"], opening);
+            assert_eq!(output["total_cash"], 7_300_000.);
+            assert_eq!(output["operating_cash"], 6_200_000.);
+            assert_eq!(output["restricted_cash"], 1_100_000.);
+            assert_eq!(output["extra_burn"], burn - 355_000.);
+            assert_eq!(output["monthly_net_burn"], burn);
+            assert_eq!(output["cash_basis"], "operating_cash_flow");
+        }
+        let length = runway["months_at_current_burn"].as_f64().unwrap();
+        assert_eq!((length * 100.).round() / 100., months);
+        assert_eq!(runway["cash_in_3_months"], opening - 3. * burn);
+        assert_eq!(
+            runway["cash_in_3_months"],
+            simulation["months"][2]["cash_position"]
+        );
+        assert_eq!(
+            simulation["months"][0]["expenses"],
+            1_030_000. + burn - 355_000.
+        );
+        assert_eq!(simulation["months"][0]["headcount"], 47);
+    }
+    let default = report(&mut command("runway", &dir));
+    assert_eq!(default["cash_scope"], "total");
+    assert_eq!(default["opening_cash"], 7_300_000.);
+    command("runway", &dir)
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("Includes restricted cash"));
+    command("simulate", &dir)
+        .args(["--cash-basis", "operating"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("Excludes restricted cash"));
+    assert_eq!(fs::read(&actual).unwrap(), saved);
+}
+
+#[test]
+fn operating_cash_requires_complete_reconciled_split_on_the_selected_statement() {
+    let fixture = fixture();
+    let dir = fixture.path();
+    let model = "financials/model";
+    let mut previous = statement(model, "2024-01-01", "2024-01-31", 100.);
+    previous["custom"] = json!({"cash_split":{"operating":550,"restricted":50}});
+    put(dir, model, &previous);
+    let id = "financials/actuals/current";
+    let mut newest = statement(id, "2024-02-01", "2024-02-29", 100.);
+    put(dir, id, &newest);
+    for cmd in ["runway", "simulate"] {
+        command(cmd, dir)
+            .args(["--cash-basis", "operating"])
+            .assert()
+            .failure()
+            .stdout("");
+        let output = report(&mut command(cmd, dir));
+        assert!(output["restricted_cash"].is_null());
+        for extra in ["NaN", "inf", "-0.01", "1e308"] {
+            command(cmd, dir)
+                .arg(format!("--extra-burn={extra}"))
+                .assert()
+                .failure()
+                .stdout("");
+        }
+    }
+    for bad in [
+        json!({"operating":500}),
+        json!({"operating":500,"restricted":99.99}),
+        json!({"operating":500,"restricted":100.01}),
+        json!({"operating":-10,"restricted":610}),
+        json!({"operating":601,"restricted":-1}),
+        json!({"operating":500,"restricted":"100"}),
+        json!({"operating":500,"restricted":100,"extra":100}),
+        json!([500, 100]),
+        Value::Null,
+    ] {
+        newest["custom"] = json!({"cash_split":bad});
+        put(dir, id, &newest);
+        for cmd in ["runway", "simulate"] {
+            command(cmd, dir)
+                .args(["--cash-basis", "operating"])
+                .assert()
+                .failure()
+                .stdout("");
+        }
+    }
+    newest["custom"] = json!({"cash_split":{"operating":500,"restricted":100}});
+    put(dir, id, &newest);
+    let opts = ["--cash-basis", "operating", "--extra-burn", "15"];
+    let result = report(command("runway", dir).args(opts));
+    assert_eq!(result["cash_in_3_months"], 395.);
+    let simulation = report(command("simulate", dir).args(opts));
+    assert_eq!(simulation["months"][2]["cash_position"], 395.);
+    assert_eq!(simulation["cash_basis"], "same_month_settlement");
+}

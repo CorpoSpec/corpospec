@@ -18,6 +18,33 @@ The check runs formatting, Clippy, workspace tests, feature tests, TypeScript
 exports, validation of every example company, report coverage and schema verification.
 For a focused check use `cargo test --locked -p <crate>`.
 
+### Replay the website examples
+
+Use the exported company directories from a reviewed site checkout. With no
+override, each test uses the copies in this repository. Run from the root.
+
+```sh
+export CORPOSPEC_EXAMPLES_ROOT="$(cd ../corpospec.com/content/examples && pwd)"
+cargo build --locked --workspace --bins
+python3 scripts/check_companies.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
+python3 scripts/check_programs.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
+cargo test --locked -p corpospec-tui --test terminal
+cargo test --locked -p corpospec-cli --test close
+```
+
+The first matrix compares validator output, schemas, record usage, lifecycle
+reports and each PDF profile across both interfaces. It checks the analytics
+commands and reports missing prerequisites separately. Its fixed review date
+keeps expired contracts reproducible. ACME's share authorization and Studio's
+expired active contracts are expected findings. Inspect changes to these
+findings before adjusting tests. The program matrix checks separate executable
+inputs alongside the company records.
+
+The close integration tests adapt a synthetic Atlas scenario to the entity,
+jurisdiction, currency and a cash assumption from each company. They test
+interoperability. They make no claim that these companies actually raise
+equity, own subsidiaries or have independent signed statements on file.
+
 ## Updating examples
 
 Edit public sample records here first. Follow the [root registry](crates/corpospec-types/src/roots/registry.rs)

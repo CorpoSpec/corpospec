@@ -47,6 +47,17 @@ enum Commands {
     /// Explore the company lifecycle or enforce an evidence plan
     Lifecycle(cmd::lifecycle::Args),
 
+    /// Project loan service, conversions, equity, ownership and covenant breaches
+    Finance(cmd::close::Program),
+    /// Translate entity books, eliminate reciprocal entries and reconcile balances
+    Consolidate(cmd::close::Program),
+    /// Compare cross-border launch scenarios and gate local cash transfers
+    Expand(cmd::close::Program),
+    /// Verify independently signed cash and operational observations offline
+    VerifyEvents(cmd::close::Verify),
+    /// Tie two operating plans to the group ledger and independent observations
+    Close(cmd::close::Close),
+
     /// Execute or compare value flow scenarios
     Flow {
         #[command(subcommand)]
@@ -78,6 +89,9 @@ enum Commands {
 
     /// Financial simulation
     Simulate {
+        #[command(flatten)]
+        cash: cmd::runway::CashOptions,
+
         /// Path to the repository root
         #[arg(default_value = ".")]
         root: PathBuf,
@@ -97,6 +111,9 @@ enum Commands {
 
     /// Cash runway projection
     Runway {
+        #[command(flatten)]
+        cash: cmd::runway::CashOptions,
+
         /// Path to the repository root
         #[arg(default_value = ".")]
         root: PathBuf,
@@ -153,6 +170,14 @@ enum Commands {
         /// CorpoSpec directory name within the repository root
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: String,
+
+        /// Review date for contract expiration and metric coverage (YYYY-MM-DD, defaults to today UTC)
+        #[arg(long)]
+        as_of: Option<String>,
+
+        /// Return a nonzero exit status after reporting consistency errors
+        #[arg(long)]
+        deny_errors: bool,
     },
 
     /// Projection vs. actual divergence detection
@@ -352,6 +377,11 @@ fn main() -> ExitCode {
         },
 
         Commands::Lifecycle(args) => cmd::lifecycle::run(args, format),
+        Commands::Finance(args) => cmd::close::finance(args, format),
+        Commands::Consolidate(args) => cmd::close::consolidate(args, format),
+        Commands::Expand(args) => cmd::close::expand(args, format),
+        Commands::VerifyEvents(args) => cmd::close::verify(args, format),
+        Commands::Close(args) => cmd::close::run(args, format),
         Commands::Flow { command } => cmd::flow::run(command, format),
         Commands::Group(args) => cmd::group::run(args, format),
         Commands::Reconcile(args) => cmd::reconcile::run(args, format),
@@ -370,6 +400,7 @@ fn main() -> ExitCode {
 
         Commands::Dispatch(args) => cmd::dispatch::run(args, format),
         Commands::Simulate {
+            cash,
             root,
             corpospec_dir,
             events_file,
@@ -379,13 +410,15 @@ fn main() -> ExitCode {
             &corpospec_dir,
             events_file.as_deref(),
             horizon,
+            cash,
             format,
         ),
 
         Commands::Runway {
+            cash,
             root,
             corpospec_dir,
-        } => cmd::runway::run(&root, &corpospec_dir, format),
+        } => cmd::runway::run(&root, &corpospec_dir, cash, format),
 
         Commands::Dilution {
             root,
@@ -411,7 +444,9 @@ fn main() -> ExitCode {
         Commands::Consistency {
             root,
             corpospec_dir,
-        } => cmd::consistency::run(&root, &corpospec_dir, format),
+            as_of,
+            deny_errors,
+        } => cmd::consistency::run(&root, &corpospec_dir, as_of, deny_errors, format),
 
         Commands::Divergence {
             root,

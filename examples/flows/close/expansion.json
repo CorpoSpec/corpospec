@@ -1,0 +1,61 @@
+{
+  "version": "corpospec.expansion/v1",
+  "id": "eu",
+  "reviewed_on": "2026-03-31",
+  "parent": {"entity": "entity/atlas", "country": "US", "account": "operating-usd", "currency": "USD"},
+  "local": {"entity": "entity/atlas-eu", "country": "DE", "account": "operating-eur", "currency": "EUR"},
+  "selected": "launch",
+  "gates": [
+    {
+      "id": "service-readiness", "phase": "operate", "owner": "people/team/ops",
+      "windows": [
+        {"approved_on": "2025-12-19", "from": "2026-01-01", "through": "2026-02-28", "evidence": "operations/reviews/eu-hosting"},
+        {"approved_on": "2026-02-24", "from": "2026-03-01", "through": "2026-05-31", "evidence": "operations/reviews/eu-hosting-renewal"}
+      ]
+    },
+    {
+      "id": "customer-tax-review", "phase": "registered", "owner": "people/team/finance",
+      "windows": [
+        {"approved_on": "2025-12-15", "from": "2026-01-01", "through": "2026-12-31", "evidence": "governance/reviews/eu-tax"}
+      ]
+    },
+    {
+      "id": "transfer-approval", "phase": "remit", "owner": "people/team/treasury",
+      "windows": [
+        {"approved_on": "2026-03-28", "from": "2026-03-31", "through": "2026-03-31", "evidence": "governance/reviews/loan-settlement"}
+      ]
+    }
+  ],
+  "policy": {
+    "evidence": "governance/policies/eu-demo",
+    "opening_cash": 1000000, "opening_sales": 0, "opening_orders": 0,
+    "sales_threshold": 900000, "orders_threshold": 150,
+    "before": {"treatment": "no_collection", "rate_bps": 0},
+    "after": {"treatment": "exclusive", "rate_bps": 1000},
+    "processor_bps": 200, "per_order_fee": 30, "fx_fee_bps": 100
+  },
+  "periods": [
+    {
+      "id": "q1", "from": "2026-01-01", "through": "2026-03-31",
+      "price": 10000, "unit_cost": 2000, "fixed_cost": 75000,
+      "quote": {
+        "from_currency": "EUR", "to_currency": "USD", "numerator": 11, "denominator": 10,
+        "issued_on": "2026-03-30", "valid_through": "2026-03-31", "evidence": "financials/rates/eur-usd-q1"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "launch", "orders": [{"period": "q1", "quantity": 100}],
+      "reserve": 1100000, "remit_bps": 10000, "minimum_contribution": 500000, "minimum_receipts": 650000
+    },
+    {
+      "id": "retain", "orders": [{"period": "q1", "quantity": 100}],
+      "reserve": 1100000, "remit_bps": 0, "minimum_contribution": 500000, "minimum_receipts": 0
+    },
+    {
+      "id": "slow", "orders": [{"period": "q1", "quantity": 30}],
+      "reserve": 1100000, "remit_bps": 10000, "minimum_contribution": 500000, "minimum_receipts": 650000
+    }
+  ]
+}

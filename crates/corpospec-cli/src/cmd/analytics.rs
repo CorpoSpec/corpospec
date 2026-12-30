@@ -15,6 +15,112 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone, Copy, clap::ValueEnum, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum CashBasis {
+    /// Include all reported cash and equivalents, including restricted funds.
+    Total,
+    /// Use only custom.cash_split.operating from the selected statement.
+    Operating,
+}
+
+#[derive(clap::Args)]
+pub struct CashOptions {
+    /// Starting cash available to the projection.
+    #[arg(long, value_enum, default_value = "total")]
+    cash_basis: CashBasis,
+    /// Additional recurring monthly expense in the statement currency.
+    #[arg(long, default_value_t = 0.)]
+    extra_burn: f64,
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CashSplit {
+    operating: f64,
+    restricted: f64,
+}
+
+pub(super) struct CashSelection {
+    options: CashOptions,
+    total: f64,
+    split: Option<CashSplit>,
+}
+
+impl CashSelection {
+    fn apply(
+        options: CashOptions,
+        context: &mut FinancialContext<'_>,
+        source: Option<&Value>,
+    ) -> Result<Self> {
+        let total = context.baseline.cash;
+        let split = if let Some(value) = source {
+            ensure!(value.is_object(), "Use a keyed custom.cash_split.");
+            let split: CashSplit = serde_json::from_value(value.clone()).map_err(|_| {
+                anyhow!("Provide operating and restricted amounts in custom.cash_split.")
+            })?;
+            let CashSplit {
+                operating,
+                restricted,
+            } = split;
+            // Compare the residual with the smaller component. Allow only
+            // floating-point representation noise, never a one-cent difference.
+            let residual = (total - operating.max(restricted)) - operating.min(restricted);
+            ensure!(
+                [operating, restricted]
+                    .iter()
+                    .all(|n| n.is_finite() && (0.0..=total).contains(n))
+                    && residual.abs() <= (f64::EPSILON * total).min(1e-9),
+                "Operating and restricted cash must be nonnegative and sum to cash_and_equivalents."
+            );
+            Some(split)
+        } else {
+            None
+        };
+        if matches!(options.cash_basis, CashBasis::Operating) {
+            context.baseline.cash = split
+                .context("Provide custom.cash_split on the selected statement for operating cash.")?
+                .operating;
+        }
+        let extra = options.extra_burn;
+        ensure!(
+            extra.is_finite() && extra >= 0.,
+            "Use finite, nonnegative extra burn."
+        );
+        // A recurring cost affects both accrual expenses and same-month
+        // settlement. Preserve the observed gap between profit and cash flow.
+        context.baseline.monthly_expenses += extra;
+        if let Some(flow) = &mut context.monthly_operating_cash_flow {
+            *flow -= extra;
+        }
+        ensure!(
+            context.baseline.monthly_expenses.is_finite() && context.monthly_burn().is_finite(),
+            "Projected expenses or burn exceed the numeric range."
+        );
+        Ok(Self {
+            options,
+            total,
+            split,
+        })
+    }
+
+    pub fn note(&self, context: &FinancialContext<'_>) -> String {
+        let scope = match self.options.cash_basis {
+            CashBasis::Total => "Total cash. Includes restricted cash if present.",
+            CashBasis::Operating => "Operating cash. Excludes restricted cash.",
+        };
+        let timing = if context.monthly_operating_cash_flow.is_some() {
+            "Uses reported operating cash flow."
+        } else {
+            "Operating cash flow unavailable. Assumes same-month settlement."
+        };
+        format!(
+            "{scope} {timing} Extra monthly expense {:.2} {}.",
+            self.options.extra_burn, context.model.currency.0
+        )
+    }
+}
+
 pub(super) fn read(file: &Path, budget: &mut Budget) -> Result<Value> {
     ensure!(
         fs::symlink_metadata(file).is_ok_and(|m| m.is_file()),
@@ -152,6 +258,7 @@ impl Records {
         }
         let mut models = Vec::new();
         let mut headcounts = BTreeMap::new();
+        let mut cash_splits = BTreeMap::new();
         for value in inputs {
             for path in [
                 "/income_statement",
@@ -195,29 +302,54 @@ impl Records {
                 );
             }
             ensure!(value["period"].is_object(), "Expected a keyed period.");
+            if let Some(split) = value.pointer("/custom/cash_split") {
+                cash_splits.insert(
+                    value["id"]
+                        .as_str()
+                        .context("Missing financial statement ID.")?
+                        .to_owned(),
+                    split.clone(),
+                );
+            }
             let model: FinancialModel = serde_json::from_value(value)
                 .map_err(|_| anyhow!("Check the financial model, actuals and forecasts."))?;
             financial::bounds(&model)?;
             models.push(model);
         }
-        Ok(Statements { models, headcounts })
+        Ok(Statements {
+            models,
+            headcounts,
+            cash_splits,
+        })
     }
 }
 
 pub(super) struct Statements {
     pub models: Vec<FinancialModel>,
     pub headcounts: BTreeMap<String, u32>,
+    cash_splits: BTreeMap<String, Value>,
 }
 
 impl Statements {
-    pub fn baseline(&self, people: &[Person]) -> Result<FinancialContext<'_>> {
+    pub fn baseline(
+        &self,
+        people: &[Person],
+        options: CashOptions,
+    ) -> Result<(FinancialContext<'_>, CashSelection)> {
         let mut context = FinancialContext::from_models(&self.models, people)?;
         if let Some(h) = self.headcounts.get(&context.model.id.0) {
             context.baseline.headcount = *h;
         }
-        Ok(context)
+        let split = self.cash_splits.get(&context.model.id.0);
+        let cash = CashSelection::apply(options, &mut context, split)?;
+        Ok((context, cash))
     }
-    pub fn describe(&self, context: &FinancialContext<'_>, people: &[Person]) -> Value {
+    pub fn describe(
+        &self,
+        context: &FinancialContext<'_>,
+        people: &[Person],
+        cash: &CashSelection,
+    ) -> Value {
         let model = context.model;
         let headcount = if self.headcounts.contains_key(&model.id.0) {
             "statement"
@@ -231,6 +363,11 @@ impl Statements {
             "period":model.period,"period_months":context.months,
             "cash_basis":if context.monthly_operating_cash_flow.is_some(){"operating_cash_flow"}else{"same_month_settlement"},
             "headcount_source":headcount,
+            "cash_scope":cash.options.cash_basis,
+            "total_cash":cash.total,
+            "operating_cash":cash.split.map(|s|s.operating),
+            "restricted_cash":cash.split.map(|s|s.restricted),
+            "extra_burn":cash.options.extra_burn,
             "opening_cash":context.baseline.cash,
             "monthly_revenue":context.baseline.monthly_revenue,
             "monthly_expenses":context.baseline.monthly_expenses,
@@ -253,17 +390,19 @@ pub(super) fn with_details<T: serde::Serialize>(result: &T, details: Value) -> R
     Ok(report)
 }
 
-pub(super) fn print_basis(context: &FinancialContext<'_>) {
+pub(super) fn print_basis(context: &FinancialContext<'_>, cash: &CashSelection) {
     let model = context.model;
     let end = model.period.end.as_ref().unwrap_or(&model.period.start);
     println!(
         "  {} · {} through {} · {} month(s)",
         model.currency.0, model.id.0, end.0, context.months
     );
-    if context.monthly_operating_cash_flow.is_some() {
-        println!("  Uses reported operating cash flow. New events settle in the event month.");
-    } else {
-        println!("  Operating cash flow unavailable. Assumes same-month settlement.");
+    println!("  {}", cash.note(context));
+    if let Some(s) = cash.split {
+        println!(
+            "  Reported cash {:.2} · Operating {:.2} · Restricted {:.2}",
+            cash.total, s.operating, s.restricted
+        );
     }
-    println!("  Includes all cash and equivalents. Negative cash indicates a funding gap.");
+    println!("  New events settle in the event month. Negative cash indicates a funding gap.");
 }

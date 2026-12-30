@@ -20,5 +20,8 @@ for manifest in examples/*/manifest.yaml; do
   cargo run --locked -p corpospec-validate -- validate . --corpospec-dir "${manifest%/*}"
 done
 cargo run --locked -p corpospec-report -- coverage .
+cargo build --locked --workspace --bins
+python3 scripts/check_companies.py
+python3 scripts/check_programs.py
 python3 scripts/test_release.py
 python3 scripts/release.py

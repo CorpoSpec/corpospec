@@ -1,10 +1,16 @@
 mod baseline;
+pub mod close;
 mod compliance;
 mod consistency;
+pub mod consolidation;
 mod dilution;
 pub mod dispatch;
 mod divergence;
 mod error;
+#[cfg(feature = "evidence")]
+pub mod evidence;
+pub mod expansion;
+pub mod financing;
 pub mod flow;
 pub mod group;
 pub mod portfolio;

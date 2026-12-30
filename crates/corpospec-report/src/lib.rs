@@ -1,3 +1,5 @@
+#[cfg(feature = "close")]
+pub mod close;
 pub mod config;
 pub mod coverage;
 pub mod error;

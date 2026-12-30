@@ -27,13 +27,39 @@ scope before interpreting zero findings.
 Both use the latest completed period as of today in UTC from `financials/model.yaml`
 or `financials/actuals/`. Actuals win ties. Use one entity and currency. Forecasts
 stay separate. Duration totals are averaged over complete calendar months.
-An instant supplies monthly rates. Opening cash is the full closing
-`cash_and_equivalents` balance, which can include restricted cash.
+An instant supplies monthly rates. The default `--cash-basis total` uses the full
+closing `cash_and_equivalents` balance, which can include restricted cash.
 
 Monthly net burn is the negative of operating cash flow. If absent, the projection
 assumes same-month settlement of revenue, cost of revenue and operating expenses.
 A negative projected balance measures a funding gap. With no net burn, the
 machine-readable runway is `null` and `runway_status` is `no_net_burn`.
+
+### Available cash and hiring costs
+
+```sh
+corpospec runway --corpospec-dir examples/acme
+corpospec runway --corpospec-dir examples/acme --cash-basis operating
+corpospec runway --corpospec-dir examples/acme --cash-basis operating --extra-burn 50000
+corpospec simulate --corpospec-dir examples/acme --cash-basis operating --extra-burn 50000 --horizon 3
+```
+
+[ACME's March statement](../../examples/acme/financials/actuals/2026-03.yaml)
+records USD 7,300,000 cash, including USD 1,100,000 in restricted funds.
+At USD 355,000 monthly net burn, the two balances imply 20.56 months on
+total cash and 17.46 months on operating cash. Spending another USD 50,000
+per month reduces operating runway to 15.31 months and leaves USD 4,985,000
+after three months.
+
+Operating mode requires the selected statement's `custom.cash_split`.
+When present, its `operating` and `restricted` amounts must be finite,
+nonnegative and sum to reported cash. `--extra-burn` adds a recurring expense
+in the statement currency, paid each month from month 0. It keeps headcount
+unchanged. To model headcount too, use a hire event and avoid counting the
+same salary twice. In JSON, `cash_scope` reports the opening balance choice
+and `cash_basis` identifies the source of the burn rate.
+
+### Operating cash flow and events
 
 [Studio](../../examples/studio/financials/actuals/2026-q1.yaml) earned USD 22,400
 in Q1 while operations consumed USD 16,000. Its closing USD 14,000 covers

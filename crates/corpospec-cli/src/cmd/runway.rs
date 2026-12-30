@@ -1,3 +1,4 @@
+pub use super::analytics::CashOptions;
 use super::analytics::{self, Records};
 use crate::output::{self, OutputFormat};
 use anyhow::Result;
@@ -5,16 +6,22 @@ use colored::Colorize;
 use serde_json::json;
 use std::path::Path;
 
-pub fn run(root: &Path, corpospec_dir_name: &str, format: OutputFormat) -> Result<()> {
+pub fn run(
+    root: &Path,
+    corpospec_dir_name: &str,
+    options: CashOptions,
+    format: OutputFormat,
+) -> Result<()> {
     let mut records = Records::open(root, corpospec_dir_name)?;
     let statements = records.statements(false)?;
     let people = records.list("people/team")?;
-    let context = statements.baseline(&people)?;
-    let result = context.runway()?;
+    let (context, cash) = statements.baseline(&people, options)?;
+    let mut result = context.runway()?;
+    result.note = Some(cash.note(&context));
     let burn = context.monthly_burn();
     if matches!(format, OutputFormat::Text) {
         println!("{}", "Runway Projection".bold());
-        analytics::print_basis(&context);
+        analytics::print_basis(&context, &cash);
         println!("  Cash                   {:.2}", context.baseline.cash);
         println!("  Monthly net burn       {:.2}", burn);
         if burn > 0. {
@@ -34,7 +41,8 @@ pub fn run(root: &Path, corpospec_dir_name: &str, format: OutputFormat) -> Resul
         );
         return Ok(());
     }
-    let mut report = analytics::with_details(&result, statements.describe(&context, &people))?;
+    let mut report =
+        analytics::with_details(&result, statements.describe(&context, &people, &cash))?;
     report["runway_status"] = json!(if burn > 0. {
         "depleting"
     } else {

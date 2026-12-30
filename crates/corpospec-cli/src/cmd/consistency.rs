@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use colored::Colorize;
 
 use super::analytics::{self, Records};
@@ -13,9 +13,15 @@ use serde_json::json;
 
 use crate::output::{self, OutputFormat};
 
-pub fn run(root: &Path, corpospec_dir_name: &str, format: OutputFormat) -> Result<()> {
+pub fn run(
+    root: &Path,
+    corpospec_dir_name: &str,
+    as_of: Option<String>,
+    deny_errors: bool,
+    format: OutputFormat,
+) -> Result<()> {
     let mut records = Records::open(root, corpospec_dir_name)?;
-    let current = today();
+    let current = as_of.unwrap_or_else(today);
     let mut observations = Vec::new();
     for snapshot in records.values("metrics/snapshots")? {
         for row in corpospec_report::loader::observations(&snapshot)? {
@@ -42,6 +48,10 @@ pub fn run(root: &Path, corpospec_dir_name: &str, format: OutputFormat) -> Resul
             format,
         )?,
     }
+    ensure!(
+        !deny_errors || report.errors == 0,
+        "Resolve the consistency errors listed in the report."
+    );
     Ok(())
 }
 
