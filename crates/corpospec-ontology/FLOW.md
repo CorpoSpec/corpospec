@@ -31,6 +31,32 @@ cargo run --locked -p corpospec-cli -- flow schema
 The extra hours improve throughput. To estimate profit, model wages and parts costs too.
 Counting shipments alone cannot establish that overtime pays for itself.
 
+## Follow one order through collection and reuse
+
+In the [order-to-cash case](../../examples/flows/order-to-cash.json), a workshop buys one set of parts per order for USD 10.
+Parts arrive the next morning. A team has four working hours per day. Each kit requires two hours and one day in inspection.
+Dispatch needs a reusable crate. A sale returns USD 16 two days later. The empty crate returns three days after dispatch.
+Receipts can fund the next purchase.
+
+```sh
+cargo run --locked -p corpospec-cli -- flow compare examples/flows/order-to-cash.json
+```
+
+| Day twelve | Opening cash | Crates | Kits delivered | Cash received after the horizon | Closing cash |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Current | USD 30 | 2 | 7 | USD 16 | USD 6 |
+| More crates | USD 30 | 4 | 11 | USD 64 | USD 22 |
+| More cash | USD 60 | 2 | 8 | USD 32 | USD 36 |
+| Both | USD 60 | 4 | 12 | USD 0 | USD 132 |
+
+Extra crates alone allow four more deliveries. Extra cash alone allows one.
+Only the combined scenario delivers all twelve by the deadline.
+The closing balances include the opening funds. They exclude wages and the cost of obtaining extra crates.
+
+The [conformance test](tests/order_to_cash.rs) reconciles every day of all four scenarios.
+Every order must be waiting, in transit, in production, ready or delivered.
+Every crate must be available or away. Cash plus unsettled invoices and purchase payments must equal opening funds plus billed revenue.
+
 ## Author a component in Rust
 
 The [dispatch component](examples/dispatch.rs) builds a program from routes, a fleet and a reservation policy.

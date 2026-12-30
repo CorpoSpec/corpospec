@@ -1,0 +1,93 @@
+{
+  "version": "corpospec.flow/v1",
+  "id": "order-to-cash",
+  "period_unit": "day",
+  "stocks": [
+    {"id": "orders", "unit": "kits", "opening": 12},
+    {"id": "cash", "unit": "USD-cent", "opening": 3000},
+    {"id": "parts", "unit": "sets", "opening": 0},
+    {"id": "work", "unit": "hours", "opening": 4, "renew": true},
+    {"id": "ready", "unit": "kits", "opening": 0},
+    {"id": "crates", "unit": "crates", "opening": 2},
+    {"id": "delivered", "unit": "kits", "opening": 0},
+    {"id": "to-collect", "unit": "invoices", "opening": 0},
+    {"id": "to-return", "unit": "crates", "opening": 0}
+  ],
+  "rules": [
+    {
+      "id": "buy",
+      "limit": 3,
+      "inputs": [{"stock": "orders", "amount": 1}, {"stock": "cash", "amount": 1000}],
+      "outputs": [{"stock": "parts", "amount": 1}],
+      "delay": 1
+    },
+    {
+      "id": "assemble",
+      "limit": 3,
+      "inputs": [{"stock": "parts", "amount": 1}, {"stock": "work", "amount": 2}],
+      "outputs": [{"stock": "ready", "amount": 1}],
+      "delay": 1
+    },
+    {
+      "id": "deliver",
+      "limit": 3,
+      "inputs": [{"stock": "ready", "amount": 1}, {"stock": "crates", "amount": 1}],
+      "outputs": [
+        {"stock": "delivered", "amount": 1},
+        {"stock": "to-collect", "amount": 1},
+        {"stock": "to-return", "amount": 1}
+      ]
+    },
+    {
+      "id": "collect",
+      "limit": 3,
+      "inputs": [{"stock": "to-collect", "amount": 1}],
+      "outputs": [{"stock": "cash", "amount": 1600}],
+      "delay": 2
+    },
+    {
+      "id": "return",
+      "limit": 3,
+      "inputs": [{"stock": "to-return", "amount": 1}],
+      "outputs": [{"stock": "crates", "amount": 1}],
+      "delay": 3
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "current",
+      "periods": 12,
+      "checks": [
+        {"period": 12, "stock": "delivered", "min": 7, "max": 7},
+        {"period": 12, "stock": "cash", "min": 600, "max": 600}
+      ]
+    },
+    {
+      "id": "extra-crates",
+      "periods": 12,
+      "events": [{"period": 1, "stock": "crates", "add": 2}],
+      "checks": [
+        {"period": 12, "stock": "delivered", "min": 11, "max": 11},
+        {"period": 12, "stock": "cash", "min": 2200, "max": 2200}
+      ]
+    },
+    {
+      "id": "extra-cash",
+      "periods": 12,
+      "events": [{"period": 1, "stock": "cash", "add": 3000}],
+      "checks": [
+        {"period": 12, "stock": "delivered", "min": 8, "max": 8},
+        {"period": 12, "stock": "cash", "min": 3600, "max": 3600}
+      ]
+    },
+    {
+      "id": "both",
+      "periods": 12,
+      "events": [{"period": 1, "stock": "crates", "add": 2}, {"period": 1, "stock": "cash", "add": 3000}],
+      "checks": [
+        {"period": 12, "stock": "delivered", "min": 12, "max": 12},
+        {"period": 12, "stock": "cash", "min": 13200, "max": 13200}
+      ]
+    }
+  ]
+}
