@@ -1,0 +1,423 @@
+//! Replay an ordered history against an approved, single-path process map.
+//!
+//! The engine checks recorded claims. It cannot authenticate an actor, issue
+//! an approval, resolve evidence or perform an action. See PROCESS.md.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use corpospec_types::common::{PathRef, Semver};
+use corpospec_types::process_map::{BpmnNodeKind as Kind, ProcessMap, ProcessMapStatus};
+use thiserror::Error;
+
+/// A history binds every observation to one revision of one process.
+#[derive(Clone, Debug)]
+pub struct History<'a> {
+    pub version: u8,
+    pub process: &'a PathRef,
+    pub revision: &'a Semver,
+    pub events: Vec<Event<'a>>,
+}
+
+/// A recorded task or decision. Only exclusive gateways accept a flow ID.
+#[derive(Clone, Copy, Debug)]
+pub struct Event<'a> {
+    pub node: &'a str,
+    pub role: &'a PathRef,
+    pub evidence: &'a PathRef,
+    pub flow: Option<&'a str>,
+}
+
+/// The observed node and the outgoing flow selected during replay.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Transition<'a> {
+    pub node: &'a str,
+    pub role: &'a PathRef,
+    pub evidence: &'a PathRef,
+    pub flow: &'a str,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum State<'a> {
+    /// Flows are sorted outgoing choices. Ordinary tasks have no choices.
+    Pending {
+        node: &'a str,
+        role: &'a PathRef,
+        flows: Vec<&'a str>,
+    },
+    Complete {
+        end: &'a str,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Replay<'a> {
+    pub trace: Vec<Transition<'a>>,
+    pub state: State<'a>,
+}
+
+#[derive(Debug, Error)]
+pub enum ReplayError {
+    #[error("Invalid process map. {0}")]
+    Map(&'static str),
+    #[error("Expected history version 1 for the supplied process and revision.")]
+    History,
+    #[error("Invalid event {ordinal}. {reason}")]
+    Event {
+        ordinal: usize,
+        reason: &'static str,
+    },
+}
+
+struct Step<'a> {
+    kind: Kind,
+    role: &'a PathRef,
+    outgoing: BTreeMap<&'a str, &'a str>,
+}
+
+struct Graph<'a> {
+    first: &'a str,
+    steps: BTreeMap<&'a str, Step<'a>>,
+}
+
+fn valid_ref(path: &PathRef) -> bool {
+    path.0.contains('/')
+        && path.0.split('/').all(|segment| {
+            !segment.is_empty()
+                && !segment.starts_with('-')
+                && segment
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        })
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
+}
+
+fn valid_revision(version: &Semver) -> bool {
+    let mut parts = version.0.split('.');
+    parts.clone().count() == 3
+        && parts.all(|part| {
+            !part.is_empty()
+                && (part.len() == 1 || !part.starts_with('0'))
+                && part.bytes().all(|c| c.is_ascii_digit())
+        })
+}
+
+fn graph(map: &ProcessMap) -> Result<Graph<'_>, ReplayError> {
+    use ReplayError::Map;
+    if map.status != ProcessMapStatus::Approved {
+        return Err(Map("Supply an approved map."));
+    }
+    if !valid_ref(&map.id)
+        || !map.id.0.starts_with("operations/processes/")
+        || !valid_revision(&map.version)
+    {
+        return Err(Map("Check the process PathRef and revision."));
+    }
+    let mut lanes = BTreeMap::new();
+    for lane in &map.lanes {
+        if !valid_id(&lane.id) || lanes.insert(lane.id.as_str(), &lane.role).is_some() {
+            return Err(Map("Use distinct lane IDs."));
+        }
+        if !valid_ref(&lane.role)
+            || !(lane.role.0.starts_with("people/roles/")
+                || lane.role.0.starts_with("people/team/"))
+        {
+            return Err(Map("Assign each lane a local role or person PathRef."));
+        }
+    }
+
+    let mut steps = BTreeMap::new();
+    let mut incoming = BTreeMap::new();
+    let mut start = None;
+    for node in &map.nodes {
+        let id = node.id.as_str();
+        if !valid_id(id) || incoming.insert(id, 0usize).is_some() {
+            return Err(Map("Use distinct node IDs."));
+        }
+        if node.kind == Kind::StartEvent && start.replace(id).is_some() {
+            return Err(Map("Use exactly one start event."));
+        }
+        let role = lanes
+            .get(node.lane.as_str())
+            .ok_or(Map("Assign each node to a declared lane."))?;
+        steps.insert(
+            id,
+            Step {
+                kind: node.kind,
+                role,
+                outgoing: BTreeMap::new(),
+            },
+        );
+    }
+    let start = start.ok_or(Map("Add a start event."))?;
+    let mut flows = BTreeSet::new();
+    let mut first = None;
+    for flow in &map.flows {
+        if !valid_id(&flow.id) || !flows.insert(&flow.id) {
+            return Err(Map("Use distinct flow IDs."));
+        }
+        let source = steps
+            .get_mut(flow.from.as_str())
+            .ok_or(Map("Unknown flow source."))?;
+        if flow.is_message_flow
+            || (flow.condition.is_some() && source.kind != Kind::ExclusiveGateway)
+        {
+            return Err(Map(
+                "Use sequence flows with conditions only on exclusive branches.",
+            ));
+        }
+        *incoming
+            .get_mut(flow.to.as_str())
+            .ok_or(Map("Unknown flow target."))? += 1;
+        source.outgoing.insert(&flow.id, &flow.to);
+        if flow.from == start {
+            first = Some(flow.to.as_str());
+        }
+    }
+
+    for (id, step) in &steps {
+        let valid = match step.kind {
+            Kind::StartEvent => incoming[id] == 0 && step.outgoing.len() == 1,
+            Kind::EndEvent => step.outgoing.is_empty(),
+            Kind::ManualTask | Kind::UserTask | Kind::ServiceTask | Kind::BusinessRuleTask => {
+                step.outgoing.len() == 1
+            }
+            Kind::ExclusiveGateway => step.outgoing.len() >= 2,
+            _ => return Err(Map("Unsupported node kind.")),
+        };
+        if !valid {
+            return Err(Map("Check start, end and outgoing flow counts."));
+        }
+    }
+    let first = first.ok_or(Map("Connect the start event."))?;
+    if steps[first].kind == Kind::EndEvent {
+        return Err(Map("Include at least one recorded step."));
+    }
+
+    // Kahn's algorithm starts at the sole start. Every node must be
+    // reachable, including branches outside the observed history.
+    let mut ready = vec![start];
+    let mut visited = 0;
+    while let Some(id) = ready.pop() {
+        visited += 1;
+        for target in steps[id].outgoing.values() {
+            let count = incoming
+                .get_mut(target)
+                .ok_or(Map("Unknown flow target."))?;
+            *count -= 1;
+            if *count == 0 {
+                ready.push(target);
+            }
+        }
+    }
+    if visited != steps.len() {
+        return Err(Map("Remove cycles and disconnected nodes."));
+    }
+    Ok(Graph { first, steps })
+}
+
+/// Validate the entire map, then replay an ordered prefix without side effects.
+/// Invalid records return an error with a one-based event ordinal. No partial
+/// trace is returned on errors.
+pub fn replay<'a>(map: &'a ProcessMap, history: &History<'a>) -> Result<Replay<'a>, ReplayError> {
+    if history.version != 1 || history.process != &map.id || history.revision != &map.version {
+        return Err(ReplayError::History);
+    }
+    let graph = graph(map)?;
+    let mut node = graph.first;
+    let mut trace = Vec::new();
+    for (index, event) in history.events.iter().enumerate() {
+        let invalid = |reason| ReplayError::Event {
+            ordinal: index + 1,
+            reason,
+        };
+        let step = &graph.steps[node];
+        if step.kind == Kind::EndEvent {
+            return Err(invalid("The process has already ended."));
+        }
+        if event.node != node {
+            return Err(invalid("Record the next node in sequence."));
+        }
+        if event.role != step.role {
+            return Err(invalid("The role must match the node's lane."));
+        }
+        if !valid_ref(event.evidence) {
+            return Err(invalid("Supply a local evidence PathRef."));
+        }
+        let (&flow, &target) = match (step.kind, event.flow) {
+            (Kind::ExclusiveGateway, Some(id)) => step.outgoing.get_key_value(id),
+            (Kind::ExclusiveGateway, None) | (_, Some(_)) => None,
+            (_, None) => step.outgoing.first_key_value(),
+        }
+        .ok_or_else(|| invalid("Select a declared outgoing flow only at an exclusive gateway."))?;
+        trace.push(Transition {
+            node,
+            role: step.role,
+            evidence: event.evidence,
+            flow,
+        });
+        node = target;
+    }
+    let step = &graph.steps[node];
+    let state = match step.kind {
+        Kind::EndEvent => State::Complete { end: node },
+        _ => State::Pending {
+            node,
+            role: step.role,
+            flows: if step.kind == Kind::ExclusiveGateway {
+                step.outgoing.keys().copied().collect()
+            } else {
+                vec![]
+            },
+        },
+    };
+    Ok(Replay { trace, state })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use corpospec_types::process_map::ProcessFlow;
+    use serde_json::json;
+
+    fn map() -> ProcessMap {
+        serde_json::from_value(json!({
+            "id":"operations/processes/pack", "entity":"entity/factory", "name":"Pack",
+            "description":"Seal each carton", "status":"approved", "owner":"people/team/supervisor",
+            "version":"1.0.0", "control_basis":"Seal check", "last_modeled_on":"2026-03-01",
+            "next_review_due":"2027-03-01",
+            "lanes":[{"id":"line","label":"Line","role":"people/roles/operator"}],
+            "nodes":[
+                {"id":"start","label":"Ready","kind":"start_event","lane":"line"},
+                {"id":"seal","label":"Seal","kind":"user_task","lane":"line"},
+                {"id":"end","label":"Sealed","kind":"end_event","lane":"line"}
+            ],
+            "flows":[
+                {"id":"prepare","from":"start","to":"seal","is_message_flow":false},
+                {"id":"finish","from":"seal","to":"end","is_message_flow":false}
+            ]
+        }))
+        .expect("sample map")
+    }
+
+    fn history(map: &ProcessMap) -> History<'_> {
+        History {
+            version: 1,
+            process: &map.id,
+            revision: &map.version,
+            events: vec![],
+        }
+    }
+
+    #[test]
+    fn checks_entire_map_before_processing_events() {
+        let map = map();
+        for (path, replacement) in [
+            ("/status", json!("in_revision")),
+            ("/id", json!("operations/processes/../pack")),
+            ("/version", json!("01.0.0")),
+            ("/lanes/0/role", json!("people/team/../person")),
+            ("/nodes/1/id", json!("start")),
+            ("/nodes/1/lane", json!("missing")),
+            ("/nodes/1/kind", json!("parallel_gateway")),
+            ("/nodes/1/kind", json!("exclusive_gateway")),
+            ("/nodes/0/kind", json!("user_task")),
+            ("/nodes/2/kind", json!("start_event")),
+            ("/flows/1/id", json!("prepare")),
+            ("/flows/1/to", json!("missing")),
+            ("/flows/1/from", json!("end")),
+            ("/flows/1/is_message_flow", json!(true)),
+        ] {
+            let mut raw = serde_json::to_value(&map).expect("fixture");
+            *raw.pointer_mut(path).expect("field") = replacement;
+            let invalid: ProcessMap = serde_json::from_value(raw).expect("typed map");
+            assert!(replay(&invalid, &history(&invalid)).is_err(), "{path}");
+        }
+        let mut cycle = map.clone();
+        let mut disconnected = cycle.nodes[1].clone();
+        disconnected.id = "orphan".into();
+        cycle.nodes.push(disconnected);
+        cycle.flows.push(ProcessFlow {
+            id: "loop".into(),
+            from: "orphan".into(),
+            to: "orphan".into(),
+            condition: None,
+            is_message_flow: false,
+        });
+        assert!(replay(&cycle, &history(&cycle)).is_err());
+    }
+
+    #[test]
+    fn enforces_identity_evidence_and_step_order() {
+        let map = map();
+        let evidence = PathRef("knowledge/artefacts/carton-1".into());
+        let event = Event {
+            node: "seal",
+            role: &map.lanes[0].role,
+            evidence: &evidence,
+            flow: None,
+        };
+        let mut log = history(&map);
+        log.events.push(event);
+        let replayed = replay(&map, &log).expect("valid event");
+        assert_eq!(replayed, replay(&map, &log).expect("repeatable"));
+        assert_eq!(replayed.state, State::Complete { end: "end" });
+        assert_eq!(replayed.trace[0].flow, "finish");
+        for bad in [
+            Event {
+                node: "end",
+                ..event
+            },
+            Event {
+                role: &map.owner,
+                ..event
+            },
+            Event {
+                evidence: &PathRef("quality/../invalid".into()),
+                ..event
+            },
+            Event {
+                flow: Some("finish"),
+                ..event
+            },
+        ] {
+            assert!(
+                replay(
+                    &map,
+                    &History {
+                        events: vec![bad],
+                        ..log
+                    }
+                )
+                .is_err()
+            );
+        }
+        assert!(
+            replay(
+                &map,
+                &History {
+                    revision: &Semver("1.0.1".into()),
+                    ..log.clone()
+                }
+            )
+            .is_err()
+        );
+        assert!(
+            replay(
+                &map,
+                &History {
+                    process: &evidence,
+                    ..log.clone()
+                }
+            )
+            .is_err()
+        );
+        log.events.push(event);
+        assert!(replay(&map, &log).is_err());
+    }
+}

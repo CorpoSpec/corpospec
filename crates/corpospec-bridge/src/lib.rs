@@ -6,6 +6,7 @@ use corpospec_types::equity::StakeholderType;
 use corpospec_types::legal::{ContractStatus, ContractType};
 
 pub mod error;
+pub mod process;
 
 pub use error::{BridgeError, BridgeResult};
 

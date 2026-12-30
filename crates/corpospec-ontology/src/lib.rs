@@ -4,6 +4,7 @@ mod consistency;
 mod dilution;
 mod divergence;
 mod error;
+pub mod flow;
 mod runway;
 mod simulation;
 

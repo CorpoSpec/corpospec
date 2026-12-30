@@ -7,6 +7,18 @@ use schemars::generate::SchemaSettings;
 use serde_json::Value;
 use std::collections::HashMap;
 
+/// Validate an executable input against its compiled-in type independently
+/// of the published document registry. Serde alone also accepts positional
+/// arrays for structs. Discard validation details that may contain input data.
+pub fn validate_profile<T: schemars::JsonSchema>(input: &Value) -> Result<(), &'static str> {
+    let schema = schemars::schema_for!(T);
+    let validator = jsonschema::draft202012::new(schema.as_value())
+        .map_err(|_| "Cannot compile the executable profile schema.")?;
+    validator
+        .validate(input)
+        .map_err(|_| "Input does not match the executable profile schema.")
+}
+
 /// CorpoSpec version used to stamp `$id` URLs on generated schemas.
 /// Resolves to the workspace version at compile time.
 pub const CORPOSPEC_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -164,6 +176,17 @@ pub fn schema_for_path(relative_path: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn executable_profiles_require_the_declared_wire_shape() {
+        #[derive(schemars::JsonSchema)]
+        #[allow(dead_code)]
+        struct Example {
+            quantity: u64,
+        }
+        assert!(super::validate_profile::<Example>(&serde_json::json!({"quantity": 0})).is_ok());
+        assert!(super::validate_profile::<Example>(&serde_json::json!([0])).is_err());
+    }
+
     use super::*;
 
     /// Update this count when the published schema set changes.

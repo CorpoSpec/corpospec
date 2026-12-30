@@ -9,6 +9,10 @@ Company as Code standard.
 corpospec validate <root>                    # full 7-layer validation
 corpospec report generate <root> [-o out.pdf]
 corpospec report coverage <root>
+corpospec flow run <program.json|-> [--corpospec-dir <dir>]
+corpospec flow compare <program.json|-> [--corpospec-dir <dir>]
+corpospec flow schema
+corpospec process <map.yaml> <events.json> [--require-complete] [--require-end <id>]
 corpospec simulate <root>                    # financial simulation
 corpospec runway <root>                      # cash-runway projection
 corpospec dilution <root> --investment <eur> --pre-money <eur>
@@ -24,6 +28,9 @@ corpospec tui <root>                         # launch interactive TUI
 
 Global flag `--format {text,json,yaml}` returns machine-readable
 output where the subcommand supports it.
+
+See [value flows](../corpospec-ontology/FLOW.md) for executable programs, data bindings and comparisons.
+See [process replay](../corpospec-bridge/PROCESS.md) for role checks, decision branches and pending work.
 
 ## Examples
 

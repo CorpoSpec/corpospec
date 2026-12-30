@@ -5,6 +5,9 @@ cd "$(dirname "$0")/.."
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+cargo test --locked -p corpospec-ontology --example dispatch
+cargo run --locked -p corpospec-ontology --example dispatch |
+  cargo run --locked -p corpospec-cli -- flow compare - --format json >/dev/null
 cargo test --locked --workspace --features schema
 cargo test --locked --workspace --features server
 exports=$(mktemp -d)

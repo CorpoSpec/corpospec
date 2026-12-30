@@ -1,0 +1,54 @@
+{
+  "version": "corpospec.flow/v1",
+  "id": "sponsorship-collection",
+  "period_unit": "month",
+  "stocks": [
+    {"id": "signed", "unit": "deals", "opening": 1},
+    {"id": "delivery", "unit": "videos", "opening": 0},
+    {"id": "approved", "unit": "reviews", "opening": 0},
+    {"id": "outstanding", "unit": "USD", "opening": 0},
+    {"id": "cash", "unit": "USD", "opening": 0}
+  ],
+  "rules": [
+    {
+      "id": "advance",
+      "limit": 1,
+      "inputs": [{"stock": "signed", "amount": 1}],
+      "outputs": [
+        {"stock": "cash", "amount": {"calc": [
+          {"fact": {"document": "creator/sponsorships/2026-q2-techbrand", "pointer": "/deal_value/amount"}},
+          {"literal": 2}, "exact_div"
+        ]}},
+        {"stock": "outstanding", "amount": {"calc": [
+          {"fact": {"document": "creator/sponsorships/2026-q2-techbrand", "pointer": "/deal_value/amount"}},
+          {"literal": 2}, "exact_div"
+        ]}}
+      ]
+    },
+    {
+      "id": "collect",
+      "limit": {"calc": [{"balance": "outstanding"}]},
+      "conditions": [{"stock": "delivery", "min": 1}, {"stock": "approved", "min": 1}],
+      "inputs": [{"stock": "outstanding", "amount": 1}],
+      "outputs": [{"stock": "cash", "amount": 1}],
+      "delay": 1
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "published",
+      "periods": 3,
+      "events": [{"period": 2, "stock": "delivery", "add": 1}, {"period": 2, "stock": "approved", "add": 1}],
+      "checks": [
+        {"period": 2, "stock": "cash", "max": 12000},
+        {"period": 3, "stock": "cash", "min": {"document": "creator/sponsorships/2026-q2-techbrand", "pointer": "/deal_value/amount"}}
+      ]
+    },
+    {
+      "id": "review-pending",
+      "periods": 3,
+      "events": [{"period": 2, "stock": "delivery", "add": 1}],
+      "checks": [{"period": 3, "stock": "cash", "max": 12000}, {"period": 3, "stock": "outstanding", "min": 12000}]
+    }
+  ]
+}
