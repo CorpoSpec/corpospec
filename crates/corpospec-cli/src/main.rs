@@ -51,6 +51,12 @@ enum Commands {
     Finance(cmd::close::Program),
     /// Translate entity books, eliminate reciprocal entries and reconcile balances
     Consolidate(cmd::close::Program),
+    /// Allocate group equity and income across direct and indirect interests
+    Ownership(cmd::reporting::Group),
+    /// Schedule adjusting entries and reconcile an adjusted group book
+    Adjust(cmd::reporting::Group),
+    /// Reconcile signed updates continuously, with a durable checkpoint
+    Monitor(cmd::monitor::Args),
     /// Compare cross-border launch scenarios and gate local cash transfers
     Expand(cmd::close::Program),
     /// Verify independently signed cash and operational observations offline
@@ -379,6 +385,9 @@ fn main() -> ExitCode {
         Commands::Lifecycle(args) => cmd::lifecycle::run(args, format),
         Commands::Finance(args) => cmd::close::finance(args, format),
         Commands::Consolidate(args) => cmd::close::consolidate(args, format),
+        Commands::Ownership(args) => cmd::reporting::ownership(args, format),
+        Commands::Adjust(args) => cmd::reporting::adjust(args, format),
+        Commands::Monitor(args) => cmd::monitor::run(args, format),
         Commands::Expand(args) => cmd::close::expand(args, format),
         Commands::VerifyEvents(args) => cmd::close::verify(args, format),
         Commands::Close(args) => cmd::close::run(args, format),

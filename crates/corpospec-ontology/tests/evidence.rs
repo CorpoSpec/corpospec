@@ -191,3 +191,91 @@ fn an_importer_can_prepare_a_scoped_inventory_but_cannot_approve_it() {
     }
     assert!(p.inventory(invalid).is_err());
 }
+
+fn feed() -> (Policy, Expected, Bundle) {
+    let (mut policy, expected, mut batch) = case();
+    for (auth, env) in policy.authorities.iter_mut().zip(&mut batch.envelopes) {
+        let mut data: Value = serde_json::from_str(&env.payload).unwrap();
+        data["version"] = json!("corpospec.feed/v1");
+        data["sequence"] = json!(1);
+        data["through"] = json!("2026-09-30");
+        data["issued_on"] = data["through"].clone();
+        data["observations"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|r| r["event"]["type"] == "activity");
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let k = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        auth.public_key_hex = hex(k.public_key().as_ref());
+        env.payload = data.to_string();
+        env.signature_hex = hex(k.sign(env.payload.as_bytes()).as_ref());
+    }
+    (policy, expected, batch)
+}
+
+#[test]
+fn open_period_requires_coverage_from_every_source_and_counts_only_due_events() {
+    let (p, e, b) = feed();
+    let today = "2026-09-30";
+    let (state, out) = p.monitor(&e, None, &b, today).unwrap();
+    assert!(out.passed && !out.complete);
+    assert_eq!(out.remaining, 1);
+    assert_eq!(out.reconciliation.checks[0].id, "pipeline-delivered");
+    let tick = Bundle {
+        version: BundleVersion::V1,
+        envelopes: vec![],
+    };
+    let (_, behind) = p.monitor(&e, Some(&state), &tick, "2026-10-01").unwrap();
+    assert!(!behind.passed);
+    assert_eq!(behind.feeds[0].holds, ["behind"]);
+    assert!(behind.reconciliation.sources.is_empty());
+    let (_, stale) = p.monitor(&e, Some(&state), &tick, TODAY).unwrap();
+    assert_eq!(stale.feeds[1].holds, ["behind", "stale"]);
+    assert!(p.monitor(&e, Some(&state), &tick, "2026-09-29").is_err());
+    let mut new_policy = p.clone();
+    new_policy.maximum_age_days += 1;
+    assert!(new_policy.monitor(&e, Some(&state), &tick, today).is_err());
+    let mut new_inventory = e.clone();
+    new_inventory.events.pop();
+    assert!(
+        p.monitor(&new_inventory, Some(&state), &tick, today)
+            .is_err()
+    );
+    let mut single = b.clone();
+    single.envelopes.pop();
+    let (_, partial) = p.monitor(&e, None, &single, today).unwrap();
+    assert!(!partial.passed);
+    assert_eq!(partial.feeds[1].holds, ["missing"]);
+    let mut malformed = b.clone();
+    malformed.envelopes.push(b.envelopes[0].clone());
+    assert!(p.monitor(&e, None, &malformed, today).is_err());
+}
+
+#[test]
+fn signed_future_rows_invalid_cursors_and_disputes_never_count_as_quorum() {
+    for (field, value) in [
+        ("book", json!("other")),
+        ("sequence", json!(0)),
+        ("issued_on", json!("2026-10-01")),
+        ("through", json!("2026-09-29")),
+        ("start", json!("2026-09-01")),
+    ] {
+        let (mut p, e, mut b) = feed();
+        third(&mut p, &mut b, |m| m[field] = value, |v| v.to_string());
+        assert!(p.monitor(&e, None, &b, "2026-09-30").is_err(), "{field}");
+    }
+    let (mut p, e, mut b) = feed();
+    third(
+        &mut p,
+        &mut b,
+        |m| m["observations"][0]["event"]["quantity"] = json!(4),
+        |v| v.to_string(),
+    );
+    let (_, held) = p.monitor(&e, None, &b, "2026-09-30").unwrap();
+    assert!(!held.passed);
+    assert_eq!(held.reconciliation.checks[0].contradicted_by, ["delivery"]);
+    b.envelopes.pop();
+    let (_, held) = p.monitor(&e, None, &b, "2026-09-30").unwrap();
+    assert!(held.reconciliation.passed && !held.passed);
+    assert_eq!(held.feeds[2].holds, ["missing"]);
+}

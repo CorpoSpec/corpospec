@@ -1,0 +1,27 @@
+{
+  "version": "corpospec.trust/v1",
+  "book": "creator-campaign",
+  "start": "2026-07-01",
+  "end": "2026-10-12",
+  "entities": [
+    "entity/creator-acme"
+  ],
+  "quorum": 2,
+  "maximum_age_days": 7,
+  "authorities": [
+    {
+      "id": "settlement",
+      "organization": "settlement-group",
+      "public_key_hex": "9441960e85a156c4a443b6514041dc29e62149e60c5c4ecf4bb7453dc8f3ec94",
+      "valid_from": "2026-07-01",
+      "valid_through": "2026-12-31"
+    },
+    {
+      "id": "counterparty",
+      "organization": "counterparty-group",
+      "public_key_hex": "0c9f380506418b322f612dcdfefd3dc9ebebc8ff995b6e220cdf790684c6ea57",
+      "valid_from": "2026-07-01",
+      "valid_through": "2026-12-31"
+    }
+  ]
+}

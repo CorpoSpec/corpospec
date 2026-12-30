@@ -29,10 +29,9 @@ fn state(pass: bool) -> &'static str {
         r#"<b class="hold">Hold</b>"#
     }
 }
-pub fn html(r: &Report) -> String {
-    let b = &r.consolidation;
-    let s = &b.statements;
-    let mut out = String::from(
+pub mod group;
+fn shell(title: &str) -> String {
+    String::from(
         r#"<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
@@ -45,12 +44,20 @@ section,details,article{background:white;border:1px solid #d5dfe6;margin-top:1re
 strong{font-size:1.45rem;display:block}b{font-size:.87rem;font-weight:650;padding:.15rem .5rem;border-radius:.4rem;display:inline-block}
 .yes{background:#daf1e7;color:#085737}.hold{background:#ffe5ce;color:#8b3100}
 .scroll{overflow:auto}table{border-collapse:collapse;min-width:100%;text-align:left}th,td{border-bottom:1px solid #e4e9ec;padding:.55rem .65rem;vertical-align:top}
-th,small{font-size:.88rem;color:#425870}td{min-width:7rem}td:first-child{min-width:11rem}
+th,small{font-size:.88rem;color:#425870}td{min-width:7rem}td:first-child,th[scope=row]{min-width:10rem}
 summary{cursor:pointer;font-weight:650}summary:focus-visible,.scroll:focus-visible{outline:3px solid #00767a}
 progress{width:100%;accent-color:#087152}footer{margin-top:1.4rem}
 @media print{body{padding:0;background:white}header{color:inherit;background:white}article,tr{break-inside:avoid}.scroll{overflow:visible}table{font-size:9pt;table-layout:fixed;width:100%}}
+.numeric{text-align:right}td.numeric{white-space:nowrap}progress{display:block;margin-top:.45rem;height:.6rem}
+@media print{td.numeric{white-space:normal;overflow-wrap:anywhere}td,td:first-child,th[scope=row]{min-width:0}}
 </style><main>"#,
-    );
+    ).replace("Group close ·",&format!("{} ·",escape(title)))
+}
+
+pub fn html(r: &Report) -> String {
+    let b = &r.consolidation;
+    let s = &b.statements;
+    let mut out = shell("Group close");
     write!(out,r#"<header>CorpoSpec &nbsp; / &nbsp; Group close &nbsp; {}<h1>{}</h1><p>{} to {} · Reviewed as of {}</p>All amounts in minor units. Group statements in {}.</header><div class="grid">"#,state(r.passed),escape(&b.id),escape(&b.start),escape(&b.end),escape(&r.evidence.as_of),escape(&b.reporting_currency)).unwrap();
     for (name, value) in [
         ("Cash", s.cash),
@@ -78,7 +85,7 @@ progress{width:100%;accent-color:#087152}footer{margin-top:1.4rem}
         write!(out, "<p>{}</p>", escape(d)).unwrap();
     }
     for d in &b.differences {
-        write!(out, "<p>{}</p>", escape(&format!("{d:?}"))).unwrap();
+        write!(out, "<p>{}</p>", escape(&d.to_string())).unwrap();
     }
     for id in &r.evidence.unexpected {
         write!(out, "<p>Unexpected event {}</p>", escape(id)).unwrap();

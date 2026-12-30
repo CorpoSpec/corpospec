@@ -1,0 +1,291 @@
+{
+  "version": "corpospec.ownership/v1",
+  "id": "ridge-first-quarter",
+  "parent": "entity/ridge",
+  "currency": "USD",
+  "start": "2026-01-01",
+  "end": "2026-03-31",
+  "interests": [
+    {
+      "owner": "entity/ridge",
+      "investee": "entity/north",
+      "account": "north-stock",
+      "economic_bps": 7000,
+      "voting_bps": 6000,
+      "cost": 1500000,
+      "evidence": "stakes/ridge/north"
+    },
+    {
+      "owner": "entity/ridge",
+      "investee": "entity/east",
+      "account": "east-stock",
+      "economic_bps": 1000,
+      "voting_bps": 2000,
+      "cost": 110000,
+      "evidence": "stakes/ridge/east"
+    },
+    {
+      "owner": "entity/north",
+      "investee": "entity/east",
+      "account": "east-stock",
+      "economic_bps": 5000,
+      "voting_bps": 4000,
+      "cost": 550000,
+      "evidence": "stakes/north/east"
+    },
+    {
+      "owner": "entity/north",
+      "investee": "entity/lens",
+      "account": "lens-stock",
+      "economic_bps": 3000,
+      "voting_bps": 2500,
+      "cost": 200000,
+      "evidence": "stakes/north/lens"
+    },
+    {
+      "owner": "entity/ridge",
+      "investee": "entity/harbor",
+      "account": "harbor-stock",
+      "economic_bps": 5000,
+      "voting_bps": 5000,
+      "cost": 450000,
+      "evidence": "stakes/ridge/harbor"
+    }
+  ],
+  "joint_ventures": [
+    {"entity": "entity/harbor", "evidence": "agreements/harbor-unanimous-consent"}
+  ],
+  "books": [
+    {
+      "entity": "entity/ridge",
+      "currency": "USD",
+      "opening_evidence": "trial/ridge/open",
+      "closing_evidence": "trial/ridge/close",
+      "accounts": [
+        {"id": "bank", "kind": "cash", "opening": 3000000, "closing": 3300000},
+        {"id": "opening-equity", "kind": "equity", "opening": -4000000, "closing": -4000000},
+        {"id": "sales", "kind": "revenue", "opening": 0, "closing": -600000},
+        {"id": "costs", "kind": "expense", "opening": 0, "closing": 300000},
+        {"id": "north-stock", "kind": "investment", "opening": 1500000, "closing": 1500000},
+        {"id": "east-stock", "kind": "investment", "opening": 110000, "closing": 110000},
+        {"id": "harbor-stock", "kind": "investment", "opening": 450000, "closing": 450000},
+        {"id": "bank-loan", "kind": "liability", "opening": -1060000, "closing": -1060000}
+      ],
+      "journals": [
+        {
+          "id": "collections",
+          "date": "2026-03-31",
+          "evidence": "journals/ridge/collections",
+          "lines": [
+            {"account": "bank", "amount": 600000, "posting": "ridge-collections"},
+            {"account": "sales", "amount": -600000}
+          ]
+        },
+        {
+          "id": "operations",
+          "date": "2026-03-31",
+          "evidence": "journals/ridge/operations",
+          "lines": [
+            {"account": "costs", "amount": 300000},
+            {"account": "bank", "amount": -300000, "posting": "ridge-operations"}
+          ]
+        }
+      ]
+    },
+    {
+      "entity": "entity/north",
+      "currency": "USD",
+      "opening_evidence": "trial/north/open",
+      "closing_evidence": "trial/north/close",
+      "accounts": [
+        {"id": "bank", "kind": "cash", "opening": 1200000, "closing": 1450000},
+        {"id": "opening-equity", "kind": "equity", "opening": -2000000, "closing": -2000000},
+        {"id": "sales", "kind": "revenue", "opening": 0, "closing": -500000},
+        {"id": "costs", "kind": "expense", "opening": 0, "closing": 250000},
+        {"id": "east-stock", "kind": "investment", "opening": 550000, "closing": 550000},
+        {"id": "lens-stock", "kind": "investment", "opening": 200000, "closing": 200000},
+        {"id": "equipment", "kind": "asset", "opening": 200000, "closing": 200000},
+        {"id": "credit", "kind": "liability", "opening": -150000, "closing": -150000},
+        {
+          "id": "support-balance",
+          "kind": "due_from",
+          "opening": 0,
+          "closing": 50000,
+          "elimination": {"id": "support-due", "counterparty": "entity/east", "evidence": "agreements/support-current"}
+        },
+        {
+          "id": "support",
+          "kind": "internal_revenue",
+          "opening": 0,
+          "closing": -50000,
+          "elimination": {"id": "support-charge", "counterparty": "entity/east", "evidence": "agreements/support-service"}
+        }
+      ],
+      "journals": [
+        {
+          "id": "collections",
+          "date": "2026-03-31",
+          "evidence": "journals/north/collections",
+          "lines": [
+            {"account": "bank", "amount": 500000, "posting": "north-collections"},
+            {"account": "sales", "amount": -500000}
+          ]
+        },
+        {
+          "id": "operations",
+          "date": "2026-03-31",
+          "evidence": "journals/north/operations",
+          "lines": [
+            {"account": "costs", "amount": 250000},
+            {"account": "bank", "amount": -250000, "posting": "north-operations"}
+          ]
+        },
+        {
+          "id": "support-service",
+          "date": "2026-03-31",
+          "evidence": "journals/north/support-service",
+          "lines": [
+            {"account": "support-balance", "amount": 50000},
+            {"account": "support", "amount": -50000}
+          ]
+        }
+      ]
+    },
+    {
+      "entity": "entity/east",
+      "currency": "USD",
+      "opening_evidence": "trial/east/open",
+      "closing_evidence": "trial/east/close",
+      "accounts": [
+        {"id": "bank", "kind": "cash", "opening": 900000, "closing": 1050000},
+        {"id": "opening-equity", "kind": "equity", "opening": -1000000, "closing": -1000000},
+        {"id": "sales", "kind": "revenue", "opening": 0, "closing": -400000},
+        {"id": "costs", "kind": "expense", "opening": 0, "closing": 250000},
+        {"id": "inventory", "kind": "asset", "opening": 200000, "closing": 200000},
+        {"id": "credit", "kind": "liability", "opening": -100000, "closing": -100000},
+        {
+          "id": "support-balance",
+          "kind": "due_to",
+          "opening": 0,
+          "closing": -50000,
+          "elimination": {"id": "support-due", "counterparty": "entity/north", "evidence": "agreements/support-current"}
+        },
+        {
+          "id": "support",
+          "kind": "internal_expense",
+          "opening": 0,
+          "closing": 50000,
+          "elimination": {"id": "support-charge", "counterparty": "entity/north", "evidence": "agreements/support-service"}
+        }
+      ],
+      "journals": [
+        {
+          "id": "collections",
+          "date": "2026-03-31",
+          "evidence": "journals/east/collections",
+          "lines": [
+            {"account": "bank", "amount": 400000, "posting": "east-collections"},
+            {"account": "sales", "amount": -400000}
+          ]
+        },
+        {
+          "id": "operations",
+          "date": "2026-03-31",
+          "evidence": "journals/east/operations",
+          "lines": [
+            {"account": "costs", "amount": 250000},
+            {"account": "bank", "amount": -250000, "posting": "east-operations"}
+          ]
+        },
+        {
+          "id": "support-service",
+          "date": "2026-03-31",
+          "evidence": "journals/east/support-service",
+          "lines": [
+            {"account": "support-balance", "amount": -50000},
+            {"account": "support", "amount": 50000}
+          ]
+        }
+      ]
+    },
+    {
+      "entity": "entity/lens",
+      "currency": "USD",
+      "opening_evidence": "trial/lens/open",
+      "closing_evidence": "trial/lens/close",
+      "accounts": [
+        {"id": "bank", "kind": "cash", "opening": 600000, "closing": 700000},
+        {"id": "opening-equity", "kind": "equity", "opening": -600000, "closing": -600000},
+        {"id": "sales", "kind": "revenue", "opening": 0, "closing": -250000},
+        {"id": "costs", "kind": "expense", "opening": 0, "closing": 150000}
+      ],
+      "journals": [
+        {
+          "id": "collections",
+          "date": "2026-03-31",
+          "evidence": "journals/lens/collections",
+          "lines": [
+            {"account": "bank", "amount": 250000, "posting": "lens-collections"},
+            {"account": "sales", "amount": -250000}
+          ]
+        },
+        {
+          "id": "operations",
+          "date": "2026-03-31",
+          "evidence": "journals/lens/operations",
+          "lines": [
+            {"account": "costs", "amount": 150000},
+            {"account": "bank", "amount": -150000, "posting": "lens-operations"}
+          ]
+        }
+      ]
+    },
+    {
+      "entity": "entity/harbor",
+      "currency": "USD",
+      "opening_evidence": "trial/harbor/open",
+      "closing_evidence": "trial/harbor/close",
+      "accounts": [
+        {"id": "bank", "kind": "cash", "opening": 800000, "closing": 760000},
+        {"id": "opening-equity", "kind": "equity", "opening": -800000, "closing": -800000},
+        {"id": "sales", "kind": "revenue", "opening": 0, "closing": -100000},
+        {"id": "costs", "kind": "expense", "opening": 0, "closing": 140000}
+      ],
+      "journals": [
+        {
+          "id": "collections",
+          "date": "2026-03-31",
+          "evidence": "journals/harbor/collections",
+          "lines": [
+            {"account": "bank", "amount": 100000, "posting": "harbor-collections"},
+            {"account": "sales", "amount": -100000}
+          ]
+        },
+        {
+          "id": "operations",
+          "date": "2026-03-31",
+          "evidence": "journals/harbor/operations",
+          "lines": [
+            {"account": "costs", "amount": 140000},
+            {"account": "bank", "amount": -140000, "posting": "harbor-operations"}
+          ]
+        }
+      ]
+    }
+  ],
+  "reported": {
+    "evidence": "trial/group/close",
+    "cash": 5800000,
+    "assets": 7020000,
+    "liabilities": 1310000,
+    "goodwill": 160000,
+    "equity_method_investments": 660000,
+    "revenue": 1500000,
+    "expenses": 800000,
+    "equity_method_income": 10000,
+    "parent_income": 556000,
+    "nci_income": 154000,
+    "parent_equity": 4556000,
+    "nci_equity": 1154000
+  }
+}

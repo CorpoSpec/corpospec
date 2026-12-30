@@ -84,6 +84,26 @@ corpospec close --financing "$d/financing.json" --expansion "$d/expansion.json" 
 for operational events such as Creator ACME's campaign delivery and settlement.
 The fixtures are synthetic and the commands are read-only apart from requested local output.
 
+## Review interests, adjustments and live observations
+
+Run three independent cases with the [unified CLI](crates/corpospec-cli/).
+[Ridge](crates/corpospec-ontology/OWNERSHIP.md) controls 60% of East's votes
+and receives 45% of its income. [Northstar](crates/corpospec-ontology/ADJUSTMENTS.md)
+recognizes support revenue and expenses without moving cash. [Creator ACME](crates/corpospec-ontology/MONITOR.md)
+receives a signed correction to a payment.
+
+```sh
+d=examples/flows/group-close
+out=$(mktemp -d)
+corpospec ownership "$d/ownership.json" --html "$out/ridge.html" --events "$out/ridge.json"
+corpospec adjust "$d/adjustments.json" --html "$out/january.html"
+corpospec monitor examples/flows/close/creator-events.json --policy "$d/trust.json" \
+  --state "$out/checkpoint.json" --initialize --update "$d/initial.json" --as-of 2026-10-14
+```
+
+Follow the [feed walkthrough](crates/corpospec-ontology/MONITOR.md) to replay
+a dispute, verify the correction and check freshness after a restart.
+
 ## Review the company lifecycle
 
 ```sh

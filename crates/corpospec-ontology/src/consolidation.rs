@@ -230,6 +230,28 @@ pub enum Difference {
     },
 }
 
+impl std::fmt::Display for Difference {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TrialBalance {
+                entity,
+                account,
+                computed,
+                reported,
+            } => write!(
+                f,
+                "{entity} / {account} · computed {computed}, reported {reported}"
+            ),
+            Self::MissingReciprocal { id } => write!(f, "{id} · missing reciprocal entry"),
+            Self::IncompatibleReciprocal { id } => {
+                write!(f, "{id} · incompatible reciprocal entries")
+            }
+            Self::OpeningMismatch { id } => write!(f, "{id} · opening balances disagree"),
+            Self::ClosingMismatch { id } => write!(f, "{id} · closing balances disagree"),
+        }
+    }
+}
+
 #[derive(Debug, Default, Serialize)]
 pub struct Statements {
     pub cash: i64,
