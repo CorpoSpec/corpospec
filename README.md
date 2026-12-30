@@ -22,8 +22,9 @@ Validation reads local files. Keep real company records, validation output and r
 
 Read [schema-paths.json](schema-paths.json) or run `corpospec schema paths --format json`.
 The export uses the validator's published root registry. Match its `version` to the
-manifest's `schema_version` with a leading `v`. The separate `format_version` describes
-the rule format.
+manifest's `corpospec_version` with a leading `v`. The manifest's `schema_version`
+tracks changes to the repository’s content shape independently. The export’s
+`format_version` describes the path rule format.
 
 Use the file path relative to `.corpospec/` with forward slashes.
 
