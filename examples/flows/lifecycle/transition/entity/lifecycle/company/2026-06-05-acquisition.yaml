@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.18.2/entity-lifecycle.schema.json
+id: entity/lifecycle/company/2026-06-05-acquisition
+entity: entity/company
+event: acquisition_by
+effective_date: "2026-06-05"
+recorded_date: "2026-06-05"
+counterparty: people/team/joa-tarn
+document: governance/resolutions/2026-06-05-pilot-transfer
+note: >-
+  Synthetic ownership transfer. Relay remains active while the Rivermark booking
+  pilot winds down.
+content_hash: 1002eaa6f06b6d0c99eabdf929be4434e594fcf7a781685bdb16a436498eebc4

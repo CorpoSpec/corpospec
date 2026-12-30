@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.18.2/resolution.schema.json
+id: governance/resolutions/2026-06-05-pilot-transfer
+entity: entity/company
+date: "2026-06-05"
+procedure: written-circular
+decision_makers:
+  - people/team/nora-kest
+items:
+  - number: 1
+    subject: Transfer the controlling interest in Relay Market LLC to Joa Tarn
+    outcome: approved
+    notes: >-
+      In this fictional exercise the change takes effect on 5 June. Relay remains
+      responsible for existing hires, appeals and payments during pilot retirement.
+  - number: 2
+    subject: Assign the final statements and temporary export copies
+    outcome: approved
+    notes: >-
+      Teo Rill reconciles the final batches. Ira Fen oversees disposal of the
+      handover copies three months after each host relationship ends, subject to
+      unresolved disputes and holds.
+related_decisions:
+  - governance/decisions/0001-return-window
+related_contracts:
+  - legal/contracts/agreements/copper-yard
+  - legal/contracts/agreements/reed-quay

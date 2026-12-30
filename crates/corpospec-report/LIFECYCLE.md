@@ -45,6 +45,35 @@ dependencies, evidence requirements and review dates.
 | Expand | Are transfers counted twice across subsidiaries? | Use `group` for entity boundaries, settlements and exchange rates. |
 | Transition | What work survives a sale or shutdown? | Check successor ownership, product retirement, outstanding claims, data return and disposal. |
 
+## Audit a collection of examples
+
+Use explicit, distinct data directories relative to the given root. The
+inventory counts documents across those directories. Each field contributes
+once to the distinct path total wherever it appears. Filenames, IDs and
+values stay separate. This operation cannot form a group balance, resolve
+cross-company references or satisfy a lifecycle gate.
+
+```sh
+corpospec report fields examples --corpospec-dir acme --also creator-acme \
+  --also fieldwork --also forge --also relay --also roastery --also studio \
+  --also swim --html examples.html
+```
+
+The same options work with `corpospec-report fields`. Select **Unused fields**
+to find gaps in the examples. The eight companies exercise 103 of 165 types
+and 2,034 of 4,246 field paths. Their 653 registered records exclude 57
+local files. Use at most 64 directories per inventory. Avoid overlapping
+directories and copies of the same records. The private `--sources` index
+operates on one directory at a time.
+
+For an independent check, run
+`cargo test --locked -p corpospec-report --test schema_probe -- --nocapture`.
+It generates synthetic documents, checks them against the checked-in schemas
+and reads them through the inventory with the embedded schemas. The union
+must reach every published path, including fields specific to a variant.
+These documents test structure. Their sample values do not form a coherent
+company or demonstrate every possible combination of field values.
+
 ## Require evidence for one decision
 
 ```sh
@@ -54,7 +83,11 @@ corpospec lifecycle . --corpospec-dir examples/relay \
 ```
 
 Renewal has evidence. Retirement lacks a checklist and retention evidence.
-Transfer is blocked by retirement. Now hold the records fixed and move the
+Transfer is blocked by retirement. The [handover exercise](TRANSITION.md)
+adds five records in a temporary copy and tests all ten stages, then
+withholds evidence to confirm the dependency.
+
+Now hold the original records fixed and move the
 review date one day past the 30-day freshness window.
 
 ```sh

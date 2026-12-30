@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.18.2/retention-schedule.schema.json
+id: legal/retention/pilot-exports
+entity: entity/company
+name: Pilot handover working copies
+status: approved
+owner: people/team/ira-fen
+data_category: Temporary depot statement exports and delivery receipts
+covers_assets:
+  - legal/security/assets/pilot-exports
+regime: internal
+citation: Rivermark pilot handover resolution of 5 June 2026, item 2
+trigger: end_of_relationship
+retention_months: 3
+supports_legal_hold: true
+disposition: secure_wipe
+justification: >-
+  Allow a depot to request another copy after its agreement ends. Suspend disposal
+  for open disputes or holds and review each exception before wiping the copy.
+  Original invoices, bank records and meeting minutes have separate schedules.
+effective_from: "2026-06-05"
+next_review_due: "2026-10-12"

@@ -65,6 +65,12 @@ enum CliCommand {
         root: PathBuf,
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: String,
+        /// Add a data directory to the field counts (repeatable, relative to root)
+        #[arg(long, conflicts_with = "sources")]
+        also: Vec<PathBuf>,
+        /// Write a new offline catalog of the combined field counts
+        #[arg(long, conflicts_with_all = ["schema", "sources"])]
+        html: Option<PathBuf>,
         /// Private local index of file and field names, including extensions
         #[arg(long, requires = "json", conflicts_with = "schema")]
         sources: bool,
@@ -144,25 +150,34 @@ fn main() -> ExitCode {
             schema,
             json,
             sources: false,
-        }) => corpospec_report::inventory::Snapshot::load(&root.join(corpospec_dir)).and_then(
-            |snapshot| {
-                let usage = snapshot.inventory();
-                if json {
-                    if let Some(slug) = schema {
-                        let schema = usage
-                            .roots
-                            .get(&slug)
-                            .ok_or_else(|| anyhow::anyhow!("Unknown schema."))?;
-                        println!("{}", serde_json::to_string_pretty(schema)?);
-                    } else {
-                        println!("{}", serde_json::to_string_pretty(usage)?);
-                    }
+            also,
+            html,
+        }) => corpospec_report::inventory::Inventory::collect(
+            &root.join(corpospec_dir),
+            &also
+                .into_iter()
+                .map(|dir| root.join(dir))
+                .collect::<Vec<_>>(),
+        )
+        .and_then(|usage| {
+            if let Some(path) = html {
+                usage.write_catalog(&path)?;
+            }
+            if json {
+                if let Some(slug) = schema {
+                    let schema = usage
+                        .roots
+                        .get(&slug)
+                        .ok_or_else(|| anyhow::anyhow!("Unknown schema."))?;
+                    println!("{}", serde_json::to_string_pretty(schema)?);
                 } else {
-                    print!("{}", usage.render_text(schema.as_deref())?);
+                    println!("{}", serde_json::to_string_pretty(&usage)?);
                 }
-                Ok(())
-            },
-        ),
+            } else {
+                print!("{}", usage.render_text(schema.as_deref())?);
+            }
+            Ok(())
+        }),
         Some(CliCommand::Coverage { root }) => {
             coverage::run_coverage_report(&root.join("schemas")).map_err(anyhow::Error::from)
         }

@@ -40,7 +40,14 @@ pub fn run_coverage(root: &Path, format: OutputFormat) -> Result<()> {
     coverage::run_coverage_report(&root.join("schemas")).map_err(anyhow::Error::from)
 }
 
-pub fn fields(dir: &Path, schema: Option<&str>, sources: bool, format: OutputFormat) -> Result<()> {
+pub fn fields(
+    dir: &Path,
+    also: &[std::path::PathBuf],
+    html: Option<&Path>,
+    schema: Option<&str>,
+    sources: bool,
+    format: OutputFormat,
+) -> Result<()> {
     if sources {
         let data = corpospec_report::inventory::Snapshot::sources(dir)?;
         if !matches!(format, OutputFormat::Text) {
@@ -64,8 +71,10 @@ pub fn fields(dir: &Path, schema: Option<&str>, sources: bool, format: OutputFor
         })?;
         return Ok(());
     }
-    let source = corpospec_report::inventory::Snapshot::load(dir)?;
-    let inventory = source.inventory();
+    let inventory = corpospec_report::inventory::Inventory::collect(dir, also)?;
+    if let Some(path) = html {
+        inventory.write_catalog(path)?;
+    }
     if matches!(format, OutputFormat::Text) {
         let text = inventory.render_text(schema)?;
         crate::output::text(|out| out.write_all(text.as_bytes()))?;
@@ -78,7 +87,7 @@ pub fn fields(dir: &Path, schema: Option<&str>, sources: bool, format: OutputFor
             format,
         )?;
     } else {
-        crate::output::render(inventory, format)?;
+        crate::output::render(&inventory, format)?;
     }
     Ok(())
 }

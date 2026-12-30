@@ -406,3 +406,63 @@ fn integer_cohorts_include_equivalent_yaml_spellings() {
         assert_eq!(check.failed_fields.iter().collect::<Vec<_>>(), ["title"]);
     }
 }
+
+#[test]
+fn field_counts_across_directories_use_distinct_paths_and_never_join_records() {
+    let output = tempdir().unwrap();
+    let html = output.path().join("all.html");
+    let root = examples();
+    let mut cmd = cli();
+    cmd.args(["report", "fields"])
+        .arg(&root)
+        .args(["--corpospec-dir", "acme", "--format", "json"]);
+    for other in [
+        "creator-acme",
+        "fieldwork",
+        "forge",
+        "relay",
+        "roastery",
+        "studio",
+        "swim",
+    ] {
+        cmd.args(["--also", other]);
+    }
+    let report = cmd.arg("--html").arg(&html).assert().success();
+    let doc = json(&report.get_output().stdout);
+    assert_eq!(doc["directories"], 8);
+    assert_eq!(
+        doc["usage"],
+        json!({"schemas":165,"schemas_used":103,"fields":4246,"fields_used":2034})
+    );
+    assert_eq!(doc["records"], 653);
+    assert_eq!(doc["roots"]["manifest"]["fields"]["company_id"], 8);
+    let content = fs::read_to_string(&html).unwrap();
+    assert!(content.contains("Unused fields"));
+    assert!(!content.contains("teo@relay.example"));
+    cmd.assert().failure();
+    assert_eq!(fs::read_to_string(html).unwrap(), content);
+
+    for other in ["acme/.", "acme/people", "missing"] {
+        cli()
+            .args(["report", "fields"])
+            .arg(&root)
+            .args([
+                "--corpospec-dir",
+                "acme",
+                "--also",
+                other,
+                "--format",
+                "json",
+            ])
+            .assert()
+            .failure()
+            .stdout("");
+    }
+    cli()
+        .args(["report", "fields"])
+        .arg(&root)
+        .args(["--corpospec-dir", "acme", "--also", "relay", "--sources"])
+        .assert()
+        .failure()
+        .stdout("");
+}

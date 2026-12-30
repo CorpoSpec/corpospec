@@ -253,6 +253,12 @@ enum ReportCommand {
         root: PathBuf,
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: PathBuf,
+        /// Add a data directory to the field counts (repeatable, relative to root)
+        #[arg(long, conflicts_with = "sources")]
+        also: Vec<PathBuf>,
+        /// Write a new offline catalog of the combined field counts
+        #[arg(long, conflicts_with_all = ["schema", "sources"])]
+        html: Option<PathBuf>,
         /// Print a private local index of filenames and supplied field paths
         #[arg(long, conflicts_with = "schema")]
         sources: bool,
@@ -329,8 +335,15 @@ fn main() -> ExitCode {
                 corpospec_dir,
                 schema,
                 sources,
+                also,
+                html,
             } => cmd::report::fields(
                 &root.join(corpospec_dir),
+                &also
+                    .into_iter()
+                    .map(|dir| root.join(dir))
+                    .collect::<Vec<_>>(),
+                html.as_deref(),
                 schema.as_deref(),
                 sources,
                 format,

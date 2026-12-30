@@ -1,6 +1,6 @@
 //! Evaluate company-specific evidence requirements on one immutable checkout.
 //! No commands, credentials, clocks, network calls or side effects in a plan.
-use crate::inventory::{Snapshot, matches_path, populated};
+use crate::inventory::{Inventory, Snapshot, matches_path, populated};
 use anyhow::{Context, Result, ensure};
 use chrono::NaiveDate;
 use schemars::JsonSchema;
@@ -244,7 +244,7 @@ impl Plan {
             .map(|s| date(s).context("Supply a real --as-of date in YYYY-MM-DD."))
             .transpose()?;
         ensure!((1..=64).contains(&self.stages.len()), "Use 1 to 64 stages.");
-        let mut report = Assessment::new(snapshot, "plan", as_of);
+        let mut report = Assessment::new(&snapshot.inventory, "plan", as_of);
         let mut seen = BTreeSet::new();
         let mut failed = BTreeSet::new();
         let mut work = 0usize;
@@ -395,8 +395,7 @@ impl Plan {
 }
 
 impl Assessment {
-    fn new(snapshot: &Snapshot, mode: &'static str, as_of: Option<&str>) -> Self {
-        let i = &snapshot.inventory;
+    fn new(i: &Inventory, mode: &'static str, as_of: Option<&str>) -> Self {
         Self {
             version: "corpospec.assessment/v1",
             mode,

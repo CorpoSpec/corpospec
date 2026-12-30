@@ -24,7 +24,9 @@ strong{font-weight:620}
 main{width:min(1200px,92%);margin:24px auto 50px}
 #tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 20px}
 input,select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid #aebfba;border-radius:6px;padding:10px 12px}
-input{width:min(420px,100%);min-width:0}
+input[type="search"]{width:min(420px,100%);min-width:0}
+#unused-only{cursor:pointer;white-space:nowrap}
+#unused{accent-color:var(--green);vertical-align:middle;width:17px;height:17px}
 button,select,summary{cursor:pointer}
 button:hover,summary:hover{background:#edf4ef}
 :focus-visible{outline:3px solid #147dbe;outline-offset:2px}
@@ -78,6 +80,7 @@ footer{margin-top:24px}
 <div id="tools">
   <input type="search" id="query" aria-label="Search stages, schemas and fields" placeholder="Search stages, schemas and fields">
   <select id="filter" aria-label="Filter stages"><option value="">All stages</option><option value="observed">Observed</option><option value="missing">Missing</option><option value="blocked">Blocked</option></select>
+  <label id="unused-only"><input type="checkbox" id="unused"> Unused fields</label>
   <button type="button" id="clear">Reset</button>
   <span id="count" role="status"></span>
 </div>
@@ -99,11 +102,21 @@ function add(parent,tag,text,cls) {
   return item;
 }
 $("#mode").textContent=catalog?"Record catalog":"Evidence plan"+(report.as_of?" · "+report.as_of:"");
-$("#lead").textContent=catalog?"Find the records behind each business activity. Observed means at least one valid record exists in that area.":"Follow dependencies and inspect missing evidence. Observed means the selected records satisfy the checks in this plan.";
+
 for (const [value,name] of [[report.records,"Valid records"],[report.invalid,"Excluded"],[report.unmapped,"Unmapped"]]) {
   const box=add($("#totals"),"div");
   add(box,"strong",value);
   add(box,"span",name);
+}
+const unused=$("#unused");
+if(catalog) {
+  const u=inventory.usage;
+  const dir=inventory.directories;
+  $("h1").textContent=dir>1?"Field inventory":"Company lifecycle";
+  $("#lead").textContent=(dir>1?dir+" data directories · ":"")+u.schemas_used+" of "+u.schemas+" record types and "+u.fields_used.toLocaleString("en-US")+" of "+u.fields.toLocaleString("en-US")+" fields in use. Observed means at least one valid record exists in that area.";
+} else {
+  $("#unused-only").hidden=true;
+  $("#lead").textContent="Follow dependencies and inspect missing evidence. Observed means the selected records satisfy the checks in this plan.";
 }
 const nav=$("nav"), detail=$("#detail"), search=$("#query"), filter=$("#filter");
 let current="",term="";
@@ -111,7 +124,11 @@ const contains=s=>s.toLowerCase().includes(term);
 function stageMatches(s){return contains(s.title)||contains(s.id);}
 function rootMatches(c){return contains(c.schema)||contains(inventory.roots[c.schema].pillar);}
 function fields(c){return Object.entries(inventory.roots[c.schema].fields);}
-function checkMatches(c){return rootMatches(c)||fields(c).some(([field])=>contains(field));}
+function checkMatches(c,all){
+  const root=all||rootMatches(c);
+  if(root&&!unused.checked)return true;
+  return fields(c).some(([field,count])=>(!unused.checked||count===0)&&(root||contains(field)));
+}
 function card(c,all){
   const u=inventory.roots[c.schema];
   const rows=fields(c), used=rows.filter(([,n])=>n>0).length;
@@ -134,7 +151,7 @@ function card(c,all){
   const body=add(table,"tbody");
   const exact=term && !all && !rootMatches(c);
   for(const [name,count] of rows){
-    if(exact&&!contains(name))continue;
+    if((unused.checked&&count!==0)||(exact&&!contains(name)))continue;
     const r=add(body,"tr");
     add(r,"td",name);
     add(r,"td",count,count===0?"zero":"");
@@ -156,7 +173,7 @@ function select(s){
       const parent=report.stages.find(r=>r.id===key);
       const button=add(parents,"button","← "+key+" · "+parent.status);
       button.onclick=()=>{
-        current=key;search.value=filter.value="";refresh();
+        current=key;search.value=filter.value="";unused.checked=false;refresh();
         const active=nav.querySelector('[aria-current="true"]');
         active.focus();active.scrollIntoView({block:"nearest"});
       };
@@ -164,15 +181,15 @@ function select(s){
   }
   if(s.blocked_by.length)add(detail,"p","Waiting for "+s.blocked_by.join(", "),"problem");
   const all=stageMatches(s);
-  const checks=s.checks.filter(c=>all||checkMatches(c));
+  const checks=s.checks.filter(c=>checkMatches(c,all));
   const met=checks.filter(c=>c.met).length;
-  add(detail,"p",met+" of "+checks.length+(catalog?" shown record types in use.":" shown checks met.")+" Expand a row to inspect field use across the company.");
+  add(detail,"p",met+" of "+checks.length+(catalog?" shown record types in use.":" shown checks met.")+" Expand a row to inspect the field counts.");
   for(const c of checks.sort((a,b)=>catalog?b.matched-a.matched:Number(a.met)-Number(b.met)))card(c,all);
 }
 function refresh(){
   term=search.value.trim().toLowerCase();
   nav.replaceChildren();
-  const shown=report.stages.filter(s=>(!filter.value||s.status===filter.value)&&(stageMatches(s)||s.checks.some(checkMatches)));
+  const shown=report.stages.filter(s=>(!filter.value||s.status===filter.value)&&s.checks.some(c=>checkMatches(c,stageMatches(s))));
   $("#count").textContent=shown.length+" of "+report.stages.length+" stages";
   for(const s of shown){
     const button=add(nav,"button");
@@ -188,8 +205,8 @@ function refresh(){
   const active=nav.querySelector('[aria-current="true"]');
   if(active)nav.scrollTop=Math.max(0,active.offsetTop-nav.firstElementChild.offsetTop-nav.clientHeight/2);
 }
-search.oninput=filter.onchange=refresh;
-$("#clear").onclick=()=>{search.value=filter.value=current="";refresh();search.focus();};
+search.oninput=filter.onchange=unused.onchange=refresh;
+$("#clear").onclick=()=>{search.value=filter.value=current="";unused.checked=false;refresh();search.focus();};
 refresh();
 </script>
 </body></html>

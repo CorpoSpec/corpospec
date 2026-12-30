@@ -16,10 +16,32 @@ use crate::coverage::extract_schema_paths;
 
 #[derive(Debug, Serialize)]
 pub struct Inventory {
+    pub directories: usize,
+    pub usage: FieldCounts,
     pub records: usize,
     pub unmapped: usize,
     pub invalid: usize,
     pub roots: BTreeMap<String, Usage>,
+}
+
+/// Distinct registered types and canonical paths represented in the input.
+#[derive(Debug, Serialize)]
+pub struct FieldCounts {
+    pub schemas: usize,
+    pub schemas_used: usize,
+    pub fields: usize,
+    pub fields_used: usize,
+}
+
+impl FieldCounts {
+    fn count(roots: &BTreeMap<String, Usage>) -> Self {
+        Self {
+            schemas: roots.len(),
+            schemas_used: roots.values().filter(|u| u.records > 0).count(),
+            fields: roots.values().map(|u| u.fields.len()).sum(),
+            fields_used: roots.values().map(Usage::observed).sum(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -347,6 +369,8 @@ impl Snapshot {
         Ok(Self {
             sources,
             inventory: Inventory {
+                directories: 1,
+                usage: FieldCounts::count(&roots),
                 records,
                 unmapped,
                 invalid: invalid.len(),
@@ -359,9 +383,67 @@ impl Snapshot {
 }
 
 impl Inventory {
+    /// Combine counts alone. An identity in one checkout cannot resolve a
+    /// reference or satisfy a prerequisite in another. Read one tree at a time.
+    pub fn collect(first: &Path, also: &[PathBuf]) -> Result<Self> {
+        ensure!(
+            also.len() < 64,
+            "Use at most 64 data directories per inventory."
+        );
+        let mut dirs = BTreeSet::new();
+        for dir in std::iter::once(first).chain(also.iter().map(PathBuf::as_path)) {
+            let path = dir.canonicalize()?;
+            ensure!(
+                !dirs
+                    .iter()
+                    .any(|other: &PathBuf| other.starts_with(&path) || path.starts_with(other)),
+                "Choose distinct data directories without overlaps."
+            );
+            dirs.insert(path);
+        }
+        let mut counts = Snapshot::load(first)?.inventory;
+        for dir in also {
+            let next = Snapshot::load(dir)?.inventory;
+            counts.directories += 1;
+            counts.records += next.records;
+            counts.unmapped += next.unmapped;
+            counts.invalid += next.invalid;
+            for (slug, src) in next.roots {
+                let target = counts
+                    .roots
+                    .get_mut(&slug)
+                    .context("Inconsistent schema registry.")?;
+                target.records += src.records;
+                target.invalid += src.invalid;
+                target.extensions += src.extensions;
+                for (field, n) in src.fields {
+                    *target
+                        .fields
+                        .get_mut(&field)
+                        .context("Inconsistent field registry.")? += n;
+                }
+            }
+        }
+        counts.usage = FieldCounts::count(&counts.roots);
+        Ok(counts)
+    }
+
     pub fn render_text(&self, detail: Option<&str>) -> Result<String> {
         use std::fmt::Write;
         let mut out = String::new();
+        writeln!(
+            out,
+            "{} · {} / {} record types · {} / {} fields in use",
+            if self.directories == 1 {
+                "1 data directory".to_string()
+            } else {
+                format!("{} data directories", self.directories)
+            },
+            self.usage.schemas_used,
+            self.usage.schemas,
+            self.usage.fields_used,
+            self.usage.fields
+        )?;
         for (slug, u) in self.roots.iter().filter(|(_, r)| r.invalid > 0) {
             writeln!(
                 out,
