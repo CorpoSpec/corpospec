@@ -1,0 +1,15 @@
+{
+  "version": "corpospec.evidence/v1",
+  "envelopes": [
+    {
+      "source": "settlement",
+      "payload": "{\"version\":\"corpospec.feed/v1\",\"source\":\"settlement\",\"book\":\"creator-campaign\",\"start\":\"2026-07-01\",\"end\":\"2026-10-12\",\"sequence\":1,\"through\":\"2026-10-12\",\"issued_on\":\"2026-10-14\",\"observations\":[{\"reference\":\"settlement/pipeline-delivered\",\"event\":{\"type\":\"activity\",\"id\":\"pipeline-delivered\",\"entity\":\"entity/creator-acme\",\"date\":\"2026-09-30\",\"action\":\"campaign-completed\",\"subject\":\"creator/sponsorships/2026-q3-pipeline-deal\",\"quantity\":3,\"unit\":\"integrations\"}},{\"reference\":\"settlement/pipeline-paid\",\"event\":{\"type\":\"cash\",\"posting\":{\"id\":\"pipeline-paid\",\"entity\":\"entity/creator-acme\",\"account\":\"operating-usd\",\"date\":\"2026-10-12\",\"currency\":\"USD\",\"amount\":1850000}}}]}",
+      "signature_hex": "2cde2deb4855d84fe2f8f1e2f7af6d881d7b9ff041feaac9825d6e11dbd8ffc29e89638f0bf99e742ea21163cc5d068b81fd211633a42f2569b92b19c9812f04"
+    },
+    {
+      "source": "counterparty",
+      "payload": "{\"version\":\"corpospec.feed/v1\",\"source\":\"counterparty\",\"book\":\"creator-campaign\",\"start\":\"2026-07-01\",\"end\":\"2026-10-12\",\"sequence\":1,\"through\":\"2026-10-12\",\"issued_on\":\"2026-10-14\",\"observations\":[{\"reference\":\"counterparty/pipeline-delivered\",\"event\":{\"type\":\"activity\",\"id\":\"pipeline-delivered\",\"entity\":\"entity/creator-acme\",\"date\":\"2026-09-30\",\"action\":\"campaign-completed\",\"subject\":\"creator/sponsorships/2026-q3-pipeline-deal\",\"quantity\":3,\"unit\":\"integrations\"}},{\"reference\":\"counterparty/pipeline-paid\",\"event\":{\"type\":\"cash\",\"posting\":{\"id\":\"pipeline-paid\",\"entity\":\"entity/creator-acme\",\"account\":\"operating-usd\",\"date\":\"2026-10-12\",\"currency\":\"USD\",\"amount\":1850000}}}]}",
+      "signature_hex": "fdda6957284fffe29a955e0e31e4e62435a3aad54d19a9c81b48235857ab48dbe60602beb4bc8ea830d7942870e850390f02ea19bcd84b2a5ae47f076ec1d40f"
+    }
+  ]
+}

@@ -41,8 +41,10 @@ findings before adjusting tests. The program matrix checks separate executable
 inputs alongside the company records.
 
 The close integration tests adapt a synthetic Atlas scenario to the entity,
-jurisdiction, currency and a cash assumption from each company. They test
-interoperability. They make no claim that these companies actually raise
+jurisdiction, currency and a cash assumption from each company. They use
+the same cash assumption as additional opening capital in Ridge and
+Northstar, reconcile their trial balances, rerun the adjusted book and
+stream the exported inventory through two ephemeral fixture signers. They make no claim that these companies actually raise
 equity, own subsidiaries or have independent signed statements on file.
 
 ## Updating examples

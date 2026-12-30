@@ -3,6 +3,7 @@ use anyhow::{Context, Result, ensure};
 use corpospec_ontology::{close, consolidation, evidence, expansion, financing};
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -68,7 +69,18 @@ pub struct Close {
     html: Option<PathBuf>,
 }
 
-fn read<T: DeserializeOwned + JsonSchema>(path: &Path) -> Result<T> {
+pub(super) fn exclusive(path: &Path) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    Ok(options.open(path)?)
+}
+
+pub(super) fn read<T: DeserializeOwned + JsonSchema>(path: &Path) -> Result<T> {
     const LIMIT: u64 = 16 * 1024 * 1024;
     ensure!(
         path.symlink_metadata()?.is_file(),
@@ -92,7 +104,7 @@ fn read<T: DeserializeOwned + JsonSchema>(path: &Path) -> Result<T> {
     Ok(parsed)
 }
 
-fn schema<T: JsonSchema>(format: OutputFormat) -> Result<()> {
+pub(super) fn schema<T: JsonSchema>(format: OutputFormat) -> Result<()> {
     output::render(
         &schemars::schema_for!(T),
         match format {
@@ -102,11 +114,11 @@ fn schema<T: JsonSchema>(format: OutputFormat) -> Result<()> {
     )
 }
 
-fn status(passed: bool) -> &'static str {
+pub(super) fn status(passed: bool) -> &'static str {
     if passed { "PASS" } else { "HOLD" }
 }
 
-fn report<T: Serialize>(
+pub(super) fn report<T: Serialize>(
     value: &T,
     passed: bool,
     format: OutputFormat,
@@ -196,7 +208,7 @@ pub fn expand(args: Program, format: OutputFormat) -> Result<()> {
     })
 }
 
-fn statement(out: &mut dyn Write, r: &consolidation::Report) -> io::Result<()> {
+pub(super) fn statement(out: &mut dyn Write, r: &consolidation::Report) -> io::Result<()> {
     let s = &r.statements;
     writeln!(
         out,
@@ -225,7 +237,7 @@ fn statement(out: &mut dyn Write, r: &consolidation::Report) -> io::Result<()> {
         r.postings.len()
     )?;
     for difference in &r.differences {
-        writeln!(out, "  {difference:?}")?;
+        writeln!(out, "  {difference}")?;
     }
     Ok(())
 }
@@ -241,7 +253,7 @@ pub fn consolidate(args: Program, format: OutputFormat) -> Result<()> {
     report(&r, r.passed, format, |out| statement(out, &r))
 }
 
-fn confirmations(out: &mut dyn Write, r: &evidence::Report) -> io::Result<()> {
+pub(super) fn confirmations(out: &mut dyn Write, r: &evidence::Report) -> io::Result<()> {
     writeln!(
         out,
         "{}  {} of {} events confirmed as of {}   {} independent sources required",
@@ -294,8 +306,7 @@ pub fn run(args: Close, format: OutputFormat) -> Result<()> {
     )?;
     if let Some(path) = args.html {
         let html = corpospec_report::close::html(&r);
-        let mut file =
-            std::fs::File::create_new(&path).context("Choose a new file for the close report.")?;
+        let mut file = exclusive(&path).context("Choose a new file for the close report.")?;
         file.write_all(html.as_bytes())?;
     }
     report(&r, r.passed, format, |out| {

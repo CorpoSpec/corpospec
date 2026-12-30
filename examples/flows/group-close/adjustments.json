@@ -1,0 +1,302 @@
+{
+  "version": "corpospec.adjustments/v1",
+  "book": {
+    "version": "corpospec.consolidation/v1",
+    "id": "northstar-january",
+    "parent": "entity/northstar",
+    "reporting_currency": "USD",
+    "start": "2026-01-01",
+    "end": "2026-01-31",
+    "rates": [],
+    "books": [
+      {
+        "entity": "entity/northstar",
+        "currency": "USD",
+        "opening_evidence": "trial/northstar/opening",
+        "closing_evidence": "trial/northstar/raw",
+        "accounts": [
+          {"id": "bank", "kind": "cash", "opening": 500000, "closing": 660000},
+          {
+            "id": "foundry-investment",
+            "kind": "investment",
+            "opening": 100000,
+            "closing": 100000,
+            "elimination": {"id": "foundry-equity", "counterparty": "entity/foundry", "evidence": "contracts/foundry-equity"}
+          },
+          {"id": "retained", "kind": "equity", "opening": -784600, "closing": -784600},
+          {"id": "support-advance", "kind": "liability", "opening": 0, "closing": -90000},
+          {"id": "support-income", "kind": "revenue", "opening": 0, "closing": 0},
+          {"id": "lathe", "kind": "asset", "opening": 92100, "closing": 92100},
+          {"id": "wear", "kind": "expense", "opening": 0, "closing": 0},
+          {"id": "write-down", "kind": "expense", "opening": 0, "closing": 0},
+          {"id": "license", "kind": "asset", "opening": 60000, "closing": 60000},
+          {"id": "amortization", "kind": "expense", "opening": 0, "closing": 0},
+          {"id": "euro-invoice", "kind": "asset", "opening": 10500, "closing": 10500},
+          {"id": "exchange-loss", "kind": "expense", "opening": 0, "closing": 0},
+          {"id": "december-utilities", "kind": "liability", "opening": -2000, "closing": -2000},
+          {"id": "january-utilities", "kind": "liability", "opening": 0, "closing": 0},
+          {"id": "utilities", "kind": "expense", "opening": 0, "closing": 0},
+          {"id": "old-stock", "kind": "asset", "opening": 30000, "closing": 10000},
+          {"id": "old-margin", "kind": "asset", "opening": -6000, "closing": -6000},
+          {"id": "old-cost", "kind": "expense", "opening": 0, "closing": 20000},
+          {"id": "new-stock", "kind": "asset", "opening": 0, "closing": 20000},
+          {"id": "new-margin", "kind": "asset", "opening": 0, "closing": 0},
+          {"id": "new-cost", "kind": "expense", "opening": 0, "closing": -20000},
+          {"id": "sales", "kind": "revenue", "opening": 0, "closing": -70000},
+          {
+            "id": "lots",
+            "kind": "internal_expense",
+            "opening": 0,
+            "closing": 50000,
+            "elimination": {"id": "lot-transfer", "counterparty": "entity/foundry", "evidence": "contracts/lot-transfer"}
+          },
+          {
+            "id": "trade-payable",
+            "kind": "due_to",
+            "opening": 0,
+            "closing": -50000,
+            "elimination": {"id": "lot-payable", "counterparty": "entity/foundry", "evidence": "contracts/lot-payable"}
+          }
+        ],
+        "journals": [
+          {
+            "id": "quarter-support",
+            "date": "2026-01-01",
+            "evidence": "records/quarter-support",
+            "lines": [
+              {"account": "bank", "amount": 90000, "posting": "quarter-support"},
+              {"account": "support-advance", "amount": -90000}
+            ]
+          },
+          {
+            "id": "purchase",
+            "date": "2026-01-05",
+            "evidence": "records/purchase",
+            "lines": [{"account": "lots", "amount": 50000}, {"account": "trade-payable", "amount": -50000}]
+          },
+          {
+            "id": "ship-prior",
+            "date": "2026-01-09",
+            "evidence": "records/ship-prior",
+            "lines": [{"account": "old-cost", "amount": 20000}, {"account": "old-stock", "amount": -20000}]
+          },
+          {
+            "id": "collect-prior",
+            "date": "2026-01-09",
+            "evidence": "records/collect-prior",
+            "lines": [
+              {"account": "bank", "amount": 28000, "posting": "collect-prior"},
+              {"account": "sales", "amount": -28000}
+            ]
+          },
+          {
+            "id": "collect-new",
+            "date": "2026-01-26",
+            "evidence": "records/collect-new",
+            "lines": [{"account": "bank", "amount": 42000, "posting": "collect-new"}, {"account": "sales", "amount": -42000}]
+          },
+          {
+            "id": "count-remaining",
+            "date": "2026-01-31",
+            "evidence": "records/count-remaining",
+            "lines": [{"account": "new-stock", "amount": 20000}, {"account": "new-cost", "amount": -20000}]
+          }
+        ]
+      },
+      {
+        "entity": "entity/foundry",
+        "currency": "USD",
+        "opening_evidence": "trial/foundry/opening",
+        "closing_evidence": "trial/foundry/raw",
+        "accounts": [
+          {"id": "components", "kind": "asset", "opening": 100000, "closing": 65000},
+          {
+            "id": "share-capital",
+            "kind": "capital",
+            "opening": -100000,
+            "closing": -100000,
+            "elimination": {"id": "foundry-equity", "counterparty": "entity/northstar", "evidence": "contracts/foundry-equity"}
+          },
+          {
+            "id": "transfer-sales",
+            "kind": "internal_revenue",
+            "opening": 0,
+            "closing": -50000,
+            "elimination": {"id": "lot-transfer", "counterparty": "entity/northstar", "evidence": "contracts/lot-transfer"}
+          },
+          {
+            "id": "trade-receivable",
+            "kind": "due_from",
+            "opening": 0,
+            "closing": 50000,
+            "elimination": {"id": "lot-payable", "counterparty": "entity/northstar", "evidence": "contracts/lot-payable"}
+          },
+          {"id": "production-cost", "kind": "expense", "opening": 0, "closing": 35000}
+        ],
+        "journals": [
+          {
+            "id": "invoice",
+            "date": "2026-01-05",
+            "evidence": "records/invoice",
+            "lines": [{"account": "trade-receivable", "amount": 50000}, {"account": "transfer-sales", "amount": -50000}]
+          },
+          {
+            "id": "ship",
+            "date": "2026-01-05",
+            "evidence": "records/ship",
+            "lines": [{"account": "production-cost", "amount": 35000}, {"account": "components", "amount": -35000}]
+          }
+        ]
+      }
+    ]
+  },
+  "rules": [
+    {
+      "id": "earn-support",
+      "entity": "entity/northstar",
+      "evidence": "adjustments/earn-support",
+      "balance": "support-advance",
+      "income": "support-income",
+      "treatment": {"type": "deferred_revenue", "total": 90000, "service_start": "2026-01-01", "service_end": "2026-03-31"}
+    },
+    {
+      "id": "lathe-wear",
+      "entity": "entity/northstar",
+      "evidence": "adjustments/lathe-wear",
+      "balance": "lathe",
+      "income": "wear",
+      "treatment": {
+        "type": "depreciation",
+        "cost": 120000,
+        "residual": 12000,
+        "in_service": "2025-12-01",
+        "through": "2026-03-30"
+      }
+    },
+    {
+      "id": "lathe-review",
+      "entity": "entity/northstar",
+      "evidence": "adjustments/lathe-review",
+      "balance": "lathe",
+      "income": "write-down",
+      "treatment": {"type": "impairment", "recoverable": 60000}
+    },
+    {
+      "id": "license-use",
+      "entity": "entity/northstar",
+      "evidence": "adjustments/license-use",
+      "balance": "license",
+      "income": "amortization",
+      "treatment": {"type": "amortization", "cost": 60000, "in_service": "2026-01-15", "through": "2026-03-15"}
+    },
+    {
+      "id": "invoice-rate",
+      "entity": "entity/northstar",
+      "evidence": "adjustments/invoice-rate",
+      "balance": "euro-invoice",
+      "income": "exchange-loss",
+      "treatment": {
+        "type": "remeasurement",
+        "currency": "EUR",
+        "foreign_amount": 10000,
+        "quote": {"as_of": "2026-01-31", "numerator": 11, "denominator": 10, "evidence": "quotes/eur-usd"}
+      }
+    },
+    {
+      "id": "reverse-december",
+      "entity": "entity/northstar",
+      "evidence": "adjustments/reverse-december",
+      "balance": "december-utilities",
+      "income": "utilities",
+      "treatment": {
+        "type": "reversal",
+        "amount": 2000,
+        "accrued_on": "2025-12-31",
+        "prior_evidence": "adjustments/december-utility"
+      }
+    },
+    {
+      "id": "accrue-january",
+      "entity": "entity/northstar",
+      "evidence": "adjustments/accrue-january",
+      "balance": "january-utilities",
+      "income": "utilities",
+      "treatment": {"type": "accrual", "amount": 3000}
+    },
+    {
+      "id": "prior-shipment",
+      "entity": "entity/northstar",
+      "evidence": "adjustments/prior-shipment",
+      "balance": "old-margin",
+      "income": "old-cost",
+      "treatment": {
+        "type": "inventory_release",
+        "inventory": "old-stock",
+        "opening_units": 6,
+        "remaining_units": 2,
+        "price_per_unit": 5000,
+        "cost_per_unit": 4000,
+        "prior_evidence": "adjustments/december-margin"
+      }
+    },
+    {
+      "id": "remaining-lot",
+      "entity": "entity/northstar",
+      "evidence": "adjustments/remaining-lot",
+      "balance": "new-margin",
+      "income": "new-cost",
+      "treatment": {
+        "type": "inventory_deferral",
+        "inventory": "new-stock",
+        "units": 10,
+        "remaining_units": 4,
+        "link": "lot-transfer",
+        "seller_cost": "production-cost",
+        "seller_inventory": "components"
+      }
+    }
+  ],
+  "trials": [
+    {
+      "entity": "entity/northstar",
+      "evidence": "trial/northstar/adjusted",
+      "balances": [
+        {"account": "bank", "amount": 660000},
+        {"account": "foundry-investment", "amount": 100000},
+        {"account": "retained", "amount": -784600},
+        {"account": "support-advance", "amount": -59000},
+        {"account": "support-income", "amount": -31000},
+        {"account": "lathe", "amount": 60000},
+        {"account": "wear", "amount": 27900},
+        {"account": "write-down", "amount": 4200},
+        {"account": "license", "amount": 43000},
+        {"account": "amortization", "amount": 17000},
+        {"account": "euro-invoice", "amount": 11000},
+        {"account": "exchange-loss", "amount": -500},
+        {"account": "december-utilities", "amount": 0},
+        {"account": "january-utilities", "amount": -3000},
+        {"account": "utilities", "amount": 1000},
+        {"account": "old-stock", "amount": 10000},
+        {"account": "old-margin", "amount": -2000},
+        {"account": "old-cost", "amount": 16000},
+        {"account": "new-stock", "amount": 20000},
+        {"account": "new-margin", "amount": -6000},
+        {"account": "new-cost", "amount": -14000},
+        {"account": "sales", "amount": -70000},
+        {"account": "lots", "amount": 50000},
+        {"account": "trade-payable", "amount": -50000}
+      ]
+    },
+    {
+      "entity": "entity/foundry",
+      "evidence": "trial/foundry/adjusted",
+      "balances": [
+        {"account": "components", "amount": 65000},
+        {"account": "share-capital", "amount": -100000},
+        {"account": "transfer-sales", "amount": -50000},
+        {"account": "trade-receivable", "amount": 50000},
+        {"account": "production-cost", "amount": 35000}
+      ]
+    }
+  ]
+}

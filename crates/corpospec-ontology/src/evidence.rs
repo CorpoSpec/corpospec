@@ -98,7 +98,16 @@ pub enum Event {
     },
 }
 
+pub mod monitor;
+
 impl Event {
+    pub fn date(&self) -> &str {
+        match self {
+            Self::Cash { posting } => &posting.date,
+            Self::Activity { date, .. } => date,
+        }
+    }
+
     pub fn id(&self) -> &str {
         match self {
             Self::Cash { posting } => &posting.id,
@@ -236,7 +245,10 @@ impl Policy {
         Ok(())
     }
 
-    fn authenticate(&self, envelope: &Envelope, as_of: &str) -> Result<Statement> {
+    fn signed<T: serde::de::DeserializeOwned + Serialize>(
+        &self,
+        envelope: &Envelope,
+    ) -> Result<(T, &Authority)> {
         let auth = self
             .authorities
             .iter()
@@ -253,14 +265,21 @@ impl Policy {
         UnparsedPublicKey::new(&ED25519, key)
             .verify(bytes, &signature)
             .map_err(|_| Error("Observation signature verification failed."))?;
-        let statement: Statement = serde_json::from_slice(bytes)
+        let statement: T = serde_json::from_slice(bytes)
             .map_err(|_| Error("Invalid signed observation shape or duplicate field."))?;
         // Serde also accepts positional arrays for structs. Require the exact
         // object representation throughout the signed payload.
         let raw: serde_json::Value =
             serde_json::from_slice(bytes).map_err(|_| Error("Invalid observation JSON."))?;
-        if serde_json::to_value(&statement).ok().as_ref() != Some(&raw)
-            || statement.source != auth.id
+        if serde_json::to_value(&statement).ok().as_ref() != Some(&raw) {
+            return Err(Error("Invalid signed object representation."));
+        }
+        Ok((statement, auth))
+    }
+
+    fn authenticate(&self, envelope: &Envelope, as_of: &str) -> Result<Statement> {
+        let (statement, auth) = self.signed::<Statement>(envelope)?;
+        if statement.source != auth.id
             || statement.book != self.book
             || statement.start != self.start
             || statement.end != self.end
@@ -338,30 +357,56 @@ impl Policy {
                 return Err(Error("Duplicate source."));
             }
             let statement = self.authenticate(envelope, as_of)?;
-            if statement.observations.len() > 10_000 {
-                return Err(Error("Too many observations."));
+            self.compare(
+                &statement.observations,
+                &envelope.source,
+                &mut checks,
+                &mut unexpected,
+            )?;
+        }
+        Ok(self.report(as_of, checks, sources, unexpected))
+    }
+
+    fn compare(
+        &self,
+        observations: &[Observation],
+        source: &str,
+        checks: &mut BTreeMap<&str, (&Event, Check)>,
+        unexpected: &mut BTreeSet<String>,
+    ) -> Result<()> {
+        if observations.len() > 10_000 {
+            return Err(Error("Too many observations."));
+        }
+        let mut ids = BTreeSet::new();
+        let mut refs = BTreeSet::new();
+        for row in observations {
+            row.event.validate(self)?;
+            let id = row.event.id();
+            if !valid_ref(&row.reference) || !refs.insert(&row.reference) || !ids.insert(id) {
+                return Err(Error(
+                    "Require distinct event IDs and external references per source.",
+                ));
             }
-            let mut ids = BTreeSet::new();
-            let mut refs = BTreeSet::new();
-            for row in &statement.observations {
-                row.event.validate(self)?;
-                let id = row.event.id();
-                if !valid_ref(&row.reference) || !refs.insert(&row.reference) || !ids.insert(id) {
-                    return Err(Error(
-                        "Require distinct event IDs and external references per source.",
-                    ));
-                }
-                if let Some((wanted, check)) = checks.get_mut(id) {
-                    if *wanted == &row.event {
-                        check.confirmed_by.push(envelope.source.clone());
-                    } else {
-                        check.contradicted_by.push(envelope.source.clone());
-                    }
+            if let Some((wanted, check)) = checks.get_mut(id) {
+                if *wanted == &row.event {
+                    check.confirmed_by.push(source.to_owned());
                 } else {
-                    unexpected.insert(id.to_owned());
+                    check.contradicted_by.push(source.to_owned());
                 }
+            } else {
+                unexpected.insert(id.to_owned());
             }
         }
+        Ok(())
+    }
+
+    fn report(
+        &self,
+        as_of: &str,
+        checks: BTreeMap<&str, (&Event, Check)>,
+        sources: BTreeSet<String>,
+        unexpected: BTreeSet<String>,
+    ) -> Report {
         let mut report = Report {
             book: self.book.clone(),
             as_of: as_of.to_owned(),
@@ -379,6 +424,6 @@ impl Policy {
             report.passed &= check.passed;
             report.checks.push(check);
         }
-        Ok(report)
+        report
     }
 }

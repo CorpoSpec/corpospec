@@ -16,6 +16,10 @@ corpospec lifecycle --schema
 corpospec finance <plan.json> | --schema
 corpospec expand <plan.json> | --schema
 corpospec consolidate <book.json> | --schema
+corpospec ownership <plan.json> [--html <new.html>] [--events <new.json>] | --schema
+corpospec adjust <plan.json> [--html <new.html>] [--events <new.json>] | --schema
+corpospec monitor <events.json> --policy <trust.json> --state <checkpoint> [--initialize] (--update <bundle.json|-> | --tick) [--as-of <date>]
+corpospec monitor --schema {frame,update}
 corpospec verify-events <events.json> --policy <trust.json> --evidence <bundle.json> --as-of <date>
 corpospec verify-events --schema {policy,expected,statement,evidence}
 corpospec close --financing <plan.json> --expansion <scenario.json> --consolidation <book.json> --policy <trust.json> --evidence <bundle.json> --as-of <date> [--html <new.html>]
@@ -57,6 +61,8 @@ together after checking for an existing singleton. Run `validate` afterwards.
 See [lifecycle reviews](../corpospec-report/LIFECYCLE.md) for the field explorer,
 evidence checks, baseline comparison and exit codes.
 See [group close](../corpospec-ontology/CONSOLIDATION.md) and [signed observations](../corpospec-ontology/EVIDENCE.md) for executable cash controls.
+See [ownership](../corpospec-ontology/OWNERSHIP.md), [adjustments](../corpospec-ontology/ADJUSTMENTS.md)
+and [continuous reconciliation](../corpospec-ontology/MONITOR.md) for attribution, schedules and feed recovery.
 See [analytics](ANALYTICS.md) for worked examples, financial assumptions and how to interpret missing evidence.
 See [value flows](../corpospec-ontology/FLOW.md) for executable programs, data bindings and comparisons.
 See [process replay](../corpospec-bridge/PROCESS.md) for role checks, decision branches and pending work.
