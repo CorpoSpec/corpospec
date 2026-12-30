@@ -43,9 +43,17 @@ refresh `Cargo.lock` with Cargo. Regenerate and review the resulting diff.
 
 ```sh
 cargo run --locked -p corpospec-validate -- generate-schemas .
+cargo run --locked -p corpospec-cli -- schema paths --format json > schema-paths.json
 python3 scripts/update_examples.py
 python3 scripts/release.py
 ```
+
+Refresh the root [schema-paths.json](schema-paths.json) whenever the published
+registry or workspace version changes. Keep this discovery file outside the
+schema bundle. Preserve registry order because it breaks ties in
+[path matching](README.md#find-a-records-schema). The CLI integration tests
+compare the export byte for byte and check lookup against `root_for_path`.
+To run them separately, use `cargo test --locked -p corpospec-cli --test cli_test schema_paths`.
 
 The example update refreshes schema URLs and both manifest versions. CI runs
 `python3 scripts/update_examples.py --check` without writing files, then checks

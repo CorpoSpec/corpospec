@@ -18,6 +18,28 @@ cargo install --locked --path crates/corpospec-validate
 Run `corpospec-validate validate .` in a repository with a `.corpospec/manifest.yaml`.
 Validation reads local files. Keep real company records, validation output and reports private.
 
+## Find a record's schema
+
+Read [schema-paths.json](schema-paths.json) or run `corpospec schema paths --format json`.
+The export uses the validator's published root registry. Match its `version` to the
+manifest's `corpospec_version` with a leading `v`. The manifest's `schema_version`
+tracks changes to the repository’s content shape independently. The export’s
+`format_version` describes the path rule format.
+
+Use the file path relative to `.corpospec/` with forward slashes.
+
+1. For a `singleton`, remove one trailing `.yaml` or `.md` if present and compare
+   the result to the rule's exact `path`.
+2. For a `collection` or `prefix`, check whether the original file path starts
+   with the rule's `path`.
+3. Use the longest matching `path`. On ties, keep the first rule in the array.
+   If nothing matches, the registry assigns no schema.
+
+For example, `product/lifecycle.yaml` selects `product-lifecycle`, while
+`product/lifecycle-planning.yaml` falls back to `product`. Use the winning
+`slug` to read `schemas/<slug>.schema.json`. Check the record's declared ID
+separately when resolving references.
+
 ## Explore the examples
 
 Each folder below represents a fictional company's `.corpospec/` directory.
