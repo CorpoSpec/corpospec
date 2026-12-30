@@ -5,6 +5,7 @@ data. Pure functions over typed inputs — no I/O.
 
 Capabilities:
 
+- [Value flows](FLOW.md) model capacity, inventory, time delays, decisions and outcomes.
 - **Financial simulation** — monthly projections under a baseline plus
   parameterised events (hire, raise, churn, price change).
 - **Runway** — static + dynamic runway, three-/six-/twelve-month cash

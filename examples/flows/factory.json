@@ -1,0 +1,55 @@
+{
+  "version": "corpospec.flow/v1",
+  "id": "kit-assembly",
+  "period_unit": "day",
+  "stocks": [
+    {"id": "orders", "unit": "kits", "opening": 12},
+    {"id": "parts", "unit": "pieces", "opening": 36},
+    {"id": "work", "unit": "minutes", "opening": 120, "renew": true},
+    {"id": "ready", "unit": "kits", "opening": 0},
+    {"id": "shipped", "unit": "kits", "opening": 0},
+    {"id": "cash", "unit": "USD-cent", "opening": 0}
+  ],
+  "rules": [
+    {
+      "id": "assemble",
+      "limit": 4,
+      "inputs": [
+        {"stock": "orders", "amount": 1},
+        {"stock": "parts", "amount": 3},
+        {"stock": "work", "amount": 60}
+      ],
+      "outputs": [{"stock": "ready", "amount": 1}],
+      "delay": 1
+    },
+    {
+      "id": "ship",
+      "limit": 3,
+      "inputs": [{"stock": "ready", "amount": 1}],
+      "outputs": [{"stock": "shipped", "amount": 1}, {"stock": "cash", "amount": 3200}]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "regular",
+      "periods": 4,
+      "checks": [
+        {"period": 4, "stock": "shipped", "min": 6, "max": 6},
+        {"period": 4, "stock": "cash", "min": 19200, "max": 19200}
+      ]
+    },
+    {
+      "id": "overtime",
+      "periods": 4,
+      "events": [
+        {"period": 1, "stock": "work", "add": 60},
+        {"period": 2, "stock": "work", "add": 60},
+        {"period": 3, "stock": "work", "add": 60}
+      ],
+      "checks": [
+        {"period": 4, "stock": "shipped", "min": 9, "max": 9},
+        {"period": 4, "stock": "cash", "min": 28800, "max": 28800}
+      ]
+    }
+  ]
+}

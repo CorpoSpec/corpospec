@@ -18,7 +18,7 @@ path = "src/main.rs"
 
 [dependencies]
 corpospec-types.workspace = true
-corpospec-ontology.workspace = true
+corpospec-ontology = { workspace = true, features = ["schema"] }
 corpospec-validate.workspace = true
 corpospec-report.workspace = true
 corpospec-bridge.workspace = true

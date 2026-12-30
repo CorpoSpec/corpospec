@@ -1,6 +1,6 @@
 # <img src=".github/corpospec-mark.svg" width="32" height="32" alt=""> CorpoSpec
 
-CorpoSpec describes a company with versioned, machine-readable documents.
+CorpoSpec describes a company with versioned documents and executable models.
 This workspace contains the Rust reference implementation, [JSON Schemas](schemas/)
 and two [example companies](examples/). The [specification](https://corpospec.com/spec/)
 and [published versions](https://corpospec.com/schemas/) are available on CorpoSpec.com.
@@ -18,14 +18,28 @@ cargo install --locked --path crates/corpospec-validate
 Run `corpospec-validate validate .` in a repository with a `.corpospec/manifest.yaml`.
 Validation reads local files. Keep real company records, validation output and reports private.
 
+## Run a business process
+
+Use [value flows](crates/corpospec-ontology/FLOW.md) to model how scarce inputs become deliveries and cash.
+Use [process replay](crates/corpospec-bridge/PROCESS.md) to check a recorded sequence of tasks and decisions.
+
+```sh
+cargo run --locked -p corpospec-cli -- flow compare examples/flows/factory.json
+cargo run --locked -p corpospec-ontology --example dispatch |
+  cargo run --locked -p corpospec-cli -- flow run - --format json
+```
+
+The [Rust component](crates/corpospec-ontology/examples/dispatch.rs) generates the courier scenarios.
+The CLI interprets only the versioned program. It never discovers or launches scripts in a company repository.
+
 ## Workspace
 
 | Crate | Purpose |
 | --- | --- |
 | [corpospec-types](crates/corpospec-types/) | Rust data models, document registry and TypeScript exports |
 | [corpospec-validate](crates/corpospec-validate/) | Validator and JSON Schema generator |
-| [corpospec-ontology](crates/corpospec-ontology/) | Financial and consistency calculations |
-| [corpospec-bridge](crates/corpospec-bridge/) | Conversion between document types and calculations |
+| [corpospec-ontology](crates/corpospec-ontology/) | Value flows, financial and consistency calculations |
+| [corpospec-bridge](crates/corpospec-bridge/) | Process replay and conversion between documents and calculations |
 | [corpospec-report](crates/corpospec-report/) | Typst reports and field coverage |
 | [corpospec-cli](crates/corpospec-cli/) | The `corpospec` command |
 | [corpospec-tui](crates/corpospec-tui/) | Terminal interface |

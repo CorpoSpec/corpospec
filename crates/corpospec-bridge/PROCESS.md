@@ -1,0 +1,95 @@
+# Process replay v1
+
+Check one case against a specific revision of an approved [process map](../../schemas/process-map.schema.json).
+The command follows one path through a directed acyclic graph. Each observation cites evidence and the role recorded for that step.
+
+```sh
+cargo run --locked -p corpospec-cli -- process release.yaml events.json --format json --require-complete
+cargo test --locked -p corpospec-cli --test process
+```
+
+## Example
+
+Save this batch inspection map as `release.yaml`.
+
+```yaml
+id: operations/processes/release
+entity: entity/sample
+name: Release inspection
+description: Route an inspected batch to dispatch or rework.
+status: approved
+owner: people/team/owner
+version: 1.0.0
+lanes:
+  - {id: line, label: Production, role: people/roles/operator}
+  - {id: quality, label: Quality, role: people/roles/inspector}
+nodes:
+  - {id: start, label: Ready, kind: start_event, lane: line}
+  - {id: inspect, label: Inspect batch, kind: manual_task, lane: line}
+  - {id: route, label: Within tolerance, kind: exclusive_gateway, lane: quality}
+  - {id: release, label: Dispatch, kind: end_event, lane: line}
+  - {id: hold, label: Rework, kind: end_event, lane: quality}
+flows:
+  - {id: begin, from: start, to: inspect, is_message_flow: false}
+  - {id: submit, from: inspect, to: route, is_message_flow: false}
+  - {id: pass, from: route, to: release, is_message_flow: false, condition: "within tolerance"}
+  - {id: fail, from: route, to: hold, is_message_flow: false}
+control_basis: Batch inspection
+last_modeled_on: "2026-03-01"
+next_review_due: "2027-03-01"
+```
+
+Save the observations for one batch as `events.json`.
+
+```json
+{
+  "version": 1,
+  "process": "operations/processes/release",
+  "revision": "1.0.0",
+  "events": [
+    {
+      "node": "inspect",
+      "role": "people/roles/operator",
+      "evidence": "knowledge/artefacts/batch-1"
+    },
+    {
+      "node": "route",
+      "role": "people/roles/inspector",
+      "flow": "pass",
+      "evidence": "knowledge/artefacts/review-1"
+    }
+  ]
+}
+```
+
+The example ends at `release`. Changing `pass` to `fail` ends at `hold`.
+Both histories are complete. Add `--require-end release` to fail on a pending history or a batch routed to rework. Removing the second event leaves `route` pending with two choices, `fail` and `pass`.
+
+## Contract
+
+- Supply two regular files, each at most 1 MiB. The CLI rejects duplicate and unknown fields. It bounds YAML expansion.
+- Use an `approved` map under `operations/processes/`. Match its PathRef and numeric `MAJOR.MINOR.PATCH` version exactly in the history.
+- Give lanes, nodes and flows unique IDs within each group. IDs use ASCII letters, digits, dots, underscores or hyphens.
+- Connect every node to one start through sequence flows. The start has no incoming flows and exactly one outgoing flow.
+  Every path includes a recorded step and reaches an end. Ends have no outgoing flows.
+- Record one observation per `manual_task`, `user_task`, `service_task`, `business_rule_task` and `exclusive_gateway`, in traversal order.
+  Start and end are automatic. Other node kinds, cycles and message flows fail validation, even on unselected branches.
+- Match the node's lane role exactly. Use a `people/roles/` or `people/team/` reference.
+  Evidence and roles use local PathRefs with lowercase kebab segments separated by slashes.
+- Each task has one outgoing flow. Omit `flow` on its observation.
+  An exclusive gateway has at least two outgoing flows. Record the chosen outgoing flow ID.
+  Conditions may describe gateway branches. The engine never evaluates their text.
+
+## Results and limits
+
+JSON and YAML include `version`, `process`, `revision`, `status`, `trace`, `next` and `end`.
+Each trace entry carries the node, role, evidence and traversed flow, including automatic task transitions.
+A `pending` result includes the next node, role and sorted flow choices, with `end` set to null.
+A `complete` result identifies the terminal node and sets `next` to null.
+
+The default text output summarizes the same route.
+Valid prefixes succeed unless `--require-complete` requests a nonzero exit after rendering a pending result.
+Invalid histories fail without a partial trace. Rust applications can call [`corpospec_bridge::process::replay`](src/process.rs) with typed inputs.
+
+Replay checks the order and shape of recorded claims. It cannot verify identities, open evidence, authorize work or dispatch tasks.
+Keep source records and histories in a trusted, versioned store. Review evidence separately and inspect the terminal outcome before making a decision.

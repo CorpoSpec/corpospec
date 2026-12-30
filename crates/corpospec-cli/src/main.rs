@@ -44,6 +44,26 @@ enum Commands {
         command: ReportCommand,
     },
 
+    /// Execute or compare value flow scenarios
+    Flow {
+        #[command(subcommand)]
+        command: cmd::flow::Command,
+    },
+
+    /// Replay evidence against an approved process map
+    Process {
+        /// CorpoSpec process map (YAML)
+        map: PathBuf,
+        /// Ordered activity evidence (JSON)
+        events: PathBuf,
+        /// Fail if another task is pending
+        #[arg(long)]
+        require_complete: bool,
+        /// Require a specific terminal node, such as release
+        #[arg(long)]
+        require_end: Option<String>,
+    },
+
     /// Financial simulation
     Simulate {
         /// Path to the repository root
@@ -252,6 +272,20 @@ fn main() -> ExitCode {
             ),
             ReportCommand::Coverage { root } => cmd::report::run_coverage(&root, format),
         },
+
+        Commands::Flow { command } => cmd::flow::run(command, format),
+        Commands::Process {
+            map,
+            events,
+            require_complete,
+            require_end,
+        } => cmd::process::run(
+            &map,
+            &events,
+            require_complete,
+            require_end.as_deref(),
+            format,
+        ),
 
         Commands::Simulate {
             root,
