@@ -37,6 +37,9 @@ machine-readable runway is `null` and `runway_status` is `no_net_burn`.
 
 ### Available cash and hiring costs
 
+Reproduce the three estimates in the [interactive hiring scenario](https://corpospec.com/why/#runway).
+The fourth command projects the balance over three months.
+
 ```sh
 corpospec runway --corpospec-dir examples/acme
 corpospec runway --corpospec-dir examples/acme --cash-basis operating
@@ -50,6 +53,11 @@ At USD 355,000 monthly net burn, the two balances imply 20.56 months on
 total cash and 17.46 months on operating cash. Spending another USD 50,000
 per month reduces operating runway to 15.31 months and leaves USD 4,985,000
 after three months.
+
+These estimates hold March’s operating cash flow constant apart from the
+cost of hiring. ACME’s plan assumes advance annual billings through June.
+Before recommending a hire, an agent should ask how much cash customers
+will pay in July.
 
 Operating mode requires the selected statement's `custom.cash_split`.
 When present, its `operating` and `restricted` amounts must be finite,

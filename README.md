@@ -1,12 +1,53 @@
 # <img src=".github/corpospec-mark.svg" width="32" height="32" alt=""> CorpoSpec
 
-CorpoSpec describes a company with versioned documents and executable models.
-This workspace contains the Rust reference implementation, [JSON Schemas](schemas/)
-and eight [example companies](examples/). The [specification](https://corpospec.com/spec/)
-and [published versions](https://corpospec.com/schemas/) are available on CorpoSpec.com.
+CorpoSpec is an open standard for [**Company as Code**](https://corpospec.com/why/).
+It gives people and their AI agents a shared, versioned model of how a company
+operates. Teams keep facts, decisions and commitments in linked YAML and
+Markdown files and review changes in Git.
+
+[Quickstart](https://corpospec.com/guide/) ·
+[Specification](https://corpospec.com/spec/) ·
+[AI agent guide](https://corpospec.com/agents/) ·
+[Published schemas](https://corpospec.com/schemas/)
+
+## Why Company as Code?
+
+A sales rep asks an AI agent, “Who should I call today?” The plan in SharePoint
+says to find new customers. A Slack thread proposes a shift to renewals.
+Yesterday’s meeting notes say leadership approved the change. It takes effect
+next month. An agent that follows the newest message could send the rep to
+the wrong customers today.
+
+The team agrees to use its reviewed sales plan as the **single source of truth**.
+An agent can gather evidence from those sources and propose an update. The
+sales lead verifies the decision, records the effective date and links it to
+the plan it replaces. Now the agent can recommend calling prospects today and
+scheduling renewal calls for next month. Sales and support can use the same
+decision without repeating its history in every prompt.
+
+Giving dates, amounts and commitments a consistent structure lets software
+check references and calculate the effects of a proposed change. An agent can
+cite the inputs, explain assumptions and flag conflicting evidence for review.
+An open format lets companies share tools while keeping their records private.
 
 ## Try it
 
+Explore two decisions at ACME, a fictional company.
+
+- **Can sales offer AI Templates today?** ACME’s [launch campaign](examples/acme/market/campaigns/product-launch-q2.yaml)
+  mentions the feature while its [product record](examples/acme/product/features/templates.yaml)
+  still says `in-progress`. [Compare the agent’s email drafts](https://corpospec.com/#sales)
+  before and after a hypothetical launch. The rep still needs to check whether
+  the customer’s plan includes the feature.
+- **How would new hires affect cash runway?** [ACME’s March accounts](examples/acme/financials/actuals/2026-03.yaml)
+  include USD 1.1 million in restricted cash. [Adjust the monthly cost of hiring](https://corpospec.com/why/#runway)
+  to see how long the available cash would last if other cash flows stayed constant.
+  [Reproduce all three estimates with the CLI](crates/corpospec-cli/ANALYTICS.md#available-cash-and-hiring-costs).
+
+### Run locally
+
+This workspace contains the Rust reference implementation, [JSON Schemas](schemas/)
+and eight [example companies](examples/).
 With Rust installed, run these commands from a checkout of this repository.
 
 ```sh
@@ -17,6 +58,8 @@ cargo install --locked --path crates/corpospec-validate
 
 Run `corpospec-validate validate .` in a repository with a `.corpospec/manifest.yaml`.
 Validation reads local files. Keep real company records, validation output and reports private.
+
+For the examples below, install the unified CLI with `cargo install --locked --path crates/corpospec-cli`.
 
 ## Follow financing through a group close
 
@@ -42,8 +85,6 @@ for operational events such as Creator ACME's campaign delivery and settlement.
 The fixtures are synthetic and the commands are read-only apart from requested local output.
 
 ## Review the company lifecycle
-
-Install the unified CLI with `cargo install --locked --path crates/corpospec-cli`.
 
 ```sh
 corpospec lifecycle . --corpospec-dir examples/relay --html inventory.html

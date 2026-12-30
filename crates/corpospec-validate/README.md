@@ -12,6 +12,12 @@ The validator checks [CorpoSpec](https://corpospec.com) repositories in seven la
 | 6 | Scalar style | Flag literal YAML blocks in prose fields that require folded scalars. |
 | 7 | Company completeness | Suggest missing pillars, files and fields. |
 
+Validation can confirm that a feature has an allowed status. The product team
+still needs to verify when customers can use it. In the
+[sales example](https://corpospec.com/#sales), a launch campaign is planned
+while the feature is still in progress. [Why Company as Code?](https://corpospec.com/why/#evidence)
+explains how teams review the evidence and share the decision with their agents.
+
 ## CLI
 
 ```bash
