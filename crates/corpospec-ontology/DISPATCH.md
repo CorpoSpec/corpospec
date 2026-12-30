@@ -106,6 +106,12 @@ Discard empty connections. A competing client can lose its journal claim before 
 4. Keep receipts and evidence private. Record adapter-side timestamps and the accountable operator with each business event.
    Reconcile the outcome with a later observation before inferring downstream effects.
 
+## Validating JSON in a host
+
+Validate the object shape against the exported schema and decode the original bytes into the Rust type.
+Do both before using the result. A typed decoder alone can accept positional arrays.
+An intermediate JSON value can discard duplicate keys. The CLI checks both representations.
+
 ## HTTPS provider profile v1
 
 An operator may bridge a local adapter to a provider with idempotent writes and read-only lookup.

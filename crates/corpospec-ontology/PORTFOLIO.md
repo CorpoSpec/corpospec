@@ -94,6 +94,12 @@ Choose a finer base unit if the model needs to distinguish smaller amounts.
 Rounding can conceal changes to a quote or plan that preserve a converted total.
 The caller must validate quote provenance, ownership, statement completeness and the plan independently.
 
+## Validating JSON in a host
+
+Validate the object shape against the exported schema and decode the original bytes into the Rust type.
+Do both before using the result. A typed decoder alone can accept positional arrays.
+An intermediate JSON value can discard duplicate keys. The CLI checks both representations.
+
 ## Results and Rust API
 
 An invalid statement or failed scenario stops before the report.
