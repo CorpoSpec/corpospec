@@ -1,42 +1,30 @@
-// Ask / Next Steps — upcoming milestones from OKR targets
 #import "../theme.typ": *
 
 #let render-ask-next-steps() = {
-  let gov = data.at("governance", default: (:))
-  let okrs = gov.at("okrs", default: ())
-
-  section-heading("Ask / Next Steps")
-
-  // Collect upcoming targets from key results
-  subsection-heading("Upcoming Milestones")
-
-  let has-items = false
+  let okrs = data.at("governance", default: (:)).at("okrs", default: ())
+  if okrs.len() == 0 { return }
+  section-heading("Targets for Review")
+  let pending = 0
   for okr in okrs {
-    let objectives = okr.at("objectives", default: ())
-    for obj in objectives {
-      let krs = obj.at("key_results", default: ())
-      for kr in krs {
-        let current = float(kr.at("current_value", default: 0))
-        let target = float(kr.at("target_value", default: 1))
-        let pct = if target > 0 { current / target * 100 } else { 0 }
-        if pct < 100 {
-          has-items = true
+    for obj in okr.objectives {
+      for kr in obj.key_results {
+        let p = kr-progress(kr)
+        if p == none or p < 1 {
+          pending += 1
           grid(
-            columns: (1fr, auto),
-            column-gutter: 8pt,
+            columns: (1fr, auto), column-gutter: 8pt,
             {
-              text(size: 9pt, kr.at("title", default: ""))
-              text(size: 8pt, fill: rgb(color-graphite), " (" + obj.at("title", default: "") + ")")
+              text(size: 9pt, kr.title)
+              linebreak()
+              text(size: 8pt, fill: rgb(color-graphite), obj.title + "  /  " + okr.period.at("end", default: okr.period.start))
             },
-            text(size: 9pt, weight: 600, fill: rgb(color-cyan), str(int(calc.round(pct))) + "% complete"),
+            text(size: 9pt, weight: 600,
+              if p == none { "Check baseline" } else { "Gap  " + fmt-number(calc.round(kr.target_value - kr.current_value, digits: 4)) + " " + kr.unit }),
           )
-          v(4pt)
+          v(6pt)
         }
       }
     }
   }
-
-  if not has-items {
-    text(size: 10pt, fill: rgb(color-graphite), "All key results on track.")
-  }
+  if pending == 0 { text(size: 9pt, "No outstanding targets in the recorded objectives.") }
 }

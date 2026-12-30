@@ -6,18 +6,111 @@ use crate::app::{App, InputMode};
 use super::widgets::*;
 
 pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(5), // Round Terms
-            Constraint::Min(8),    // Cap Tables
-            Constraint::Length(5), // Ownership bars
-        ])
-        .split(area);
-
-    draw_round_terms(frame, app, chunks[0]);
-    draw_cap_tables(frame, app, chunks[1]);
-    draw_ownership_bars(frame, app, chunks[2]);
+    let d = &app.dilution;
+    let mut notes = Vec::new();
+    if let Some((id, excess)) = d.overissued.first() {
+        let short = id.rsplit('/').next().unwrap_or(id);
+        let more = if d.overissued.len() > 1 {
+            " · 6 all classes"
+        } else {
+            ""
+        };
+        notes.push(Line::styled(
+            format!(" {short} overissued by {excess}{more}"),
+            Style::new().red().bold(),
+        ));
+    }
+    if let (Some(s), Some(r)) = (&d.scenario, &d.result) {
+        let gap = r.total_post_round_shares.saturating_sub(s.total_authorized);
+        if gap > 0 {
+            notes.push(Line::styled(
+                format!(" Authorization gap {gap} shares across all classes"),
+                Style::new().yellow(),
+            ));
+        }
+    }
+    if area.height >= 16 {
+        notes.push(Line::raw(
+            " Issued shares only. Excludes existing options, convertibles and reserves.",
+        ));
+    }
+    let [terms, warnings, ownership] = Layout::vertical([
+        Constraint::Length(5),
+        Constraint::Length(notes.len() as u16),
+        Constraint::Fill(1),
+    ])
+    .areas(area);
+    draw_round_terms(frame, app, terms);
+    frame.render_widget(Paragraph::new(notes), warnings);
+    let (Some(s), Some(r)) = (&d.scenario, &d.result) else {
+        frame.render_widget(
+            Paragraph::new("Check the proposed terms.").block(section_block("Ownership")),
+            ownership,
+        );
+        return;
+    };
+    let total = s.total_outstanding;
+    let other = total
+        .saturating_sub(s.founder_shares)
+        .saturating_sub(s.option_pool_shares);
+    let pool = s.option_pool_shares + r.new_option_pool_shares;
+    let wide = area.width >= 64;
+    let fields = [
+        (
+            "Founder",
+            s.founder_shares,
+            s.founder_shares,
+            r.founder_ownership_pct,
+        ),
+        ("Existing", other, other, r.other_pct),
+        (
+            "Investor",
+            0,
+            r.new_investor_shares,
+            r.investor_ownership_pct,
+        ),
+        ("Pool", s.option_pool_shares, pool, r.option_pool_pct),
+        ("Total", total, r.total_post_round_shares, 100.),
+    ];
+    let rows = fields.into_iter().map(|(name, before, after, pct)| {
+        let mut row = vec![Cell::from(name)];
+        if wide {
+            row.extend([
+                Cell::from(before.to_string()),
+                Cell::from(after.to_string()),
+            ]);
+        }
+        row.push(Cell::from(format_pct(
+            before as f64 / total.max(1) as f64 * 100.0,
+        )));
+        row.push(Cell::from(format_pct(pct)));
+        let count = (pct.clamp(0., 100.)
+            * f64::from(area.width.saturating_sub(if wide { 61 } else { 31 }))
+            / 100.) as usize;
+        row.push(Cell::from("█".repeat(count)).cyan());
+        Row::new(row)
+    });
+    let mut header = vec!["Holder"];
+    let mut widths = vec![Constraint::Length(9)];
+    if wide {
+        header.extend(["Old shares", "New total"]);
+        widths.extend([Constraint::Length(14); 2]);
+    }
+    header.extend(["Before", "After", ""]);
+    widths.extend([
+        Constraint::Length(8),
+        Constraint::Length(8),
+        Constraint::Fill(1),
+    ]);
+    let title = if app.input_mode == InputMode::Editing {
+        " Last saved ownership "
+    } else {
+        " Ownership after investment "
+    };
+    let table = Table::new(rows, widths)
+        .header(Row::new(header).yellow().bold())
+        .block(section_block(title));
+    frame.render_widget(table, ownership);
 }
 
 fn draw_round_terms(frame: &mut Frame, app: &App, area: Rect) {
@@ -73,13 +166,13 @@ fn draw_round_terms(frame: &mut Frame, app: &App, area: Rect) {
         Line::from(field_spans(
             0,
             &app.dilution.investment,
-            "Investment:  $",
+            "Investment:   ",
             "",
         )),
         Line::from(field_spans(
             1,
             &app.dilution.pre_money,
-            "Pre-money:   $",
+            "Pre-money:    ",
             "",
         )),
         Line::from(field_spans(
@@ -94,136 +187,7 @@ fn draw_round_terms(frame: &mut Frame, app: &App, area: Rect) {
     } else {
         " (Up/Down: select, Enter: edit)"
     };
-    let title = format!("Round Terms{}", hint);
+    let title = format!(" Round terms · {}{}", app.equity_note, hint);
     let widget = Paragraph::new(lines).block(section_block(&title));
     frame.render_widget(widget, area);
-}
-
-fn draw_cap_tables(frame: &mut Frame, app: &App, area: Rect) {
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-        .split(area);
-
-    // Before
-    let before_header = Row::new(vec!["Stakeholder", "Shares", "%"]).style(
-        Style::default()
-            .fg(Color::Yellow)
-            .add_modifier(Modifier::BOLD),
-    );
-    let before_rows = if let Some(ref scenario) = app.dilution.scenario {
-        let total = scenario.total_outstanding.max(1) as f64;
-        vec![
-            Row::new(vec![
-                Cell::from("Founder"),
-                Cell::from(format!("{:>12}", scenario.founder_shares)),
-                Cell::from(format_pct(scenario.founder_shares as f64 / total * 100.0)),
-            ]),
-            Row::new(vec![
-                Cell::from("Pool"),
-                Cell::from(format!("{:>12}", scenario.option_pool_shares)),
-                Cell::from(format_pct(
-                    scenario.option_pool_shares as f64 / total * 100.0,
-                )),
-            ]),
-            Row::new(vec![
-                Cell::from("Total"),
-                Cell::from(format!("{:>12}", scenario.total_outstanding)),
-                Cell::from("100.0"),
-            ])
-            .style(Style::default().add_modifier(Modifier::BOLD)),
-        ]
-    } else {
-        vec![Row::new(vec![Cell::from("No data")])]
-    };
-    let before_table = Table::new(
-        before_rows,
-        [
-            Constraint::Length(14),
-            Constraint::Length(14),
-            Constraint::Length(8),
-        ],
-    )
-    .header(before_header)
-    .block(section_block("Cap Table Before"));
-    frame.render_widget(before_table, cols[0]);
-
-    // After
-    let after_header = Row::new(vec!["Stakeholder", "Shares", "%"]).style(
-        Style::default()
-            .fg(Color::Yellow)
-            .add_modifier(Modifier::BOLD),
-    );
-    let after_rows = if let Some(ref result) = app.dilution.result {
-        let scenario = app
-            .dilution
-            .scenario
-            .as_ref()
-            .expect("invariant: dilution.result is only Some after recompute_dilution succeeds, which early-returns when scenario is None");
-        vec![
-            Row::new(vec![
-                Cell::from("Founder"),
-                Cell::from(format!("{:>12}", scenario.founder_shares)),
-                Cell::from(format_pct(result.founder_ownership_pct)),
-            ]),
-            Row::new(vec![
-                Cell::from("Investors"),
-                Cell::from(format!("{:>12}", result.new_investor_shares)),
-                Cell::from(format_pct(result.investor_ownership_pct)),
-            ]),
-            Row::new(vec![
-                Cell::from("Option Pool"),
-                Cell::from(format!("{:>12}", result.new_option_pool_shares)),
-                Cell::from(format_pct(result.option_pool_pct)),
-            ]),
-            Row::new(vec![
-                Cell::from("Total"),
-                Cell::from(format!("{:>12}", result.total_post_round_shares)),
-                Cell::from("100.0"),
-            ])
-            .style(Style::default().add_modifier(Modifier::BOLD)),
-        ]
-    } else {
-        vec![Row::new(vec![Cell::from("Enter round terms")])]
-    };
-    let after_table = Table::new(
-        after_rows,
-        [
-            Constraint::Length(14),
-            Constraint::Length(14),
-            Constraint::Length(8),
-        ],
-    )
-    .header(after_header)
-    .block(section_block("Cap Table After"));
-    frame.render_widget(after_table, cols[1]);
-}
-
-fn draw_ownership_bars(frame: &mut Frame, app: &App, area: Rect) {
-    if let Some(ref result) = app.dilution.result {
-        let items = [
-            ("Founder", result.founder_ownership_pct, Color::Green),
-            ("Investor", result.investor_ownership_pct, Color::Blue),
-            ("Pool", result.option_pool_pct, Color::Yellow),
-        ];
-
-        let lines: Vec<Line> = items
-            .iter()
-            .map(|(name, pct, color)| {
-                let bar_width = (*pct * 0.4) as usize; // scale to ~40 chars
-                let bar: String = "\u{2588}".repeat(bar_width);
-                Line::from(vec![
-                    Span::raw(format!("{:<10}", name)),
-                    Span::styled(bar, Style::default().fg(*color)),
-                    Span::raw(format!(" {}", format_pct(*pct))),
-                ])
-            })
-            .collect();
-
-        let widget = Paragraph::new(lines).block(section_block("Ownership"));
-        frame.render_widget(widget, area);
-    } else {
-        let widget = Paragraph::new("No dilution data").block(section_block("Ownership"));
-        frame.render_widget(widget, area);
-    }
 }

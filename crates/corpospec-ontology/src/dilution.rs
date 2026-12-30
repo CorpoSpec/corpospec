@@ -83,12 +83,17 @@ impl DilutionScenario {
     /// double-count those shares and cause ownership percentages to exceed
     /// 100%.
     pub fn calculate(&self, terms: &RoundTerms) -> Result<DilutionResult, OntologyError> {
-        if terms.pre_money_valuation <= 0.0 {
+        if !terms.pre_money_valuation.is_finite() || terms.pre_money_valuation <= 0.0 {
             return Err(OntologyError::MissingEquityData {
                 field: "pre_money_valuation must be positive".to_string(),
             });
         }
 
+        if !terms.investment_amount.is_finite() || terms.investment_amount < 0. {
+            return Err(OntologyError::InvalidAssumption(
+                "Use a finite nonnegative investment.".into(),
+            ));
+        }
         if self.total_outstanding == 0 {
             return Err(OntologyError::MissingEquityData {
                 field: "total_outstanding must be > 0".to_string(),
@@ -108,7 +113,11 @@ impl DilutionScenario {
 
         // option_pool_shares already counts toward total_outstanding. Reject
         // overlapping inputs so ownership percentages cannot exceed 100%.
-        if self.founder_shares.saturating_add(self.option_pool_shares) > self.total_outstanding {
+        if self
+            .founder_shares
+            .checked_add(self.option_pool_shares)
+            .is_none_or(|n| n > self.total_outstanding)
+        {
             return Err(OntologyError::OverlappingInputs {
                 founder: self.founder_shares,
                 option_pool: self.option_pool_shares,
@@ -119,7 +128,29 @@ impl DilutionScenario {
         let post_money = terms.pre_money_valuation + terms.investment_amount;
         let price_per_share = terms.pre_money_valuation / self.total_outstanding as f64;
 
-        let new_investor_shares = (terms.investment_amount / price_per_share).round() as u64;
+        let range = || {
+            OntologyError::Computation(
+                "Round terms exceed the precise share or valuation range.".into(),
+            )
+        };
+        if self.total_outstanding > crate::flow::MAX_AMOUNT
+            || !post_money.is_finite()
+            || price_per_share <= 0.
+        {
+            return Err(range());
+        }
+        let shares = |amount: f64| -> Result<u64, OntologyError> {
+            if !amount.is_finite() || amount.round() > crate::flow::MAX_AMOUNT as f64 {
+                return Err(range());
+            }
+            Ok(amount.round() as u64)
+        };
+        let new_investor_shares = shares(terms.investment_amount / price_per_share)?;
+        if terms.investment_amount > 0. && new_investor_shares == 0 {
+            return Err(OntologyError::InvalidAssumption(
+                "Investment rounds to zero whole shares.".into(),
+            ));
+        }
 
         // Option pool is sized as percentage of post-money shares
         let post_round_before_pool = self.total_outstanding + new_investor_shares;
@@ -131,9 +162,10 @@ impl DilutionScenario {
             // new_pool = target_pct * (post_round_before_pool + new_pool)
             // new_pool * (1 - target_pct) = target_pct * post_round_before_pool
             // new_pool = target_pct * post_round_before_pool / (1 - target_pct)
-            let new_pool = (terms.new_option_pool_pct * post_round_before_pool as f64
-                / (1.0 - terms.new_option_pool_pct))
-                .round() as u64;
+            let new_pool = shares(
+                terms.new_option_pool_pct * post_round_before_pool as f64
+                    / (1.0 - terms.new_option_pool_pct),
+            )?;
             let total = post_round_before_pool + new_pool;
             (total, new_pool)
         } else {
@@ -141,6 +173,9 @@ impl DilutionScenario {
         };
 
         let (total_shares, new_pool_shares) = total_post_round;
+        if total_shares > crate::flow::MAX_AMOUNT {
+            return Err(range());
+        }
 
         let founder_pct = self.founder_shares as f64 / total_shares as f64 * 100.0;
         let investor_pct = new_investor_shares as f64 / total_shares as f64 * 100.0;

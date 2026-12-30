@@ -24,7 +24,7 @@
   if processing-records.len() > 0 {
     subsection-heading("Records of Processing Activities (Art. 30 GDPR)")
     table(
-      columns: (1fr, auto, auto, auto),
+      columns: (1fr, 2fr, auto, auto),
       inset: 8pt,
       stroke: 0.5pt + rgb(color-mist),
       fill: (_, y) => if y == 0 { rgb(color-ghost) } else { none },
@@ -32,14 +32,14 @@
         text(weight: 600, size: 8pt, "PROCESSING"),
         text(weight: 600, size: 8pt, "PURPOSE"),
         text(weight: 600, size: 8pt, "LAWFUL BASIS"),
-        text(weight: 600, size: 8pt, "STATUS"),
+        text(weight: 600, size: 8pt, "ROLE"),
       ),
       ..for r in processing-records {
         (
-          text(size: 9pt, r.at("name", default: r.at("id", default: ""))),
+          text(size: 9pt, r.at("activity_name")),
           text(size: 8pt, r.at("purpose", default: "")),
           text(size: 8pt, font: font-mono, r.at("lawful_basis", default: "")),
-          status-badge(r.at("status", default: "")),
+          text(size: 8pt, r.at("role")),
         )
       }
     )
@@ -54,18 +54,12 @@
         grid(columns: (1fr, auto),
           text(size: 10pt, weight: 600, d.at("title", default: d.at("id", default: ""))),
           status-badge(d.at("status", default: "")))
-        if d.at("processing_activity", default: none) != none {
-          v(2pt)
-          text(size: 8pt, fill: rgb(color-graphite), "Activity: " + str(d.at("processing_activity", default: "")))
-        }
-        if d.at("risk_level", default: none) != none {
-          v(2pt)
-          text(size: 8pt, fill: rgb(color-graphite), "Risk: " + str(d.at("risk_level", default: "")))
-        }
-        if d.at("conclusion", default: none) != none {
-          v(4pt)
-          text(size: 9pt, str(d.at("conclusion", default: "")))
-        }
+        v(4pt)
+        pathref(d.at("processing_record"))
+        v(4pt)
+        text(size: 9pt, d.at("processing_description"))
+        v(4pt)
+        text(size: 8pt, fill: rgb(color-graphite), str(d.identified_risks.len()) + " identified risks  /  reviewed " + d.last_reviewed)
       })
     }
   }
@@ -88,8 +82,8 @@
       ..for sr in subject-requests {
         (
           text(size: 8pt, font: font-mono, sr.at("id", default: "")),
-          text(size: 8pt, sr.at("request_type", default: "")),
-          text(size: 8pt, sr.at("received_date", default: "")),
+          text(size: 8pt, sr.at("kind", default: "")),
+          text(size: 8pt, sr.at("received_at", default: "")),
           text(size: 8pt, sr.at("deadline", default: "")),
           status-badge(sr.at("status", default: "")),
         )
@@ -129,15 +123,15 @@
       anchor(dpa.at("id", default: ""))
       block(width: 100%, inset: 10pt, radius: 4pt, stroke: 0.5pt + rgb(color-mist), below: 8pt, {
         grid(columns: (1fr, auto),
-          text(size: 10pt, weight: 600, dpa.at("counterparty", default: dpa.at("id", default: ""))),
+          text(size: 10pt, weight: 600, dpa.at("processor_name", default: dpa.at("id", default: ""))),
           status-badge(dpa.at("status", default: "")))
-        if dpa.at("scope", default: none) != none {
+        if dpa.at("subject_matter", default: none) != none {
           v(2pt)
-          text(size: 9pt, str(dpa.at("scope", default: "")))
+          text(size: 9pt, str(dpa.at("subject_matter", default: "")))
         }
-        if dpa.at("effective_date", default: none) != none {
+        if dpa.at("signed_on", default: none) != none {
           v(2pt)
-          text(size: 8pt, fill: rgb(color-graphite), "Effective: " + str(dpa.at("effective_date", default: "")))
+          text(size: 8pt, fill: rgb(color-graphite), "Signed " + str(dpa.at("signed_on", default: "")))
         }
       })
     }
@@ -154,14 +148,10 @@
           linebreak()
           text(size: 8pt, fill: rgb(color-graphite), "Category: " + str(rs.at("data_category", default: "")))
         }
-        if rs.at("retention_period", default: none) != none {
-          linebreak()
-          text(size: 8pt, fill: rgb(color-graphite), "Period: " + str(rs.at("retention_period", default: "")))
-        }
-        if rs.at("legal_basis", default: none) != none {
-          linebreak()
-          text(size: 8pt, fill: rgb(color-graphite), "Basis: " + str(rs.at("legal_basis", default: "")))
-        }
+        v(4pt)
+        text(size: 9pt, str(rs.at("retention_months")) + " months  /  " + rs.trigger + "  /  " + rs.disposition)
+        v(4pt)
+        text(size: 8pt, fill: rgb(color-graphite), rs.at("citation"))
       })
     }
   }

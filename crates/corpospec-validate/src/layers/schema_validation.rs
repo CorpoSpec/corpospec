@@ -24,6 +24,30 @@ pub fn layer2_schema_validation(
     embedded_schemas: &HashMap<String, Value>,
     data_root: &Path,
 ) -> (Vec<String>, Vec<String>) {
+    (
+        evaluate(parsed, embedded_schemas, data_root, true)
+            .err()
+            .unwrap_or_default(),
+        vec![],
+    )
+}
+
+/// Return invalid mapped record positions without formatting private values.
+/// A schema compilation failure is fatal, not an empty set of failures.
+pub fn invalid_records(
+    parsed: &[(PathBuf, Value)],
+    embedded_schemas: &HashMap<String, Value>,
+    data_root: &Path,
+) -> Result<Vec<usize>, Vec<String>> {
+    evaluate(parsed, embedded_schemas, data_root, false)
+}
+
+fn evaluate(
+    parsed: &[(PathBuf, Value)],
+    embedded_schemas: &HashMap<String, Value>,
+    data_root: &Path,
+    diagnostics: bool,
+) -> Result<Vec<usize>, Vec<String>> {
     let mut errors: Vec<String> = Vec::new();
 
     // Build a registry from all embedded schemas so $ref across schemas works.
@@ -34,7 +58,7 @@ pub fn layer2_schema_validation(
                 Ok(b) => b,
                 Err(e) => {
                     errors.push(format!("Layer 2: Cannot register schema '{}': {}", id, e));
-                    return (errors, vec![]);
+                    return Err(errors);
                 }
             };
         }
@@ -43,26 +67,33 @@ pub fn layer2_schema_validation(
         Ok(r) => r,
         Err(e) => {
             errors.push(format!("Layer 2: Cannot prepare schema registry: {}", e));
-            return (errors, vec![]);
+            return Err(errors);
         }
     };
 
     // Reuse compiled validators across files of the same type. Cache failures
     // too, so one broken schema causes one diagnostic for the entire run.
     let mut validators = HashMap::new();
-    for (file, value) in parsed {
+    let mut invalid = Vec::new();
+    for (index, (file, value)) in parsed.iter().enumerate() {
         let relative = file
             .strip_prefix(data_root)
             .unwrap_or(file)
             .to_string_lossy();
+        #[cfg(windows)]
+        let relative = relative.replace('\\', "/");
 
         let Some(slug) = schema_for_path(&relative) else {
+            if !diagnostics {
+                invalid.push(index);
+            }
             continue;
         };
         let Some(schema) = embedded_schemas.get(slug) else {
             errors.push(format!(
                 "Layer 2: No embedded schema for slug '{slug}' (file {relative})"
             ));
+            invalid.push(index);
             continue;
         };
         let compiled = validators.entry(slug).or_insert_with(|| {
@@ -73,6 +104,12 @@ pub fn layer2_schema_validation(
                 .ok()
         });
         if let Some(validator) = compiled {
+            if !diagnostics {
+                if !validator.is_valid(value) {
+                    invalid.push(index);
+                }
+                continue;
+            }
             for error in validator.iter_errors(value) {
                 errors.push(format!(
                     "Layer 2: {relative} -> {}: {error}",
@@ -82,7 +119,11 @@ pub fn layer2_schema_validation(
         }
     }
 
-    (errors, vec![])
+    if errors.is_empty() {
+        Ok(invalid)
+    } else {
+        Err(errors)
+    }
 }
 
 #[cfg(test)]

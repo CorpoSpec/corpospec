@@ -284,7 +284,7 @@ fn init_creates_corpospec_dir() {
         .stdout(predicate::str::contains("Initialized .corpospec/"));
 
     assert!(dir.path().join(".corpospec/manifest.yaml").exists());
-    assert!(dir.path().join(".corpospec/entity/test-co.yaml").exists());
+    assert!(dir.path().join(".corpospec/entity/company.yaml").exists());
 
     // Pillar directories must be scaffolded so a freshly
     // initialized repo has a complete pillar coverage map.
@@ -334,10 +334,24 @@ fn init_fails_if_already_exists() {
 }
 
 #[test]
-fn validate_text_only_rejects_json_format() {
-    example("validate")
+fn validate_json_includes_seven_layers_and_preserves_failure_status() {
+    let output = example("validate")
         .args(["--format", "json"])
         .assert()
-        .failure()
-        .stderr(predicate::str::contains("only supports --format text"));
+        .success();
+    let report: serde_json::Value = serde_json::from_slice(&output.get_output().stdout).unwrap();
+    assert_eq!(report["passed"], true);
+    assert_eq!(report["layers"].as_array().unwrap().len(), 7);
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(".corpospec")).unwrap();
+    std::fs::write(dir.path().join(".corpospec/manifest.yaml"), "id: x\nid: y").unwrap();
+    let invalid = corpospec()
+        .arg("validate")
+        .arg(dir.path())
+        .args(["--format", "json", "--layer", "1"])
+        .assert()
+        .failure();
+    let result: serde_json::Value = serde_json::from_slice(&invalid.get_output().stdout).unwrap();
+    assert_eq!(result["passed"], false);
+    assert_eq!(result["total_errors"], 1);
 }

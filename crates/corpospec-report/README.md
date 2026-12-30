@@ -16,6 +16,46 @@ corpospec-report generate <root>             # produce company-briefing.pdf
 corpospec-report coverage <root>             # verify schema → model field coverage
 ```
 
+For a complete field inventory and an interactive HTML view, see
+[lifecycle reviews](LIFECYCLE.md). Run `corpospec-report fields . --json`
+for documented fields and `corpospec-report fields . --sources --json`
+for a private list of local keys and files.
+
+### Select a period and sections
+
+From the workspace root, generate a January investor update with three sections.
+
+```bash
+corpospec-report generate examples --corpospec-dir acme --profile monthly-update \
+  --period 2026-01 --sections financial-highlights,key-metrics,okr-progress \
+  --output january.pdf
+```
+
+The profiles are `founder-briefing`, `monthly-update`, `board-pack` and
+`data-room`. Use `--section-order` to move selected sections to the front.
+Each ID must be unique. Covers retain the primary entity's identity. Custom
+templates receive the full aggregate, so review their contents before sharing.
+
+- `YYYY`, `YYYY-QN` and `YYYY-MM` select inclusive calendar windows.
+  Financial statements and sustainability periods must fit entirely inside.
+  Decisions, resolutions, meetings, incidents, changes and releases use the
+  event date. Overlapping objectives keep their original dates and latest
+  progress. Other registers describe current state.
+- The summary uses the primary entity's latest actual by closing date, then
+  its model if no actual exists. Forecasts remain labelled separately.
+  When no statements exist, local bank rows are counted by currency and
+  value date. These counts cannot establish a balance or completeness.
+- Optional company snapshots in `metrics/snapshots/*.yaml` use a local
+  convention. Supply a metric definition reference in `metric`, an ISO
+  `date`, a finite numeric `value` and optionally an inclusive `as_of` date.
+  Alternatively use a monthly batch with `period` (YYYY-MM), `recorded_at`
+  (an ISO date within the month) and a `values` array of `metric` and
+  `value` pairs. A null batch value represents a missing reading. Zero counts.
+  The latest complete reading per metric appears in its source units.
+  Duplicate readings on a closing date are ambiguous and stop generation.
+- Progress is `(current − start) / (target − start)`. A missing or
+  unchanged baseline has no progress percentage.
+
 ## Coverage gate
 
 Run `coverage` on a root containing the complete set of published schemas.

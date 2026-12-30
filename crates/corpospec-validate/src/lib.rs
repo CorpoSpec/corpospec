@@ -5,6 +5,7 @@ pub mod layers;
 pub mod refs;
 pub mod runner;
 pub mod schemas;
+pub mod yaml;
 
 pub use error::{ValidationError, ValidationResult};
 pub use runner::{

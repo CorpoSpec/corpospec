@@ -80,14 +80,19 @@
 // --- Report Body ---
 #show: report-layout
 
-// Table of Contents
-#outline(
-  title: text(font: font-display, size: 18pt, weight: 600, fill: rgb(color-ink), "Contents"),
-  indent: 1.5em,
-  depth: 2,
-)
-
-#pagebreak()
+// Keep short updates together and reserve a contents page for long reports.
+#context {
+  let sections = query(heading.where(level: 1)).len()
+  if sections == 0 {
+    text(size: 12pt, "No records for the selected sections and period.")
+  } else if sections >= 7 and (config == none or config.profile != "monthly-update") {
+    outline(
+      title: text(font: font-display, size: 18pt, weight: 600, fill: rgb(color-ink), "Contents"),
+      depth: 1,
+    )
+    pagebreak(weak: true)
+  }
+}
 
 // --- Sections ---
 // Each section emits its own heading (via section-heading) only if data exists.
@@ -95,38 +100,4 @@
 
 #for id in section-list {
   dispatch-section(id)
-}
-
-// --- Colophon ---
-#v(1fr)
-#line(length: 100%, stroke: 0.5pt + rgb(color-mist))
-#v(8pt)
-#{
-  let m = data.at("manifest", default: (:))
-  align(center, {
-    text(font: font-mono, size: 8pt, fill: rgb(color-graphite),
-      "Generated from CorpoSpec v"
-      + m.at("corpospec_version", default: "0.1.0")
-      + if m.at("schema_version", default: none) != none { " (schema " + str(m.at("schema_version", default: "")) + ")" } else { "" }
-      + " on "
-      + data.at("generated_at", default: "").slice(0, count: 10)
-      + ". All content derived from .corpospec/ repository data."
-    )
-    if m.at("company_id", default: none) != none or m.at("created", default: none) != none {
-      linebreak()
-      text(font: font-mono, size: 7pt, fill: rgb(color-graphite),
-        {
-          if m.at("company_id", default: none) != none {
-            "Company ID: " + str(m.at("company_id", default: ""))
-          }
-          if m.at("company_id", default: none) != none and m.at("created", default: none) != none {
-            " | "
-          }
-          if m.at("created", default: none) != none {
-            "Created: " + str(m.at("created", default: ""))
-          }
-        }
-      )
-    }
-  })
 }

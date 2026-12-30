@@ -18,6 +18,7 @@ readme = "README.md"
 # font path.
 include = [
     "src/**/*.rs",
+    "src/lifecycle/explorer.html",
     "template/**",
     "fonts/**",
     "Cargo.toml",
@@ -25,6 +26,7 @@ include = [
 ]
 
 [dependencies]
+corpospec-validate.workspace = true
 corpospec-types = { workspace = true, features = ["schema"] }
 serde.workspace = true
 serde_json.workspace = true

@@ -93,9 +93,9 @@
         grid(columns: (1fr, auto),
           text(size: 10pt, weight: 600, sop.at("name", default: sop.at("id", default: ""))),
           status-badge(sop.at("status", default: "")))
-        if sop.at("purpose", default: none) != none {
+        if sop.at("objective", default: none) != none {
           v(2pt)
-          text(size: 9pt, str(sop.at("purpose", default: "")))
+          text(size: 9pt, str(sop.at("objective", default: "")))
         }
         let steps = sop.at("steps", default: ())
         if steps.len() > 0 {
@@ -119,9 +119,9 @@
           v(2pt)
           text(size: 8pt, fill: rgb(color-graphite), "Trigger: " + str(rb.at("trigger", default: "")))
         }
-        if rb.at("severity", default: none) != none {
+        if rb.at("trigger_summary", default: none) != none {
           v(2pt)
-          text(size: 8pt, fill: rgb(color-graphite), "Severity: " + str(rb.at("severity", default: "")))
+          text(size: 8pt, fill: rgb(color-graphite), "Details: " + str(rb.at("trigger_summary", default: "")))
         }
       })
     }
@@ -160,7 +160,7 @@
         (
           text(size: 8pt, font: font-mono, ep.at("method", default: "")),
           text(size: 8pt, font: font-mono, ep.at("path", default: "")),
-          text(size: 8pt, ep.at("auth", default: "")),
+          text(size: 8pt, ep.at("auth_required", default: "")),
           status-badge(ep.at("status", default: "")),
         )
       }
@@ -171,7 +171,7 @@
     v(12pt)
     subsection-heading("Recent Incidents")
     table(
-      columns: (auto, 1fr, auto, auto, auto),
+      columns: (1fr, 1.5fr, auto, auto, auto),
       inset: 8pt,
       stroke: 0.5pt + rgb(color-mist),
       fill: (_, y) => if y == 0 { rgb(color-ghost) } else { none },
@@ -212,15 +212,15 @@
       fill: (_, y) => if y == 0 { rgb(color-ghost) } else { none },
       table.header(
         text(weight: 600, size: 8pt, "FLAG"),
-        text(weight: 600, size: 8pt, "DEFAULT"),
-        text(weight: 600, size: 8pt, "CURRENT"),
+        text(weight: 600, size: 8pt, "KIND"),
+        text(weight: 600, size: 8pt, "STATE"),
         text(weight: 600, size: 8pt, "OWNER"),
       ),
       ..for f in flags {
         (
-          text(size: 8pt, font: font-mono, f.at("name", default: "")),
-          text(size: 8pt, to-str(f.at("default_value", default: ""))),
-          text(size: 8pt, to-str(f.at("current_value", default: ""))),
+          text(size: 8pt, font: font-mono, f.at("key", default: "")),
+          text(size: 8pt, to-str(f.at("kind", default: ""))),
+          text(size: 8pt, to-str(f.at("state", default: ""))),
           text(size: 8pt, font: font-mono, f.at("owner", default: "")),
         )
       }

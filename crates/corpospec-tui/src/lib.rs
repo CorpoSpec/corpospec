@@ -1,4 +1,5 @@
 pub mod app;
+mod browser;
 pub mod data;
 pub mod error;
 pub mod event;
@@ -22,38 +23,38 @@ type Result<T> = TuiResult<T>;
 
 /// Run the interactive TUI.
 pub fn run(root: PathBuf, corpospec_dir_name: String) -> Result<()> {
-    // Setup terminal
+    let mut app = App::new(root, corpospec_dir_name);
+    data::load_all(&mut app);
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = disable_raw_mode();
+            let _ = execute!(io::stdout(), LeaveAlternateScreen, crossterm::cursor::Show);
+        }
+    }
     enable_raw_mode()?;
+    let _restore = Restore;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let mut app = App::new(root, corpospec_dir_name);
-    data::load_all(&mut app);
-
-    let result = run_loop(&mut terminal, &mut app);
-
-    // Restore terminal
-    disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
-    terminal.show_cursor()?;
-
-    result
+    run_loop(&mut terminal, &mut app)
 }
 
 fn run_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App) -> Result<()> {
-    loop {
-        terminal.draw(|frame| ui::draw(frame, app))?;
-
-        if let Some(Event::Key(key)) = event::poll_event(Duration::from_millis(100))?
+    let mut redraw = true;
+    while !app.should_quit {
+        if redraw {
+            terminal.draw(|frame| ui::draw(frame, app))?;
+        }
+        let status_visible = app.status_text().is_some();
+        let event = event::poll_event(Duration::from_millis(150))?;
+        redraw = event.is_some() || status_visible != app.status_text().is_some();
+        if let Some(Event::Key(key)) = event
             && key.kind == KeyEventKind::Press
         {
             event::handle_key(app, key);
-        }
-
-        if app.should_quit {
-            break;
         }
     }
     Ok(())

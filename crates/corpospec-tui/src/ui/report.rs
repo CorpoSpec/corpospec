@@ -16,7 +16,7 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
 
     // Coverage
     if let Some(ref coverage) = app.report.coverage {
-        draw_coverage_table(frame, coverage, chunks[0]);
+        draw_coverage_table(frame, coverage, chunks[0], app.report.scroll);
     } else {
         let placeholder =
             Paragraph::new("Press 'c' to run coverage check").block(section_block("Coverage"));
@@ -56,7 +56,7 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
     frame.render_widget(actions_widget, chunks[1]);
 }
 
-fn draw_coverage_table(frame: &mut Frame, coverage: &str, area: Rect) {
+fn draw_coverage_table(frame: &mut Frame, coverage: &str, area: Rect, scroll: u16) {
     let header = Row::new(vec!["Status", "Schema", "Coverage"]).style(
         Style::default()
             .fg(Color::Yellow)
@@ -120,6 +120,8 @@ fn draw_coverage_table(frame: &mut Frame, coverage: &str, area: Rect) {
         }
     }
 
+    let mut state = TableState::default()
+        .with_selected(Some((scroll as usize).min(rows.len().saturating_sub(1))));
     let has_table = !rows.is_empty();
     let has_summary = !summary_lines.is_empty();
 
@@ -139,7 +141,7 @@ fn draw_coverage_table(frame: &mut Frame, coverage: &str, area: Rect) {
         )
         .header(header)
         .block(section_block("Coverage"));
-        frame.render_widget(table, inner[0]);
+        frame.render_stateful_widget(table.highlight_symbol("› "), inner[0], &mut state);
 
         let summary = Paragraph::new(summary_lines).block(section_block("Summary"));
         frame.render_widget(summary, inner[1]);
@@ -154,7 +156,7 @@ fn draw_coverage_table(frame: &mut Frame, coverage: &str, area: Rect) {
         )
         .header(header)
         .block(section_block("Coverage"));
-        frame.render_widget(table, area);
+        frame.render_stateful_widget(table.highlight_symbol("› "), area, &mut state);
     } else {
         // Fallback: render raw lines
         let lines: Vec<Line> = coverage

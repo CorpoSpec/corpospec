@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+pub use crate::browser::DataBrowserState;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -94,9 +94,12 @@ pub struct DashboardState {
 /// Simulation screen state.
 #[derive(Debug)]
 pub struct SimulationState {
+    pub headcount_source: Option<&'static str>,
     pub events: Vec<SimulationEvent>,
     pub horizon: usize,
     pub selected_row: usize,
+    pub selected_event: Option<usize>,
+    pub table_only: bool,
     pub scroll: u16,
     pub result: Option<SimulationOutput>,
     pub show_event_form: bool,
@@ -106,9 +109,12 @@ pub struct SimulationState {
 impl Default for SimulationState {
     fn default() -> Self {
         Self {
+            headcount_source: None,
             events: Vec::new(),
             horizon: 24,
             selected_row: 0,
+            selected_event: None,
+            table_only: false,
             scroll: 0,
             result: None,
             show_event_form: false,
@@ -158,13 +164,13 @@ impl EventFormState {
 
     pub fn build_event(&self) -> Option<SimulationEvent> {
         let month: usize = self.fields[0].parse().ok()?;
+        let amount = self.fields[1].parse::<f64>().ok()?;
+        if !amount.is_finite() || amount <= 0.0 {
+            return None;
+        }
         match self.event_type {
-            0 => {
-                let amount: f64 = self.fields[1].parse().ok()?;
-                Some(SimulationEvent::CapitalInjection { month, amount })
-            }
+            0 => Some(SimulationEvent::CapitalInjection { month, amount }),
             1 => {
-                let salary: f64 = self.fields[1].parse().ok()?;
                 let role = if self.fields[2].is_empty() {
                     "employee".to_string()
                 } else {
@@ -173,20 +179,25 @@ impl EventFormState {
                 Some(SimulationEvent::Hire {
                     month,
                     role,
-                    monthly_salary: salary,
+                    monthly_salary: amount,
                 })
             }
             2 => {
-                let monthly: f64 = self.fields[1].parse().ok()?;
-                let growth_rate: f64 = self.fields[2].parse().unwrap_or(0.0);
+                let growth_rate = if self.fields[2].is_empty() {
+                    0.0
+                } else {
+                    self.fields[2].parse::<f64>().ok()?
+                };
+                if !growth_rate.is_finite() || growth_rate < -1.0 {
+                    return None;
+                }
                 Some(SimulationEvent::RevenueStart {
                     month,
-                    monthly,
+                    monthly: amount,
                     growth_rate,
                 })
             }
             3 => {
-                let amount: f64 = self.fields[1].parse().ok()?;
                 let description = if self.fields[2].is_empty() {
                     None
                 } else {
@@ -213,6 +224,8 @@ pub struct RunwayScreenState {
 /// Dilution screen state.
 #[derive(Debug)]
 pub struct DilutionState {
+    pub overissued: Vec<(String, u64)>,
+    pub saved: Option<[String; 3]>,
     pub investment: String,
     pub pre_money: String,
     pub option_pool: String,
@@ -225,9 +238,11 @@ pub struct DilutionState {
 impl Default for DilutionState {
     fn default() -> Self {
         Self {
+            overissued: Vec::new(),
+            saved: None,
             investment: "1000000".to_string(),
             pre_money: "10000000".to_string(),
-            option_pool: "10.0".to_string(),
+            option_pool: "0".to_string(),
             active_field: 0,
             cursor_pos: 0,
             scenario: None,
@@ -287,6 +302,10 @@ impl Default for ComplianceScreenState {
 /// Consistency screen state.
 #[derive(Debug, Default)]
 pub struct ConsistencyScreenState {
+    pub(crate) observations: Vec<(String, String)>,
+    pub(crate) skip_equity: bool,
+    pub(crate) skipped: Vec<&'static str>,
+    pub(crate) error: Option<String>,
     pub scroll: u16,
     pub selected_violation: usize,
     pub result: Option<ConsistencyReport>,
@@ -298,14 +317,6 @@ pub struct ValidationScreenState {
     pub scroll: u16,
     pub selected_layer: usize,
     pub result: Option<ValidationReport>,
-}
-
-/// Data Browser screen state.
-#[derive(Debug, Default)]
-pub struct DataBrowserState {
-    pub expanded: HashSet<String>,
-    pub cursor: u16,
-    pub scroll: u16,
 }
 
 /// Report screen state.
@@ -332,6 +343,9 @@ pub struct App {
     pub data: Option<CompanyData>,
     pub baseline: Option<FinancialBaseline>,
     pub load_error: Option<String>,
+    pub financial_note: String,
+    pub currency: String,
+    pub equity_note: String,
 
     // Per-screen state
     pub dashboard: DashboardState,
@@ -354,12 +368,17 @@ impl App {
             screen: Screen::Dashboard,
             should_quit: false,
             input_mode: InputMode::Normal,
-            corpospec_root,
+            // Glob discovery drops a leading "./". Anchor relative roots so
+            // the browser, validation and report paths agree even after reload.
+            corpospec_root: std::path::absolute(&corpospec_root).unwrap_or(corpospec_root),
             corpospec_dir_name,
             show_help: false,
             data: None,
             baseline: None,
             load_error: None,
+            financial_note: String::new(),
+            currency: String::new(),
+            equity_note: String::new(),
             dashboard: DashboardState::default(),
             simulation: SimulationState::default(),
             runway_state: RunwayScreenState::default(),
@@ -723,7 +742,7 @@ mod tests {
         let d = DilutionState::default();
         assert_eq!(d.investment, "1000000");
         assert_eq!(d.pre_money, "10000000");
-        assert_eq!(d.option_pool, "10.0");
+        assert_eq!(d.option_pool, "0");
         assert_eq!(d.active_field, 0);
     }
 
@@ -733,10 +752,7 @@ mod tests {
             investment: "A".to_string(),
             pre_money: "B".to_string(),
             option_pool: "C".to_string(),
-            active_field: 0,
-            cursor_pos: 0,
-            scenario: None,
-            result: None,
+            ..Default::default()
         };
         let mut d = d;
         d.active_field = 0;
@@ -767,7 +783,7 @@ mod tests {
 
         d.active_field = 2;
         d.cursor_to_end();
-        assert_eq!(d.cursor_pos, "10.0".len());
+        assert_eq!(d.cursor_pos, "0".len());
     }
 
     #[test]

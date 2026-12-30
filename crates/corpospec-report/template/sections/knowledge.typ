@@ -53,7 +53,7 @@
       ),
       ..for m in meetings {
         (
-          text(size: 8pt, m.at("date", default: "")),
+          text(size: 8pt, m.at("held_on", default: "")),
           text(size: 9pt, m.at("title", default: m.at("id", default: ""))),
           text(size: 8pt, m.at("kind", default: "")),
           text(size: 8pt, font: font-mono, m.at("chair", default: "")),

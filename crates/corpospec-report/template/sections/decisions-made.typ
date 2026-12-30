@@ -5,7 +5,7 @@
   let gov = data.at("governance", default: (:))
   let decisions = gov.at("decisions", default: ())
 
-  section-heading("Decisions Made")
+  section-heading("Decision Records")
 
   if decisions.len() == 0 {
     text(size: 10pt, fill: rgb(color-graphite), "No decisions recorded.")
@@ -13,8 +13,8 @@
   }
 
   table(
-    columns: (auto, 1fr, auto, auto, auto),
-    inset: 8pt,
+    columns: (58pt, 1fr, auto, auto, auto),
+    inset: 6pt,
     stroke: 0.5pt + rgb(color-mist),
     fill: (_, y) => if y == 0 { rgb(color-ghost) } else { none },
     table.header(
@@ -27,12 +27,12 @@
     ..for bdr in decisions {
       let fm = bdr.at("frontmatter", default: (:))
       let id-short = {
-        let parts = fm.at("id", default: "").split("/")
-        parts.last()
+        let slug = fm.id.split("/").last()
+        if slug.match(regex("^[0-9]+-")) != none { slug.split("-").first() } else { slug }
       }
       (
         text(size: 8pt, font: font-mono, id-short),
-        text(size: 9pt, bdr.at("title", default: "")),
+        text(size: 9pt, fm.at("title", default: bdr.title)),
         text(size: 9pt, fm.at("date", default: "")),
         risk-badge(fm.at("risk_level", default: "")),
         status-badge(fm.at("status", default: "")),

@@ -1,228 +1,127 @@
+use super::widgets::section_block;
+use crate::app::App;
 use ratatui::prelude::*;
 use ratatui::widgets::*;
 
-use super::widgets::section_block;
-use crate::app::App;
-
-/// Draw the DataBrowser screen — a navigable JSON tree of CompanyData.
 pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
-    let block = section_block("Data Browser");
-
-    let data = match &app.data {
-        Some(d) => d,
-        None => {
-            let msg = Paragraph::new("No data loaded. Press 'r' to reload.")
-                .block(block)
-                .style(Style::default().fg(Color::DarkGray));
-            frame.render_widget(msg, area);
-            return;
-        }
+    let b = &app.data_browser;
+    let total = b.visible.len();
+    let label = match &b.query {
+        Some(q) => format!(" /{q}_   {total} matches "),
+        None => format!(" Data  {} of {total} ", (b.cursor + 1).min(total)),
     };
-
-    let json = match serde_json::to_value(data) {
-        Ok(v) => v,
-        Err(e) => {
-            let msg = Paragraph::new(format!("Serialization error: {}", e))
-                .block(block)
-                .style(Style::default().fg(Color::Red));
-            frame.render_widget(msg, area);
-            return;
-        }
+    let outer = section_block(&label);
+    let inner = outer.inner(area);
+    frame.render_widget(outer, area);
+    let Some(row) = b.selected() else {
+        let text = if b.query.is_some() {
+            "No matches. Backspace to edit or Esc to return."
+        } else {
+            app.load_error
+                .as_deref()
+                .unwrap_or("No data. Press r to reload.")
+        };
+        frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: true }), inner);
+        return;
     };
-
-    let state = &app.data_browser;
-    let mut lines: Vec<Line> = Vec::new();
-    render_value(&json, "", 0, state, &mut lines);
-
-    let visible_height = area.height.saturating_sub(2) as usize; // block borders
-    let total = lines.len();
-    let offset = state.scroll as usize;
-
-    // Clamp scroll
-    let effective_offset = offset.min(total.saturating_sub(visible_height));
-
-    let display_lines: Vec<Line> = lines
-        .into_iter()
-        .skip(effective_offset)
-        .take(visible_height)
-        .enumerate()
-        .map(|(i, line)| {
-            let abs_idx = effective_offset + i;
-            if abs_idx == state.cursor as usize {
-                // Highlight cursor line
-                Line::from(
-                    line.spans
-                        .into_iter()
-                        .map(|s| s.style(Style::default().bg(Color::DarkGray).fg(Color::White)))
-                        .collect::<Vec<_>>(),
-                )
-            } else {
-                line
-            }
-        })
-        .collect();
-
-    let paragraph = Paragraph::new(display_lines).block(
-        block.title_bottom(
-            Line::from(format!(
-                " {}/{} | j/k:nav Enter:expand /:search ",
-                (state.cursor as usize).min(total.saturating_sub(1)) + 1,
-                total,
-            ))
-            .right_aligned(),
-        ),
-    );
-
-    frame.render_widget(paragraph, area);
-}
-
-/// Recursively render a JSON value into styled Lines.
-fn render_value(
-    value: &serde_json::Value,
-    key: &str,
-    depth: usize,
-    state: &crate::app::DataBrowserState,
-    out: &mut Vec<Line<'static>>,
-) {
-    let indent = "  ".repeat(depth);
-    let path = key.to_string();
-
-    match value {
-        serde_json::Value::Object(map) => {
-            let collapsed = !state.expanded.contains(&path);
-            let prefix = if collapsed { "▸ " } else { "▾ " };
-            let label = if key.is_empty() {
-                format!("{}{}{{{} fields}}", indent, prefix, map.len())
-            } else {
-                let short_key = key.rsplit('.').next().unwrap_or(key);
-                format!(
-                    "{}{}{}: {{{} fields}}",
-                    indent,
-                    prefix,
-                    short_key,
-                    map.len()
-                )
-            };
-            out.push(Line::from(Span::styled(
-                label,
-                Style::default().fg(Color::Cyan),
-            )));
-
-            if !collapsed {
-                for (k, v) in map {
-                    let child_path = if key.is_empty() {
-                        k.clone()
-                    } else {
-                        format!("{}.{}", key, k)
-                    };
-                    render_value(v, &child_path, depth + 1, state, out);
-                }
-            }
-        }
-        serde_json::Value::Array(arr) => {
-            let collapsed = !state.expanded.contains(&path);
-            let prefix = if collapsed { "▸ " } else { "▾ " };
-            let short_key = key.rsplit('.').next().unwrap_or(key);
-            let label = format!("{}{}{}  [{} items]", indent, prefix, short_key, arr.len());
-            out.push(Line::from(Span::styled(
-                label,
-                Style::default().fg(Color::Yellow),
-            )));
-
-            if !collapsed {
-                for (i, v) in arr.iter().enumerate() {
-                    let child_path = format!("{}[{}]", key, i);
-                    render_value(v, &child_path, depth + 1, state, out);
-                }
-            }
-        }
-        serde_json::Value::String(s) => {
-            let short_key = key.rsplit('.').next().unwrap_or(key);
-            let display = if s.len() > 80 {
-                format!("{}...", &s[..77])
-            } else {
-                s.clone()
-            };
-            out.push(Line::from(vec![
-                Span::styled(
-                    format!("{}{}: ", indent, short_key),
-                    Style::default().fg(Color::Gray),
-                ),
-                Span::styled(
-                    format!("\"{}\"", display),
-                    Style::default().fg(Color::Green),
-                ),
-            ]));
-        }
-        serde_json::Value::Number(n) => {
-            let short_key = key.rsplit('.').next().unwrap_or(key);
-            out.push(Line::from(vec![
-                Span::styled(
-                    format!("{}{}: ", indent, short_key),
-                    Style::default().fg(Color::Gray),
-                ),
-                Span::styled(n.to_string(), Style::default().fg(Color::Magenta)),
-            ]));
-        }
-        serde_json::Value::Bool(b) => {
-            let short_key = key.rsplit('.').next().unwrap_or(key);
-            out.push(Line::from(vec![
-                Span::styled(
-                    format!("{}{}: ", indent, short_key),
-                    Style::default().fg(Color::Gray),
-                ),
-                Span::styled(b.to_string(), Style::default().fg(Color::Blue)),
-            ]));
-        }
-        serde_json::Value::Null => {
-            let short_key = key.rsplit('.').next().unwrap_or(key);
-            out.push(Line::from(vec![
-                Span::styled(
-                    format!("{}{}: ", indent, short_key),
-                    Style::default().fg(Color::Gray),
-                ),
-                Span::styled("null", Style::default().fg(Color::DarkGray)),
-            ]));
-        }
-    }
-}
-
-/// Get the path of the line at cursor position.
-pub fn path_at_cursor(app: &App) -> Option<String> {
-    let data = app.data.as_ref()?;
-    let json = serde_json::to_value(data).ok()?;
-    let state = &app.data_browser;
-    let mut paths: Vec<String> = Vec::new();
-    collect_paths(&json, "", state, &mut paths);
-    paths.get(state.cursor as usize).cloned()
-}
-
-fn collect_paths(
-    value: &serde_json::Value,
-    key: &str,
-    state: &crate::app::DataBrowserState,
-    out: &mut Vec<String>,
-) {
-    let path = key.to_string();
-    out.push(path.clone());
-
-    match value {
-        serde_json::Value::Object(map) if state.expanded.contains(&path) => {
-            for (k, v) in map {
-                let child_path = if key.is_empty() {
-                    k.clone()
+    let wide = area.width >= 96;
+    let parts = if b.reading {
+        [Rect::default(), inner]
+    } else if wide {
+        Layout::horizontal([Constraint::Percentage(50), Constraint::Fill(1)]).areas(inner)
+    } else {
+        Layout::vertical([
+            Constraint::Fill(1),
+            Constraint::Length((inner.height / 3).clamp(3, 8)),
+        ])
+        .areas(inner)
+    };
+    if !b.reading {
+        let height = parts[0].height as usize;
+        let start = b
+            .cursor
+            .saturating_sub(height / 2)
+            .min(total.saturating_sub(height));
+        let list = b
+            .visible
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(height)
+            .map(|(i, &idx)| {
+                let r = &b.rows[idx];
+                let marker = if !r.branch {
+                    "  "
+                } else if b.expanded.contains(&r.pointer) {
+                    "▾ "
                 } else {
-                    format!("{}.{}", key, k)
+                    "▸ "
                 };
-                collect_paths(v, &child_path, state, out);
-            }
-        }
-        serde_json::Value::Array(arr) if state.expanded.contains(&path) => {
-            for (i, v) in arr.iter().enumerate() {
-                let child_path = format!("{}[{}]", key, i);
-                collect_paths(v, &child_path, state, out);
-            }
-        }
-        _ => {}
+                let padding = if b.query.is_some() {
+                    0
+                } else {
+                    (r.depth * 2).min(12)
+                };
+                let mut item = format!(
+                    "{}{marker}{}  {}",
+                    " ".repeat(padding),
+                    r.key,
+                    r.value.lines().next().unwrap_or_default()
+                );
+                if b.query.is_some() {
+                    let context = r
+                        .pointer
+                        .split('/')
+                        .find(|s| s.ends_with(".yaml"))
+                        .unwrap_or_else(|| r.pointer.split('/').nth(1).unwrap_or_default());
+                    item.push_str(&format!("  · {context}"));
+                }
+                let style = if i == b.cursor {
+                    Style::new().black().on_cyan().bold()
+                } else if r.branch {
+                    Style::new().cyan()
+                } else {
+                    Style::new().gray()
+                };
+                ListItem::new(item).style(style)
+            });
+        frame.render_widget(List::new(list), parts[0]);
     }
+    if b.reading {
+        super::widgets::draw_text(
+            frame,
+            parts[1],
+            &format!("{}\n\n{}", row.pointer, row.value),
+            b.scroll,
+        );
+        return;
+    }
+    let mut details = vec![Line::styled(&*row.pointer, Style::new().yellow())];
+    if row.branch {
+        details.push(Line::from(format!(
+            "{} entries",
+            row.value.trim_matches(['{', '}', '[', ']'])
+        )));
+    } else {
+        details.extend(row.value.lines().map(Line::from));
+    }
+    let edge = if wide { Borders::LEFT } else { Borders::TOP };
+    let pane = Paragraph::new(details)
+        .wrap(Wrap { trim: false })
+        .scroll((b.scroll, 0));
+    {
+        frame.render_widget(
+            pane.block(
+                Block::new()
+                    .borders(edge)
+                    .border_style(Style::new().dark_gray())
+                    .padding(Padding::horizontal(1)),
+            ),
+            parts[1],
+        );
+    }
+}
+
+pub fn path_at_cursor(app: &App) -> Option<String> {
+    app.data_browser.selected().map(|r| r.pointer.clone())
 }

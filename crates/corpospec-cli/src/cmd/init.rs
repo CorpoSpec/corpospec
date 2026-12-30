@@ -31,6 +31,25 @@ pub fn run(path: &Path, company_id: &str, jurisdiction: &str) -> Result<()> {
         bail!(".corpospec/ already exists at {}", corpospec_dir.display());
     }
 
+    // Check filename and identity before writing any part of the tree.
+    if company_id.len() > 128
+        || company_id.split(['-', '_']).any(|token| {
+            token.is_empty()
+                || !token
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+    {
+        bail!(
+            "Use a company ID of up to 128 lowercase letters and digits, separated by single hyphens or underscores."
+        );
+    }
+    if jurisdiction.len() != 2 || !jurisdiction.bytes().all(|b| b.is_ascii_alphabetic()) {
+        bail!("Use a two-letter jurisdiction code.");
+    }
+    std::fs::create_dir_all(path)?;
+    std::fs::create_dir(&corpospec_dir).context("Cannot create a new .corpospec directory")?;
+
     // Create directory structure. The shape mirrors `corpospec_types::ROOTS`
     // so a freshly-initialized repo passes Layer-7 completeness checks for
     // the four pillars (privacy, operations, knowledge,
@@ -102,12 +121,9 @@ pub fn run(path: &Path, company_id: &str, jurisdiction: &str) -> Result<()> {
     std::fs::write(corpospec_dir.join("manifest.yaml"), manifest_yaml)
         .context("writing manifest.yaml")?;
 
-    // Stub entity. `id` is the PathRef `entity/{company_id}` so the loader's
-    // `prioritize_primary_entity` step matches it against the manifest's
-    // bare-slug `company_id`. Only the canonically-required fields are set;
-    // every optional field is left at its default so the founder fills them
-    // in as the entity incorporates.
-    //
+    // Use the canonical singleton so schema paths, validation and
+    // completeness agree on a fresh checkout. The company slug lives in
+    // the manifest. The entity ID is its repository-relative path.
     // Derive the functional currency from the jurisdiction so a freshly
     // `init`-ed repo passes Layer-4's jurisdiction/currency consistency check
     // out of the box (`--jurisdiction us` → USD, not the EUR default).
@@ -116,7 +132,7 @@ pub fn run(path: &Path, company_id: &str, jurisdiction: &str) -> Result<()> {
     let functional_currency = expected_currency_for_jurisdiction(&jurisdiction.to_uppercase())
         .unwrap_or(DEFAULT_FUNCTIONAL_CURRENCY);
     let entity = Entity {
-        id: PathRef(format!("entity/{company_id}")),
+        id: PathRef("entity/company".into()),
         entity_type: EntityType::Corporation,
         entity_class: None,
         business_type: None,
@@ -143,11 +159,8 @@ pub fn run(path: &Path, company_id: &str, jurisdiction: &str) -> Result<()> {
         custom: None,
     };
     let entity_yaml = serde_yaml::to_string(&entity).context("serializing entity stub")?;
-    std::fs::write(
-        corpospec_dir.join(format!("entity/{company_id}.yaml")),
-        entity_yaml,
-    )
-    .context("writing entity file")?;
+    std::fs::write(corpospec_dir.join("entity/company.yaml"), entity_yaml)
+        .context("writing entity file")?;
 
     println!(
         "{} Initialized .corpospec/ at {}",
@@ -155,6 +168,9 @@ pub fn run(path: &Path, company_id: &str, jurisdiction: &str) -> Result<()> {
         corpospec_dir.display()
     );
     println!("  Created {} directories.", dirs.len());
+    println!(
+        "  Next, review entity/company.yaml and run corpospec validate, then corpospec lifecycle from the repository root."
+    );
 
     Ok(())
 }
@@ -235,7 +251,7 @@ mod tests {
             .expect("freshly init-ed .corpospec must load via load_company_data");
         assert_eq!(data.manifest.company_id.as_str(), "acme");
         assert_eq!(data.entities.len(), 1);
-        assert_eq!(data.entities[0].id.0, "entity/acme");
+        assert_eq!(data.entities[0].id.0, "entity/company");
         assert_eq!(data.entities[0].status, StatusActive::PreIncorporation);
 
         // The validator must pass every layer against the stub.

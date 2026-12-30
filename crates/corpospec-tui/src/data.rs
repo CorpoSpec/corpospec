@@ -1,145 +1,253 @@
-use std::path::Path;
-
 use corpospec_bridge::*;
 use corpospec_ontology::*;
-use corpospec_report::loader::load_company_data;
+use corpospec_report::loader::{load_company_data, observations};
 use corpospec_validate::runner::{InsightFilter, run_structured_with_dir};
 
 use crate::app::App;
 
-/// Load all data from disk and populate caches.
-pub fn load_all(app: &mut App) {
-    let corpospec_dir = find_corpospec_dir(&app.corpospec_root, &app.corpospec_dir_name);
-
-    let load_result = load_company_data(&corpospec_dir);
-    match load_result {
-        Ok(data) => {
-            // Extract baseline
-            match extract_baseline(&data) {
-                Ok(baseline) => {
-                    app.baseline = Some(baseline);
-                }
-                Err(e) => {
-                    app.baseline = None;
-                    app.set_status(format!("Baseline error: {}", e));
-                }
-            }
-
-            // Extract dilution scenario
-            match extract_dilution_scenario(&data) {
-                Ok(scenario) => {
-                    app.dilution.scenario = Some(scenario);
-                }
-                Err(e) => {
-                    app.dilution.scenario = None;
-                    app.set_status(format!("Dilution error: {}", e));
-                }
-            }
-
-            app.data = Some(data);
-            app.load_error = None;
-        }
-        Err(e) => {
-            app.data = None;
-            app.baseline = None;
-            app.load_error = Some(format!("{:#}", e));
-        }
+/// Resolve the same directory for reading, validation and reporting.
+fn directory_name(app: &App) -> &str {
+    if app.corpospec_dir_name == ".corpospec"
+        && !app.corpospec_root.join(".corpospec").exists()
+        && app.corpospec_root.join("manifest.yaml").is_file()
+    {
+        "."
+    } else {
+        &app.corpospec_dir_name
     }
+}
 
-    // Compute derived state
+pub fn load_all(app: &mut App) {
+    // Drop the previous snapshot, including derived reports, even on a failed reload.
+    app.status = None;
+    app.data = None;
+    app.baseline = None;
+    app.dilution.scenario = None;
+    app.dilution.overissued.clear();
+    app.dilution.result = None;
+    app.simulation.result = None;
+    app.simulation.headcount_source = None;
+    app.runway_state = Default::default();
+    app.consistency = Default::default();
+    app.compliance.result = None;
+    app.compliance.selected_control = 0;
+    app.validation = Default::default();
+    app.report = Default::default();
+    app.dashboard = Default::default();
+    app.data_browser = Default::default();
+    app.currency.clear();
+    app.financial_note.clear();
+    app.equity_note.clear();
+    app.load_error = load_snapshot(app).err();
+}
+
+fn load_snapshot(app: &mut App) -> Result<(), String> {
+    let dir = app.corpospec_root.join(directory_name(app));
+    if !dir.join("manifest.yaml").is_file() {
+        return Err(format!(
+            "Missing manifest.yaml in {}. Check the directory and press r to reload.",
+            dir.display()
+        ));
+    }
+    let snapshot = corpospec_report::inventory::Snapshot::load(&dir)
+        .map_err(|e| format!("{e} Press 7 then Enter for details."))?;
+    let inventory = snapshot.inventory();
+    app.data_browser.excluded = inventory.invalid;
+    app.data_browser.unmapped = inventory.unmapped;
+    let financial_issues = inventory
+        .roots
+        .values()
+        .any(|u| u.invalid > 0 && u.pillar == "financials");
+    // Both cap table inputs belong to the entity pillar. A skipped holder
+    // can otherwise appear to reduce the number of outstanding shares.
+    let equity_issues = ["stock-class", "stakeholder"]
+        .iter()
+        .any(|slug| inventory.roots.get(*slug).is_some_and(|u| u.invalid > 0));
+    app.consistency.skip_equity = equity_issues;
+    let metadata = serde_json::to_value(inventory).map_err(|e| e.to_string())?;
+    let paths = corpospec_validate::collect::collect_yaml_files(&dir).map_err(|e| e.to_string())?;
+    let mut budget = corpospec_validate::yaml::Budget::with_limit(128 * 1024 * 1024);
+    let mut errors = 0;
+    let mut source = serde_json::json!({});
+    for path in paths {
+        if path.starts_with(dir.join(".git")) {
+            continue;
+        }
+        let Ok(value) = load_record(&path, &mut budget) else {
+            errors += 1;
+            continue;
+        };
+        let rel = path
+            .strip_prefix(&dir)
+            .map_err(|_| "Unexpected document path")?;
+        if rel.starts_with("metrics/snapshots") {
+            match observations(&value) {
+                Ok(rows) => app
+                    .consistency
+                    .observations
+                    .extend(rows.into_iter().map(|r| (r.metric, r.as_of))),
+                Err(e) => app.consistency.error = Some(e.to_string()),
+            }
+        }
+        let mut dest = &mut source;
+        for (i, key) in rel.iter().enumerate() {
+            let name = key.to_str().ok_or("Expected UTF-8 document names")?;
+            if i == 0 {
+                *app.data_browser.documents.entry(name.into()).or_default() += 1;
+            }
+            dest = &mut dest[name];
+        }
+        *dest = value;
+    }
+    if errors > 0 {
+        app.data_browser.load(source, None, metadata);
+        return Err(format!(
+            "{} unreadable YAML files. Press 7 then Enter for details.",
+            errors
+        ));
+    }
+    let data = match load_company_data(&dir) {
+        Ok(data) => data,
+        Err(e) => {
+            app.data_browser.load(source, None, metadata);
+            return Err(e.to_string());
+        }
+    };
+    let report = serde_json::to_value(&data).map_err(|e| e.to_string())?;
+    match financial_context(&data) {
+        Ok(_) if financial_issues => {
+            app.financial_note = "Invalid financial records. Run validation.".into()
+        }
+        Ok(mut c) => {
+            // The typed report omits company-local statement extensions.
+            // Resolve headcount only on the statement selected by the bridge.
+            let key = format!("/{}.yaml/custom/headcount", c.model.id.0);
+            if let Some(value) = source.pointer(&key) {
+                if let Some(count) = value.as_u64().and_then(|n| u32::try_from(n).ok()) {
+                    c.baseline.headcount = count;
+                    app.simulation.headcount_source = Some("statement");
+                } else {
+                    app.financial_note = "Check the reported headcount.".into();
+                }
+            } else if !data.people.team.is_empty() {
+                app.simulation.headcount_source = Some("roster");
+            }
+            if app.financial_note.is_empty() {
+                app.currency.clone_from(&c.model.currency.0);
+                app.financial_note = format!("{} · {} mo", c.model.id.0, c.months);
+                app.baseline = Some(c.baseline);
+            }
+        }
+        Err(e) => app.financial_note = e.to_string(),
+    }
+    app.data_browser.load(source, Some(report), metadata);
+    match cap_table(&data.equity) {
+        Ok(_) if equity_issues => {
+            app.equity_note = "Invalid equity records. Run validation.".into()
+        }
+        Ok(table) if table.scenario.total_outstanding == 0 => {
+            app.equity_note = "No outstanding shares recorded.".into();
+        }
+        Ok(table) => {
+            app.equity_note = table.currency.unwrap_or("same units").to_owned();
+            for (id, class) in table.classes {
+                if class.issued > class.authorized {
+                    app.dilution
+                        .overissued
+                        .push((id.to_owned(), class.issued - class.authorized));
+                }
+            }
+            app.dilution.scenario = Some(table.scenario);
+        }
+        Err(e) => app.equity_note = e.to_string(),
+    }
+    app.data = Some(data);
     recompute_simulation(app);
     recompute_runway(app);
     recompute_dilution(app);
     recompute_compliance(app);
     recompute_consistency(app);
+    Ok(())
 }
 
-/// Find the CorpoSpec directory relative to `root`, using the configured
-/// directory name (default `.corpospec`). Falls back to treating `root`
-/// itself as the CorpoSpec directory when the named subdirectory is absent.
-fn find_corpospec_dir(root: &Path, dir_name: &str) -> std::path::PathBuf {
-    let candidate = root.join(dir_name);
-    if candidate.is_dir() {
-        candidate
-    } else {
-        // Maybe root IS the CorpoSpec dir.
-        root.to_path_buf()
+fn load_record(
+    path: &std::path::Path,
+    budget: &mut corpospec_validate::yaml::Budget,
+) -> Result<serde_json::Value, ()> {
+    use std::{fs::File, io::Read};
+    let mut bytes = Vec::new();
+    const MAX: u64 = 4 * 1024 * 1024;
+    File::open(path)
+        .map_err(|_| ())?
+        .take(MAX + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| ())?;
+    if bytes.len() > MAX as usize {
+        return Err(());
     }
+    budget.parse(&bytes).map_err(|_| ())
 }
 
-/// Recompute simulation from current state.
 pub fn recompute_simulation(app: &mut App) {
-    let baseline = match &app.baseline {
-        Some(b) => b,
-        None => {
-            app.simulation.result = None;
-            return;
-        }
-    };
-
-    let (cash, rev, exp, hc) = baseline_to_simulation_params(baseline);
-    match SimulationEngine::simulate_with_events(
-        cash,
-        rev,
-        exp,
-        hc,
-        &app.simulation.events,
-        app.simulation.horizon,
-    ) {
-        Ok(output) => app.simulation.result = Some(output),
-        Err(e) => {
-            app.simulation.result = None;
-            app.set_status(format!("Simulation error: {}", e));
+    app.simulation.selected_row = app
+        .simulation
+        .selected_row
+        .min(app.simulation.horizon.saturating_sub(1));
+    app.simulation.result = None;
+    if let Some(baseline) = &app.baseline
+        && let Some(data) = &app.data
+        && let Ok(mut c) = financial_context(data)
+    {
+        c.baseline.headcount = baseline.headcount;
+        match c.simulate(&app.simulation.events, app.simulation.horizon) {
+            Ok(output) => app.simulation.result = Some(output),
+            Err(e) => app.set_status(format!("Simulation error: {e}")),
         }
     }
 }
 
-/// Recompute runway from baseline.
 pub fn recompute_runway(app: &mut App) {
-    let baseline = match &app.baseline {
-        Some(b) => b,
-        None => {
-            app.runway_state.result = None;
-            return;
-        }
-    };
-
-    let projection = baseline_to_runway(baseline);
-    match projection.calculate() {
-        Ok(result) => app.runway_state.result = Some(result),
-        Err(e) => {
-            app.runway_state.result = None;
-            app.set_status(format!("Runway error: {}", e));
+    app.runway_state.result = None;
+    if app.baseline.is_some()
+        && let Some(data) = &app.data
+        && let Ok(c) = financial_context(data)
+    {
+        match c.runway() {
+            Ok(result) => app.runway_state.result = Some(result),
+            Err(e) => app.set_status(format!("Runway error: {e}")),
         }
     }
 }
 
-/// Recompute dilution from current inputs.
 pub fn recompute_dilution(app: &mut App) {
-    let scenario = match &app.dilution.scenario {
-        Some(s) => s.clone(),
-        None => return,
+    app.dilution.result = None;
+    let d = &app.dilution;
+    let Some(scenario) = &d.scenario else { return };
+    let (Ok(investment_amount), Ok(pre_money_valuation), Ok(pool)) = (
+        d.investment.parse(),
+        d.pre_money.parse(),
+        d.option_pool.parse::<f64>(),
+    ) else {
+        app.set_status("Enter numeric terms for each field.".into());
+        return;
     };
-
-    let investment: f64 = app.dilution.investment.parse().unwrap_or(0.0);
-    let pre_money: f64 = app.dilution.pre_money.parse().unwrap_or(0.0);
-    let option_pool_pct: f64 = app.dilution.option_pool.parse::<f64>().unwrap_or(0.0) / 100.0;
-
-    let terms = RoundTerms {
-        investment_amount: investment,
-        pre_money_valuation: pre_money,
-        new_option_pool_pct: option_pool_pct,
-    };
-
-    match scenario.calculate(&terms) {
-        Ok(result) => app.dilution.result = Some(result),
-        Err(_) => app.dilution.result = None,
+    match scenario.calculate(&RoundTerms {
+        investment_amount,
+        pre_money_valuation,
+        new_option_pool_pct: pool / 100.0,
+    }) {
+        Ok(r) => app.dilution.result = Some(r),
+        Err(e) => app.set_status(e.to_string()),
     }
 }
 
 /// Recompute compliance check.
 pub fn recompute_compliance(app: &mut App) {
-    let corpospec_dir = find_corpospec_dir(&app.corpospec_root, &app.corpospec_dir_name);
+    app.compliance.result = None;
+    if app.data.is_none() {
+        return;
+    }
+    let corpospec_dir = app.corpospec_root.join(directory_name(app));
     let paths = match scan_file_paths(&corpospec_dir) {
         Ok(p) => p,
         Err(_) => return,
@@ -156,9 +264,30 @@ pub fn recompute_consistency(app: &mut App) {
         None => return,
     };
 
-    let consistency_data = aggregate_consistency(data);
-    let report = ConsistencyCheck::check(&consistency_data);
-    app.consistency.result = Some(report);
+    let state = &mut app.consistency;
+    state.result = None;
+    if state.error.is_some() {
+        return;
+    }
+    let inputs = consistency::ConsistencyInputs {
+        contracts: &data.legal.contracts,
+        metrics: &data.metrics,
+        observations: &state.observations,
+        okrs: &data.governance.okrs,
+        equity: (!state.skip_equity).then_some(&data.equity),
+        statements: &data.financials.models,
+    };
+    match inputs.check(&today()) {
+        Ok(mut review) => {
+            review
+                .report
+                .violations
+                .sort_by_key(|v| v.severity != ViolationSeverity::Error);
+            state.skipped = review.skipped;
+            state.result = Some(review.report);
+        }
+        Err(e) => state.error = Some(e.to_string()),
+    }
 }
 
 /// Run validation and store results.
@@ -167,10 +296,11 @@ pub fn run_validation(app: &mut App) {
     // Respect the configured CorpoSpec directory name so validation agrees
     // with `load_all`/`recompute_compliance`/`run_generate_report` instead of
     // hardcoding `.corpospec` via `run_structured`.
+    app.validation = Default::default();
     let result = run_structured_with_dir(
         &app.corpospec_root,
         None,
-        &app.corpospec_dir_name,
+        directory_name(app),
         InsightFilter::All,
     );
     match result {
@@ -195,6 +325,7 @@ pub fn run_validation(app: &mut App) {
 /// Run coverage check.
 pub fn run_coverage(app: &mut App) {
     app.set_status("Running coverage check...".to_string());
+    app.report.scroll = 0;
     let schemas_dir = app.corpospec_root.join("schemas");
     let result = corpospec_report::coverage::load_canonical_schemas(&schemas_dir);
     match result {
@@ -224,6 +355,10 @@ pub fn run_coverage(app: &mut App) {
                 }
             }
 
+            if total_canonical == 0 {
+                app.report.coverage = Some("No canonical schema fields found in schemas/.".into());
+                return;
+            }
             let total_covered = total_canonical - total_missing;
             let pct = if total_canonical > 0 {
                 total_covered as f64 / total_canonical as f64 * 100.0
@@ -280,7 +415,7 @@ pub fn run_generate_report(app: &mut App) {
         None,
         true,
         &config,
-        Some(&app.corpospec_dir_name),
+        Some(directory_name(app)),
     );
     match result {
         Ok(()) => {

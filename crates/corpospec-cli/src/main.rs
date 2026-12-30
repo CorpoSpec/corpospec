@@ -44,6 +44,9 @@ enum Commands {
         command: ReportCommand,
     },
 
+    /// Explore the company lifecycle or enforce an evidence plan
+    Lifecycle(cmd::lifecycle::Args),
+
     /// Execute or compare value flow scenarios
     Flow {
         #[command(subcommand)]
@@ -121,7 +124,7 @@ enum Commands {
         #[arg(long)]
         pre_money: f64,
 
-        /// New option pool percentage (0.0–1.0)
+        /// Additional pool as a percentage of post-round shares (0 to less than 100, e.g. 10 for 10%)
         #[arg(long, default_value = "0.0")]
         option_pool: f64,
     },
@@ -230,6 +233,32 @@ enum ReportCommand {
         /// CorpoSpec directory name within the repository root (e.g. .corpospec, or `acme` under examples)
         #[arg(long)]
         corpospec_dir: Option<String>,
+        /// Choose founder-briefing, monthly-update, board-pack or data-room
+        #[arg(long, default_value = "founder-briefing")]
+        profile: String,
+        /// Comma-separated section IDs to include
+        #[arg(long)]
+        sections: Option<String>,
+        /// Preferred section order, as comma-separated IDs
+        #[arg(long)]
+        section_order: Option<String>,
+        /// Reporting window (YYYY, YYYY-QN or YYYY-MM)
+        #[arg(long)]
+        period: Option<String>,
+    },
+
+    /// Count records using each field and show unused optional fields
+    Fields {
+        #[arg(default_value = ".")]
+        root: PathBuf,
+        #[arg(long, default_value = ".corpospec")]
+        corpospec_dir: PathBuf,
+        /// Print a private local index of filenames and supplied field paths
+        #[arg(long, conflicts_with = "schema")]
+        sources: bool,
+        /// Inspect all fields for one published schema
+        #[arg(long)]
+        schema: Option<String>,
     },
 
     /// Check schema coverage of the data model (canonical schema fields vs Rust model)
@@ -248,6 +277,9 @@ enum SchemaCommand {
         #[arg(default_value = ".")]
         root: PathBuf,
     },
+
+    /// Inspect one embedded schema, including nested fields and references
+    Show { slug: String },
 
     /// List all schema slugs
     List,
@@ -274,17 +306,39 @@ fn main() -> ExitCode {
                 template_dir,
                 font_path,
                 corpospec_dir,
+                profile,
+                sections,
+                section_order,
+                period,
             } => cmd::report::run_generate(
                 &root,
                 &output,
                 template_dir.as_deref(),
                 font_path.as_deref(),
                 corpospec_dir.as_deref(),
+                corpospec_report::config::build_config(
+                    &profile,
+                    sections.as_deref(),
+                    section_order.as_deref(),
+                    period,
+                ),
+                format,
+            ),
+            ReportCommand::Fields {
+                root,
+                corpospec_dir,
+                schema,
+                sources,
+            } => cmd::report::fields(
+                &root.join(corpospec_dir),
+                schema.as_deref(),
+                sources,
                 format,
             ),
             ReportCommand::Coverage { root } => cmd::report::run_coverage(&root, format),
         },
 
+        Commands::Lifecycle(args) => cmd::lifecycle::run(args, format),
         Commands::Flow { command } => cmd::flow::run(command, format),
         Commands::Group(args) => cmd::group::run(args, format),
         Commands::Reconcile(args) => cmd::reconcile::run(args, format),
@@ -358,6 +412,7 @@ fn main() -> ExitCode {
 
         Commands::Schema { command } => match command {
             SchemaCommand::Generate { root } => cmd::schema::run_generate(&root, format),
+            SchemaCommand::Show { slug } => cmd::schema::show(&slug, format),
             SchemaCommand::List => cmd::schema::run_list(format),
             SchemaCommand::Paths => cmd::schema::run_paths(format),
         },

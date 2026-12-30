@@ -3,7 +3,7 @@ use std::process::Command;
 
 use colored::Colorize;
 
-use crate::config::ReportConfig;
+use crate::config::{ReportConfig, SectionId};
 use crate::error::{ReportError, ReportResult as Result};
 use crate::loader;
 
@@ -73,12 +73,25 @@ pub fn run_generate(
     let config_value = serde_json::to_value(config)?;
     if let Some(obj) = data_value.as_object_mut() {
         obj.insert("report_config".to_string(), config_value);
+        if data.financials.models.is_empty()
+            && config
+                .sections
+                .iter()
+                .any(|id| matches!(id, SectionId::FinancialHighlights | SectionId::Financials))
+        {
+            let postings = loader::postings(&corpospec_dir, &data, config.period.as_deref())?;
+            obj.insert("postings".into(), serde_json::to_value(postings)?);
+        }
+        if config
+            .sections
+            .iter()
+            .any(|id| matches!(id, SectionId::KeyMetrics | SectionId::Metrics))
+        {
+            let readings =
+                loader::metric_readings(&corpospec_dir, &data.metrics, config.period.as_deref())?;
+            obj.insert("metric_readings".into(), serde_json::to_value(readings)?);
+        }
     }
-
-    let data_json = serde_json::to_string_pretty(&data_value)?;
-    let data_path = tmp_path.join("data.json");
-    std::fs::write(&data_path, &data_json)
-        .map_err(|source| ReportError::io("writing", &data_path, source))?;
 
     // Run typst compile
     if !quiet {
@@ -106,7 +119,7 @@ pub fn run_generate(
         }
         typst_args.push("--font-path".to_string());
         typst_args.push(resolved_font_path.to_string_lossy().to_string());
-    } else {
+    } else if font_path.is_some() {
         eprintln!(
             "warning: font path {} does not exist — PDF will use fallback fonts",
             resolved_font_path.display()
@@ -137,6 +150,32 @@ pub fn run_generate(
             );
         }
     }
+
+    // Resolve only the declared families, without copying a machine's font
+    // catalogue into the template data. Preserve the brand records verbatim.
+    if let Some(brand) = &data.brand.typography
+        && let Ok(fonts) = Command::new("typst")
+            .arg("fonts")
+            .args(&typst_args[3..])
+            .current_dir(tmp_path)
+            .output()
+        && fonts.status.success()
+    {
+        let listing = String::from_utf8_lossy(&fonts.stdout);
+        let mut available = Vec::new();
+        for family in &brand.families {
+            for name in std::iter::once(&family.name).chain(&family.fallback_stack) {
+                if listing.lines().any(|line| line.eq_ignore_ascii_case(name)) {
+                    available.push(name);
+                }
+            }
+        }
+        data_value["available_fonts"] = serde_json::to_value(available)?;
+    }
+    let data_json = serde_json::to_string_pretty(&data_value)?;
+    let data_path = tmp_path.join("data.json");
+    std::fs::write(&data_path, &data_json)
+        .map_err(|source| ReportError::io("writing", &data_path, source))?;
 
     let typst_output = Command::new("typst")
         .args(&typst_args)
@@ -318,6 +357,115 @@ mod tests {
             missing_prerequisite("the typst binary");
         }
         available
+    }
+
+    #[test]
+    fn rendered_profiles_use_complete_dated_evidence() {
+        // Text extraction is an additional assertion when Poppler is installed.
+        if !typst_available() || StdCommand::new("pdftotext").arg("-v").output().is_err() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("brief.pdf");
+        let render = |company: &str, profile: &str, sections, period: Option<&str>| {
+            let config =
+                crate::config::build_config(profile, sections, None, period.map(str::to_owned))
+                    .unwrap();
+            run_generate(
+                &examples_root(),
+                &file,
+                None,
+                None,
+                true,
+                &config,
+                Some(company),
+            )
+            .unwrap();
+            let text = StdCommand::new("pdftotext")
+                .arg(&file)
+                .arg("-")
+                .output()
+                .unwrap();
+            assert!(text.status.success());
+            String::from_utf8(text.stdout).unwrap()
+        };
+        let report = render(
+            "acme",
+            "monthly-update",
+            Some("financial-highlights,key-metrics,okr-progress"),
+            None,
+        );
+        for value in ["$7,300,000", "-$555,000", "20.56", "190.5%", "114.6%"] {
+            assert!(report.contains(value), "{value}");
+        }
+        assert!(!report.contains("$4,620,000"));
+        assert!(!report.contains("pre-revenue"));
+        let january = render("acme", "board-pack", Some("financials"), Some("2026-01"));
+        assert!(january.contains("$7,995,000"));
+        assert!(!january.contains("2026-03-31"));
+        assert!(!january.contains("forecast"));
+        let sparse = render("swim", "board-pack", Some("financials"), Some("2026-03"));
+        assert!(sparse.contains("EUR"));
+        assert!(sparse.contains("2026-03-13"));
+        assert!(!sparse.contains("Limestone Sound Bank"));
+        assert!(!sparse.contains("TS-2026-SP-02"));
+        let fieldwork = render(
+            "fieldwork",
+            "founder-briefing",
+            Some("knowledge,sustainability"),
+            None,
+        );
+        assert!(fieldwork.contains("2026-04-09"));
+        assert!(fieldwork.contains("0.72"));
+        assert!(!fieldwork.contains("$77,000"));
+        let ops = render("acme", "founder-briefing", Some("operations"), None);
+        assert!(ops.contains("ai_suggestions_inline"));
+        assert!(ops.contains("API Endpoints"));
+    }
+
+    #[test]
+    fn statement_selection_and_progress_are_based_on_evidence() {
+        if !typst_available() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        for file in ["statement.typ", "theme.typ"] {
+            std::fs::copy(find_template_dir().unwrap().join(file), dir.join(file)).unwrap();
+        }
+        std::fs::write(dir.join("data.json"), r#"{
+            "entities":[{"id":"entity/main","functional_currency":"EUR"}],
+            "financials":{"models":[
+                {"id":"financials/actuals/a","entity":"entity/main","period":{"start":"2026-03-31"}},
+                {"id":"financials/actuals/z","entity":"entity/main","period":{"start":"2024-01-01"}},
+                {"id":"financials/actuals/x","entity":"entity/other","period":{"start":"2026-08-31"}},
+                {"id":"financials/forecasts/up","entity":"entity/main","period":{"start":"2027-01-01"}}
+            ]}
+        }"#).unwrap();
+        std::fs::write(
+            dir.join("main.typ"),
+            r#"
+#import "theme.typ": *
+#import "statement.typ": *
+#assert.eq(latest.id, "financials/actuals/a")
+#assert.eq(cash(latest), none)
+#assert.eq(fmt-currency(-1234.56), "-€1,234.56")
+#assert.eq(kr-progress((start_value: 10, current_value: 4, target_value: 0)), 0.6)
+#assert.eq(kr-progress((start_value: 0, current_value: 4, target_value: 0)), none)
+#assert.eq(kr-progress((current_value: 4, target_value: 10)), none)
+"#,
+        )
+        .unwrap();
+        let result = StdCommand::new("typst")
+            .args(["compile", "main.typ"])
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
     }
 
     /// The report bundles Inter, Space

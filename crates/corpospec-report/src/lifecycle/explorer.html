@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Company lifecycle · CorpoSpec</title>
+<style>
+:root{color-scheme:light;--ink:#172d32;--muted:#52666b;--green:#006552;--line:#d6dfdc;--paper:#f5f6f1;--warm:#8c4614;--panel:white}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.5 system-ui,sans-serif}
+header{background:#122e33;color:#fff;padding:22px max(calc((100vw - 1200px)/2),4vw) 30px}
+#brand{display:flex;align-items:center;font-weight:650;gap:12px}
+#brand svg{color:#81e4c2}
+#mode{margin-left:auto;color:#b7d5cc}
+.label{font:600 11px/1.5 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em}
+h1,h2,p{margin:0}
+h1{font:normal clamp(38px,5vw,60px)/1.14 Georgia,serif;letter-spacing:-.035em;margin:28px 0 12px}
+#lead{max-width:65ch;color:#d0dfdc}
+#headline{display:flex;align-items:flex-end;justify-content:space-between;gap:22px}
+#totals{display:flex;gap:24px;color:#c3d6d3;font-size:13px;font-variant-numeric:tabular-nums}
+strong{font-weight:620}
+#totals strong{color:#fff;font-size:30px;display:block;font-weight:500;line-height:1.2}
+main{width:min(1200px,92%);margin:24px auto 50px}
+#tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 20px}
+input,select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid #aebfba;border-radius:6px;padding:10px 12px}
+input{width:min(420px,100%);min-width:0}
+button,select,summary{cursor:pointer}
+button:hover,summary:hover{background:#edf4ef}
+:focus-visible{outline:3px solid #147dbe;outline-offset:2px}
+#grid{display:grid;grid-template-columns:minmax(290px,33%) minmax(0,1fr);gap:clamp(20px,4vw,60px)}
+#count{margin-left:auto;font-size:13px;color:var(--muted)}
+nav{max-height:76vh;overflow-y:auto;padding:5px 8px 10px 4px;scrollbar-width:thin}
+nav button{display:grid;grid-template-columns:24px 1fr auto;align-items:center;text-align:left;gap:10px;width:100%;margin-bottom:5px;border:1px solid transparent;background:transparent;padding:10px;font-size:14px;min-height:54px}
+nav button[aria-current=true]{border-color:#78ae99;background:#e1f1e8;color:#093e34;font-weight:650}
+nav .number{font:12px ui-monospace,monospace;color:var(--muted)}
+nav .number:after{content:"";display:block;width:14px;height:3px;margin-top:3px;background:var(--line)}
+nav .observed:after{background:var(--green)}
+nav .blocked:after{background:#ac5d1d}
+.badge{white-space:nowrap;display:inline-block;font-size:12px;border-radius:5px;padding:3px 7px;text-transform:capitalize;font-weight:550}
+.badge.observed{color:var(--green);background:#def4ea}
+.badge.missing{color:var(--muted);background:#e8ecec}
+.badge.blocked,.badge.review{color:var(--warm);background:#ffe9cf}
+nav button span{overflow-wrap:anywhere}#detail{overflow-wrap:anywhere;min-width:0}
+h2{font:normal 32px/1.2 Georgia,serif;letter-spacing:-.025em;margin:7px 0 12px}
+#detail p,footer{color:var(--muted);max-width:75ch;font-size:14px}
+#parents{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}#parents button{font-size:13px;border:1px solid var(--line);padding:5px 9px}#detail>.label{color:var(--green)}
+#detail>p{margin-bottom:18px}
+details{border:1px solid var(--line);border-radius:8px;background:var(--panel);margin:10px 0}
+summary{list-style:none;padding:17px;border-radius:8px}
+summary::-webkit-details-marker{display:none}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row strong{margin-right:auto}
+.row:after{content:"+";font:22px/1 monospace;padding-left:7px}
+details[open] .row:after{content:"−"}
+summary p{margin:6px 0 10px}
+.track{height:6px;background:#e9efec;border-radius:4px;overflow:hidden;flex:1}
+.fill{display:block;height:100%;background:#359f80}
+.bar{display:flex;align-items:center;gap:12px;color:var(--muted);font:12px ui-monospace,monospace}
+#detail .problem{font-size:13px;color:var(--warm);margin:8px 0}
+table{width:100%;border-collapse:collapse;font:13px/1.5 ui-monospace,monospace}
+td,th{padding:7px 16px;border-top:1px solid var(--line);text-align:left}
+th{background:#f4f6f4;font:600 12px system-ui,sans-serif}
+td:last-child,th:last-child{text-align:right;width:30%;font-variant-numeric:tabular-nums}
+td.zero{color:var(--muted)}
+.path{padding:12px 16px;color:var(--green);font:13px ui-monospace,monospace}
+footer{margin-top:24px}
+@media(max-width:900px){#headline{align-items:flex-start;flex-direction:column}#totals strong{font-size:24px}}
+@media(max-width:745px){#grid{display:block}nav{max-height:228px;border-bottom:1px solid var(--line);margin-bottom:22px}nav button{min-height:42px;padding:6px}#totals{gap:16px}#tools{gap:8px}#count{margin-left:0}h2{font-size:28px}summary{padding:14px}td,th{padding:7px 12px}#mode{letter-spacing:.03em}#brand{font-size:14px}}
+</style>
+</head>
+<body>
+<header>
+  <div id="brand"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M25 7 14 2 3 7v14l11 5 11-5M3 7l11 5 11-5M14 12v14M8 9v9l6 3 11-5"/></svg>CorpoSpec<span class="label" id="mode"></span></div>
+  <div id="headline"><div><h1>Company lifecycle</h1><p id="lead"></p></div><div id="totals"></div></div>
+</header>
+<main>
+<div id="tools">
+  <input type="search" id="query" aria-label="Search stages, schemas and fields" placeholder="Search stages, schemas and fields">
+  <select id="filter" aria-label="Filter stages"><option value="">All stages</option><option value="observed">Observed</option><option value="missing">Missing</option><option value="blocked">Blocked</option></select>
+  <button type="button" id="clear">Reset</button>
+  <span id="count" role="status"></span>
+</div>
+<div id="grid"><nav aria-label="Company stages"></nav><section id="detail" aria-live="polite"></section></div>
+<footer>Counts show how many valid documents contain each field. Optional fields can be empty. Custom values stay in the checkout. This report works offline.</footer>
+<noscript>Enable JavaScript locally to explore this report, or use the text and JSON commands.</noscript>
+</main>
+<script type="application/json" id="data">REPORT_DATA</script>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const [report,inventory]=JSON.parse($("#data").textContent);
+const catalog=report.mode==="catalog";
+function add(parent,tag,text,cls) {
+  const item=document.createElement(tag);
+  if(text!==undefined)item.textContent=text;
+  if(cls)item.className=cls;
+  parent.append(item);
+  return item;
+}
+$("#mode").textContent=catalog?"Record catalog":"Evidence plan"+(report.as_of?" · "+report.as_of:"");
+$("#lead").textContent=catalog?"Find the records behind each business activity. Observed means at least one valid record exists in that area.":"Follow dependencies and inspect missing evidence. Observed means the selected records satisfy the checks in this plan.";
+for (const [value,name] of [[report.records,"Valid records"],[report.invalid,"Excluded"],[report.unmapped,"Unmapped"]]) {
+  const box=add($("#totals"),"div");
+  add(box,"strong",value);
+  add(box,"span",name);
+}
+const nav=$("nav"), detail=$("#detail"), search=$("#query"), filter=$("#filter");
+let current="",term="";
+const contains=s=>s.toLowerCase().includes(term);
+function stageMatches(s){return contains(s.title)||contains(s.id);}
+function rootMatches(c){return contains(c.schema)||contains(inventory.roots[c.schema].pillar);}
+function fields(c){return Object.entries(inventory.roots[c.schema].fields);}
+function checkMatches(c){return rootMatches(c)||fields(c).some(([field])=>contains(field));}
+function card(c,all){
+  const u=inventory.roots[c.schema];
+  const rows=fields(c), used=rows.filter(([,n])=>n>0).length;
+  const d=add(detail,"details"),summary=add(d,"summary"),row=add(summary,"div",undefined,"row");
+  add(row,"strong",c.schema);
+  const label=catalog?u.records+" record"+(u.records===1?"":"s"):(c.met?"Met":"Review")+" · "+c.matched+"/"+c.selected;
+  add(row,"span",label,"badge "+(c.met?"observed":catalog?"missing":"review"));
+  add(summary,"p",u.summary);
+  if(c.tested_fields.length)add(summary,"p","Tested fields · "+c.tested_fields.join(", "));
+  if(c.invalid)add(summary,"p",c.invalid+" invalid records excluded","problem");
+  if(c.failed_fields.length)add(summary,"p","Check "+c.failed_fields.join(", "),"problem");
+  if(!catalog && c.selected===0)add(summary,"p","No records matched the selection.","problem");
+  const bar=add(summary,"div",undefined,"bar");
+  add(add(bar,"span",undefined,"track"),"span",undefined,"fill").style.width=(100*used/Math.max(1,rows.length))+"%";
+  add(bar,"span",used+" of "+rows.length+" fields used");
+  add(d,"div",u.paths.join("  ·  "),"path");
+  const table=add(d,"table"), head=add(table,"thead"), tr=add(head,"tr");
+  add(tr,"th","Field");
+  add(tr,"th","Records");
+  const body=add(table,"tbody");
+  const exact=term && !all && !rootMatches(c);
+  for(const [name,count] of rows){
+    if(exact&&!contains(name))continue;
+    const r=add(body,"tr");
+    add(r,"td",name);
+    add(r,"td",count,count===0?"zero":"");
+  }
+  if(u.extensions)add(d,"div",u.extensions+" records have custom extensions.","path");
+  d.open=!!exact;
+}
+function select(s){
+  current=s.id;
+  for(const item of nav.children)item.setAttribute("aria-current",String(item.dataset.key===s.id));
+  detail.replaceChildren();
+  add(detail,"div",s.id+"  /  "+s.status,"label");
+  add(detail,"h2",s.title);
+  if(s.previous&&s.previous!==s.status)add(detail,"p","Previously "+s.previous,"problem");
+  if(s.after.length){
+    const parents=add(detail,"div");parents.id="parents";
+    parents.setAttribute("aria-label","Dependencies");
+    for(const key of s.after){
+      const parent=report.stages.find(r=>r.id===key);
+      const button=add(parents,"button","← "+key+" · "+parent.status);
+      button.onclick=()=>{
+        current=key;search.value=filter.value="";refresh();
+        const active=nav.querySelector('[aria-current="true"]');
+        active.focus();active.scrollIntoView({block:"nearest"});
+      };
+    }
+  }
+  if(s.blocked_by.length)add(detail,"p","Waiting for "+s.blocked_by.join(", "),"problem");
+  const all=stageMatches(s);
+  const checks=s.checks.filter(c=>all||checkMatches(c));
+  const met=checks.filter(c=>c.met).length;
+  add(detail,"p",met+" of "+checks.length+(catalog?" shown record types in use.":" shown checks met.")+" Expand a row to inspect field use across the company.");
+  for(const c of checks.sort((a,b)=>catalog?b.matched-a.matched:Number(a.met)-Number(b.met)))card(c,all);
+}
+function refresh(){
+  term=search.value.trim().toLowerCase();
+  nav.replaceChildren();
+  const shown=report.stages.filter(s=>(!filter.value||s.status===filter.value)&&(stageMatches(s)||s.checks.some(checkMatches)));
+  $("#count").textContent=shown.length+" of "+report.stages.length+" stages";
+  for(const s of shown){
+    const button=add(nav,"button");
+    button.dataset.key=s.id;
+    add(button,"span",String(report.stages.indexOf(s)+1).padStart(2,"0"),"number "+s.status);
+    add(button,"span",s.title);
+    add(button,"span",s.status,"badge "+s.status);
+    button.onclick=()=>select(s);
+  }
+  if(shown.length)select(shown.find(s=>s.id===current)||shown[0]);
+  else { detail.replaceChildren(); add(detail,"h2","No matching stages");add(detail,"p","Try a shorter field name or reset the filters."); }
+  nav.scrollTop=0;
+  const active=nav.querySelector('[aria-current="true"]');
+  if(active)nav.scrollTop=Math.max(0,active.offsetTop-nav.firstElementChild.offsetTop-nav.clientHeight/2);
+}
+search.oninput=filter.onchange=refresh;
+$("#clear").onclick=()=>{search.value=filter.value=current="";refresh();search.focus();};
+refresh();
+</script>
+</body></html>

@@ -1,24 +1,46 @@
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use colored::Colorize;
 
-use corpospec_ontology::{
-    ConsistencyCheck, ConsistencyReport, ConsistencyStatus, ViolationSeverity,
+use super::analytics::{self, Records};
+use corpospec_bridge::{
+    consistency::{ConsistencyInputs, ConsistencyReview},
+    today,
 };
-use corpospec_report::loader;
+use corpospec_ontology::{ConsistencyReport, ConsistencyStatus, ViolationSeverity};
+use serde_json::json;
 
 use crate::output::{self, OutputFormat};
 
 pub fn run(root: &Path, corpospec_dir_name: &str, format: OutputFormat) -> Result<()> {
-    let corpospec_dir = root.join(corpospec_dir_name);
-    let data = loader::load_company_data(&corpospec_dir).context("loading company data")?;
-    let consistency_data = corpospec_bridge::aggregate_consistency(&data);
-    let report = ConsistencyCheck::check(&consistency_data);
-
+    let mut records = Records::open(root, corpospec_dir_name)?;
+    let current = today();
+    let mut observations = Vec::new();
+    for snapshot in records.values("metrics/snapshots")? {
+        for row in corpospec_report::loader::observations(&snapshot)? {
+            observations.push((row.metric, row.as_of));
+        }
+    }
+    let ConsistencyReview { report, skipped } = ConsistencyInputs {
+        contracts: &records.list("legal/contracts")?,
+        metrics: &records.list("metrics/definitions")?,
+        observations: &observations,
+        okrs: &records.list("governance/strategy/okrs")?,
+        equity: Some(&records.equity()?),
+        statements: &records.statements(true)?.models,
+    }
+    .check(&current)?;
     match format {
-        OutputFormat::Text => print_text(&report),
-        _ => output::render(&report, format)?,
+        OutputFormat::Text => {
+            print_text(&report);
+            println!("  As of {} UTC", current);
+            println!("  Skipped  {}", skipped.join(", "));
+        }
+        _ => output::render(
+            &analytics::with_details(&report, json!({"as_of":current,"skipped":skipped}))?,
+            format,
+        )?,
     }
     Ok(())
 }
@@ -39,8 +61,10 @@ fn print_text(report: &ConsistencyReport) {
     println!("  Warnings: {}", report.warnings);
     println!();
 
-    if report.violations.is_empty() {
-        println!("  No violations found.");
+    if report.checks_run == 0 {
+        println!("  Insufficient data to run checks.");
+    } else if report.violations.is_empty() {
+        println!("  No violations in the checks performed.");
     } else {
         for v in &report.violations {
             let severity = match v.severity {

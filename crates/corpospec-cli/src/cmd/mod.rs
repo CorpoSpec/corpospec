@@ -1,3 +1,4 @@
+mod analytics;
 pub mod compliance;
 pub mod consistency;
 pub mod dilution;
@@ -6,6 +7,7 @@ pub mod divergence;
 pub mod flow;
 pub mod group;
 pub mod init;
+pub mod lifecycle;
 pub mod process;
 pub mod reconcile;
 pub mod report;
@@ -14,4 +16,4 @@ pub mod schema;
 pub mod simulate;
 pub mod tree;
 pub mod validate;
-mod yaml;
+use corpospec_validate::yaml;

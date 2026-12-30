@@ -12,7 +12,17 @@ pub fn run(
     corpospec_dir: &str,
     format: OutputFormat,
 ) -> Result<()> {
-    format.require_text("validate")?;
+    if !matches!(format, OutputFormat::Text) {
+        let report = runner::ValidatorRunner::new()
+            .with_layer(layer)
+            .with_corpospec_dir(corpospec_dir)
+            .run(root)?;
+        crate::output::render(&report, format)?;
+        if !report.passed {
+            bail!("validation failed");
+        }
+        return Ok(());
+    }
 
     let cli = runner::Cli {
         command: Some(runner::Command::Validate {

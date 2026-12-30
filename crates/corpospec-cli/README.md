@@ -9,6 +9,9 @@ Company as Code standard.
 corpospec validate <root>                    # full 7-layer validation
 corpospec report generate <root> [-o out.pdf]
 corpospec report coverage <root>
+corpospec report fields [root] [--schema <slug> | --sources]
+corpospec lifecycle [root] [--plan <plan.json>] [--as-of <date>] [--require <id>] [--html <new.html>]
+corpospec lifecycle --schema
 corpospec flow run <program.json|-> [--corpospec-dir <dir>]
 corpospec flow compare <program.json|-> [--corpospec-dir <dir>]
 corpospec flow schema
@@ -21,13 +24,14 @@ corpospec reconcile --schema
 corpospec process <map.yaml> <events.json> [--require-complete] [--require-end <id>]
 corpospec dispatch <action.json> --control <operator-dir> [--execute | --recover]
 corpospec dispatch --schema
-corpospec simulate <root>                    # financial simulation
-corpospec runway <root>                      # cash-runway projection
-corpospec dilution <root> --investment <eur> --pre-money <eur>
-corpospec compliance <root> --framework {soc2,gdpr}
-corpospec consistency <root>
-corpospec divergence <root>
+corpospec simulate [root] [--horizon <months>] [--events-file <events.yaml>]
+corpospec runway [root]                      # monthly net cash burn
+corpospec dilution [root] --investment <amount> --pre-money <amount> [--option-pool <percent>]
+corpospec compliance [root] --framework {soc2,gdpr}  # file presence only
+corpospec consistency [root]                 # findings and skipped checks
+corpospec divergence [root]                  # exact forecast and actual periods
 corpospec schema generate <root>             # regenerate `schemas/`
+corpospec schema show <slug>                 # inspect one record type
 corpospec schema list                        # list registered slugs
 corpospec schema paths --format json         # export ordered file path rules
 corpospec init <path> --company-id <id>
@@ -38,6 +42,14 @@ corpospec tui <root>                         # launch interactive TUI
 Global flag `--format {text,json,yaml}` returns machine-readable
 output where the subcommand supports it.
 
+New repositories store the entity at `entity/company.yaml` with ID
+`entity/company`. If an older initializer wrote `entity/<slug>.yaml`,
+inspect `report fields --sources` first. Migrate the record and references
+together after checking for an existing singleton. Run `validate` afterwards.
+
+See [lifecycle reviews](../corpospec-report/LIFECYCLE.md) for the field explorer,
+evidence checks, baseline comparison and exit codes.
+See [analytics](ANALYTICS.md) for worked examples, financial assumptions and how to interpret missing evidence.
 See [value flows](../corpospec-ontology/FLOW.md) for executable programs, data bindings and comparisons.
 See [process replay](../corpospec-bridge/PROCESS.md) for role checks, decision branches and pending work.
 See [groups](../corpospec-ontology/GROUP.md), [reconciliation](../corpospec-ontology/RECONCILE.md) and [dispatch](../corpospec-ontology/DISPATCH.md) for cross-entity operation, ledger checks and the adapter contract.

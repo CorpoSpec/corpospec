@@ -35,7 +35,7 @@ pub struct CapitalInjection {
 /// A discrete event that affects simulation state.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SimulationEvent {
     /// One-time capital injection (e.g., fundraise close).
     CapitalInjection { month: usize, amount: f64 },
@@ -61,7 +61,7 @@ pub enum SimulationEvent {
 }
 
 impl SimulationEvent {
-    fn month(&self) -> usize {
+    pub fn month(&self) -> usize {
         match self {
             Self::CapitalInjection { month, .. } => *month,
             Self::Hire { month, .. } => *month,
@@ -109,18 +109,43 @@ pub struct MonthlyProjection {
 /// No LLM inference. Same inputs always produce same outputs.
 pub struct SimulationEngine;
 
+fn nonnegative(v: f64) -> bool {
+    v.is_finite() && v >= 0.
+}
+
 impl SimulationEngine {
     /// Run a financial simulation using the flat input.
     pub fn simulate(
         input: &SimulationInput,
         horizon_months: usize,
     ) -> Result<SimulationOutput, OntologyError> {
-        if horizon_months == 0 {
+        if !(1..=1_200).contains(&horizon_months) {
             return Err(OntologyError::InvalidAssumption(
-                "Horizon must be at least 1 month".to_string(),
+                "Use a horizon between 1 and 1200 months.".to_string(),
             ));
         }
 
+        if !input.cash_position.is_finite()
+            || ![
+                input.current_revenue,
+                input.current_expenses,
+                input.monthly_hires,
+                input.cost_per_employee,
+            ]
+            .into_iter()
+            .all(nonnegative)
+            || [input.expense_growth_rate, input.revenue_growth_rate]
+                .iter()
+                .any(|r| !r.is_finite() || *r < -1.)
+            || input
+                .capital_injection
+                .as_ref()
+                .is_some_and(|x| !nonnegative(x.amount))
+        {
+            return Err(OntologyError::InvalidAssumption(
+                "Check simulation amounts and growth rates.".into(),
+            ));
+        }
         let mut months = Vec::with_capacity(horizon_months);
         let mut revenue = input.current_revenue;
         let mut expenses = input.current_expenses;
@@ -139,6 +164,9 @@ impl SimulationEngine {
             }
 
             // Calculate current month state
+            if headcount.round() > f64::from(u32::MAX) {
+                return Err(OntologyError::Computation("Too many employees.".into()));
+            }
             let headcount_cost = (headcount - input.headcount as f64) * input.cost_per_employee;
             let total_monthly_expenses = expenses + headcount_cost;
             let net = revenue - total_monthly_expenses;
@@ -147,6 +175,14 @@ impl SimulationEngine {
             total_revenue += revenue;
             total_expenses += total_monthly_expenses;
 
+            if ![cash, net, total_revenue, total_expenses]
+                .into_iter()
+                .all(f64::is_finite)
+            {
+                return Err(OntologyError::Computation(
+                    "Simulation exceeds the numeric range.".into(),
+                ));
+            }
             if cash <= 0.0 && zero_cash_month.is_none() {
                 zero_cash_month = Some(month);
             }
@@ -187,15 +223,42 @@ impl SimulationEngine {
         events: &[SimulationEvent],
         horizon_months: usize,
     ) -> Result<SimulationOutput, OntologyError> {
-        if horizon_months == 0 {
+        if !(1..=1_200).contains(&horizon_months) {
             return Err(OntologyError::InvalidAssumption(
-                "Horizon must be at least 1 month".to_string(),
+                "Use a horizon between 1 and 1200 months.".to_string(),
             ));
         }
 
+        if !cash_position.is_finite()
+            || !nonnegative(initial_revenue)
+            || !nonnegative(initial_expenses)
+        {
+            return Err(OntologyError::InvalidAssumption(
+                "Check initial cash, revenue and expenses.".into(),
+            ));
+        }
         // Pre-index events by month for efficient lookup
         let mut events_by_month: Vec<Vec<&SimulationEvent>> = vec![vec![]; horizon_months];
         for event in events {
+            let valid = match event {
+                SimulationEvent::CapitalInjection { amount, .. }
+                | SimulationEvent::OneTimeExpense { amount, .. } => nonnegative(*amount),
+                SimulationEvent::Hire {
+                    role,
+                    monthly_salary,
+                    ..
+                } => !role.trim().is_empty() && nonnegative(*monthly_salary),
+                SimulationEvent::RevenueStart {
+                    monthly,
+                    growth_rate,
+                    ..
+                } => nonnegative(*monthly) && growth_rate.is_finite() && *growth_rate >= -1.,
+            };
+            if !valid {
+                return Err(OntologyError::InvalidAssumption(
+                    "Check the event amounts, roles and growth rates.".into(),
+                ));
+            }
             let m = event.month();
             if m < horizon_months {
                 events_by_month[m].push(event);
@@ -223,7 +286,9 @@ impl SimulationEngine {
                         cash += amount;
                     }
                     SimulationEvent::Hire { monthly_salary, .. } => {
-                        headcount += 1;
+                        headcount = headcount.checked_add(1).ok_or_else(|| {
+                            OntologyError::Computation("Too many employees.".into())
+                        })?;
                         hire_salary_total += monthly_salary;
                     }
                     SimulationEvent::RevenueStart {
@@ -248,6 +313,14 @@ impl SimulationEngine {
             total_revenue += revenue;
             total_expenses += monthly_expenses;
 
+            if ![cash, net, total_revenue, total_expenses]
+                .into_iter()
+                .all(f64::is_finite)
+            {
+                return Err(OntologyError::Computation(
+                    "Simulation exceeds the numeric range.".into(),
+                ));
+            }
             if cash <= 0.0 && zero_cash_month.is_none() {
                 zero_cash_month = Some(month);
             }

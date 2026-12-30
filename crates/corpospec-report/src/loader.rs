@@ -6,35 +6,11 @@ use glob::glob;
 use corpospec_types::aggregate::*;
 use corpospec_types::governance::Bdr;
 use corpospec_types::market;
+use corpospec_types::{IsoDate, Period, PeriodType, financial::FinancialModel};
 use corpospec_types::{
-    api_endpoint::ApiEndpoint,
-    change_request::ChangeRequest,
-    consent_record::StandaloneConsentRecord,
-    dpa::DataProcessingAgreement,
-    emissions_inventory::EmissionsInventory,
-    entity,
-    feature_flag::FeatureFlagRecord,
-    gdpr_dpia::GdprDpia,
-    gdpr_processing_record::GdprProcessingRecord,
-    gdpr_subject_request::GdprSubjectRequest,
-    governance,
-    incident::Incident,
-    integration,
-    knowledge_artefact::KnowledgeArtefact,
-    manifest,
-    meeting_record::MeetingRecord,
-    metrics,
-    process_map::ProcessMap,
+    entity, governance, integration, manifest, metrics,
     product::{self, FeatureMatrix, ProductFeature},
-    release_record::ReleaseRecord,
-    retention_schedule::RetentionSchedule,
-    runbook::Runbook,
-    service_catalog_entry::ServiceCatalogEntry,
-    service_level_agreement::ServiceLevelAgreement,
-    sop::StandardOperatingProcedure,
-    subprocessor::SubprocessorEntry,
-    supply_chain_due_diligence::SupplyChainDueDiligence,
-    sustainability_disclosure::SustainabilityDisclosure,
+    subledger::BankTransaction,
 };
 
 use crate::error::{ReportError, ReportResult as Result};
@@ -44,7 +20,7 @@ fn bail<T>(message: impl Into<String>) -> Result<T> {
 }
 
 fn collect_yaml(root: &Path, pattern: &str) -> Result<Vec<PathBuf>> {
-    let full = root.join(pattern);
+    let full = PathBuf::from(glob::Pattern::escape(&root.to_string_lossy())).join(pattern);
     let mut files: Vec<PathBuf> = glob(&full.to_string_lossy())?
         .filter_map(|e| e.ok())
         .collect();
@@ -203,7 +179,40 @@ fn load_equity(root: &Path) -> Result<EquityData> {
     })
 }
 
+// Keep duplicate keys and non-finite quantities out of numeric evidence.
+// Bound both the file and YAML expansion before converting to typed fields.
+fn load_evidence<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    use std::io::Read;
+    const MAX_BYTES: u64 = 4 * 1024 * 1024;
+    let invalid = || {
+        ReportError::msg(format!(
+            "invalid or oversized report evidence at {}",
+            path.display()
+        ))
+    };
+    if !path.symlink_metadata()?.is_file() {
+        return Err(invalid());
+    }
+    let mut bytes = vec![];
+    std::fs::File::open(path)?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(invalid());
+    }
+    let value = corpospec_validate::yaml::Budget::default()
+        .parse(&bytes)
+        .map_err(|_| invalid())?;
+    if !value.is_object() {
+        return Err(invalid());
+    }
+    serde_json::from_value(value).map_err(|_| invalid())
+}
+
 fn load_financials(root: &Path) -> Result<FinancialsData> {
+    // Glob drops a leading "./" from matches. Use the same absolute prefix
+    // for discovery and ID checks without resolving directory symlinks.
+    let base = std::path::absolute(root)?;
     let mut models = Vec::new();
 
     // Load model, actuals, and forecasts — all conform to financial-model schema
@@ -212,10 +221,21 @@ fn load_financials(root: &Path) -> Result<FinancialsData> {
         "financials/actuals/*.yaml",
         "financials/forecasts/*.yaml",
     ] {
-        for path in collect_yaml(root, pattern)? {
-            if let Ok(m) = load_yaml(&path) {
-                models.push(m);
+        for path in collect_yaml(&base, pattern)? {
+            let model: FinancialModel = load_evidence(&path)?;
+            // The source determines whether the statement is an actual or forecast.
+            let expected = path
+                .strip_prefix(&base)
+                .map_err(|_| ReportError::msg("unexpected financial path"))?
+                .with_extension("");
+            if expected.to_str().map(|p| p.replace('\\', "/")).as_deref() != Some(&model.id.0) {
+                return bail(format!(
+                    "financial statement ID does not match {}",
+                    path.display()
+                ));
             }
+            bounds(&model.period)?;
+            models.push(model);
         }
     }
 
@@ -360,12 +380,7 @@ fn load_governance(root: &Path) -> Result<GovernanceData> {
 }
 
 fn load_bdrs(root: &Path) -> Result<Vec<governance::BdrRecord>> {
-    let pattern = root.join("governance/decisions/*.md");
-    let mut files: Vec<PathBuf> = glob(&pattern.to_string_lossy())?
-        .filter_map(|e| e.ok())
-        .collect();
-    files.sort();
-
+    let files = collect_yaml(root, "governance/decisions/*.md")?;
     let mut records = Vec::new();
     for path in files {
         let content = match std::fs::read_to_string(&path) {
@@ -388,7 +403,10 @@ fn load_bdrs(root: &Path) -> Result<Vec<governance::BdrRecord>> {
             }
         };
 
-        let title = extract_title(body);
+        let title = frontmatter
+            .title
+            .clone()
+            .unwrap_or_else(|| extract_title(body));
 
         records.push(governance::BdrRecord {
             frontmatter,
@@ -431,7 +449,7 @@ fn load_brand(root: &Path) -> Result<BrandData> {
 }
 
 fn load_legal(root: &Path) -> Result<LegalData> {
-    let contracts = load_yaml_collection(root, "legal/contracts/*.yaml")?;
+    let contracts = load_yaml_collection(root, "legal/contracts/**/*.yaml")?;
     let controls = load_yaml_collection(root, "legal/controls/*.yaml")?;
     let policies = load_yaml_collection(root, "legal/policies/*.yaml")?;
     let action_items = load_yaml_collection(root, "legal/action-items/*.yaml")?;
@@ -451,107 +469,59 @@ fn load_integrations(root: &Path) -> Result<Vec<integration::Integration>> {
     Ok(sources)
 }
 
-/// Load privacy pillar. Every collection is optional; an
-/// empty `PrivacyData` is the correct state for a company that has
-/// not yet recorded any GDPR processing activity. Subdirectories are
-/// the canonical layout per `corpospec_types::ROOTS`.
-fn load_privacy(root: &Path) -> Result<PrivacyData> {
-    Ok(PrivacyData {
-        processing_records: load_yaml_collection::<GdprProcessingRecord>(
-            root,
-            "privacy/processing-records/*.yaml",
-        )?,
-        dpias: load_yaml_collection::<GdprDpia>(root, "privacy/dpias/*.yaml")?,
-        subject_requests: load_yaml_collection::<GdprSubjectRequest>(
-            root,
-            "privacy/subject-requests/*.yaml",
-        )?,
-        consents: load_yaml_collection::<StandaloneConsentRecord>(root, "privacy/consents/*.yaml")?,
-        dpas: load_yaml_collection::<DataProcessingAgreement>(root, "privacy/dpas/*.yaml")?,
-        subprocessors: load_yaml_collection::<SubprocessorEntry>(
-            root,
-            "privacy/subprocessors/*.yaml",
-        )?,
-        retention_schedules: load_yaml_collection::<RetentionSchedule>(
-            root,
-            "privacy/retention-schedules/*.yaml",
-        )?,
-    })
-}
-
-/// Load operations pillar. Subdir names follow the YAML
-/// layout in `.corpospec/operations/`: services/, slas/,
-/// sops/, runbooks/, processes/, incidents/, change-requests/,
-/// releases/, api_endpoints/, feature-flags/.
-fn load_operations(root: &Path) -> Result<OperationsData> {
-    Ok(OperationsData {
-        services: load_yaml_collection::<ServiceCatalogEntry>(root, "operations/services/*.yaml")?,
-        slas: load_yaml_collection::<ServiceLevelAgreement>(root, "operations/slas/*.yaml")?,
-        sops: load_yaml_collection::<StandardOperatingProcedure>(root, "operations/sops/*.yaml")?,
-        runbooks: load_yaml_collection::<Runbook>(root, "operations/runbooks/*.yaml")?,
-        processes: load_yaml_collection::<ProcessMap>(root, "operations/processes/*.yaml")?,
-        incidents: load_yaml_collection::<Incident>(root, "operations/incidents/*.yaml")?,
-        change_requests: load_yaml_collection::<ChangeRequest>(
-            root,
-            "operations/change-requests/*.yaml",
-        )?,
-        releases: load_yaml_collection::<ReleaseRecord>(root, "operations/releases/*.yaml")?,
-        api_endpoints: load_yaml_collection::<ApiEndpoint>(
-            root,
-            "operations/api_endpoints/*.yaml",
-        )?,
-        feature_flags: load_yaml_collection::<FeatureFlagRecord>(
-            root,
-            "operations/feature-flags/*.yaml",
-        )?,
-    })
-}
-
-/// Load knowledge pillar. Two collections: `artefacts/` for
-/// long-lived institutional documents (architecture, post-mortems,
-/// onboarding) and `meetings/` for recorded meeting decisions.
-fn load_knowledge(root: &Path) -> Result<KnowledgeData> {
-    // Knowledge artefacts in `.corpospec/knowledge/architecture/`
-    // — accept any nested layout below `knowledge/` so the report
-    // surfaces every artefact regardless of how the company chooses to
-    // file them (architecture/, post-mortems/, training/, …).
-    let mut artefact_paths = collect_yaml(root, "knowledge/**/*.yaml")?;
-    artefact_paths.retain(|p| {
-        // Exclude meeting records — they live under knowledge/meetings/
-        // but are surfaced via their own field.
-        let lossy = p.to_string_lossy();
-        !lossy.contains("/meetings/") && !lossy.contains("\\meetings\\")
-    });
-    let mut artefacts: Vec<KnowledgeArtefact> = Vec::new();
-    for path in artefact_paths {
-        match load_yaml::<KnowledgeArtefact>(&path) {
-            Ok(item) => artefacts.push(item),
-            Err(e) => eprintln!("warning: skipping {}: {:#}", path.display(), e),
+/// Follow the same public collection aliases as the validator. A glossary,
+/// for example, is not implicitly a knowledge artefact.
+fn registered<T: serde::de::DeserializeOwned>(root: &Path, slug: &str) -> Result<Vec<T>> {
+    let spec = corpospec_types::root_by_slug(slug)
+        .ok_or_else(|| ReportError::msg(format!("unknown report collection {slug}")))?;
+    let mut records = Vec::new();
+    for path in spec.paths {
+        if let corpospec_types::RootPath::Collection(prefix) = path {
+            records.extend(load_yaml_collection::<T>(root, &format!("{prefix}*.yaml"))?);
         }
     }
-    Ok(KnowledgeData {
-        artefacts,
-        meetings: load_yaml_collection::<MeetingRecord>(root, "knowledge/meetings/*.yaml")?,
+    Ok(records)
+}
+
+fn load_privacy(root: &Path) -> Result<PrivacyData> {
+    Ok(PrivacyData {
+        processing_records: registered(root, "gdpr-processing-record")?,
+        dpias: registered(root, "gdpr-dpia")?,
+        subject_requests: registered(root, "gdpr-subject-request")?,
+        consents: registered(root, "consent-record")?,
+        dpas: registered(root, "dpa")?,
+        subprocessors: registered(root, "subprocessor")?,
+        retention_schedules: registered(root, "retention-schedule")?,
     })
 }
 
-/// Load sustainability pillar. Three collections:
-/// emissions inventories (Scope 1/2/3), CSRD/SBTi disclosures, and
-/// CSDDD/LkSG supply-chain due-diligence evidence.
+fn load_operations(root: &Path) -> Result<OperationsData> {
+    Ok(OperationsData {
+        services: registered(root, "service-catalog-entry")?,
+        slas: registered(root, "service-level-agreement")?,
+        sops: registered(root, "sop")?,
+        runbooks: registered(root, "runbook")?,
+        processes: registered(root, "process-map")?,
+        incidents: registered(root, "incident")?,
+        change_requests: registered(root, "change-request")?,
+        releases: registered(root, "release-record")?,
+        api_endpoints: registered(root, "api-endpoint")?,
+        feature_flags: registered(root, "feature-flag")?,
+    })
+}
+
+fn load_knowledge(root: &Path) -> Result<KnowledgeData> {
+    Ok(KnowledgeData {
+        artefacts: registered(root, "knowledge-artefact")?,
+        meetings: registered(root, "meeting-record")?,
+    })
+}
+
 fn load_sustainability(root: &Path) -> Result<SustainabilityData> {
     Ok(SustainabilityData {
-        emissions_inventories: load_yaml_collection::<EmissionsInventory>(
-            root,
-            "sustainability/emissions-inventories/*.yaml",
-        )?,
-        disclosures: load_yaml_collection::<SustainabilityDisclosure>(
-            root,
-            "sustainability/disclosures/*.yaml",
-        )?,
-        supply_chain_due_diligence: load_yaml_collection::<SupplyChainDueDiligence>(
-            root,
-            "sustainability/supply-chain-due-diligence/*.yaml",
-        )?,
+        emissions_inventories: registered(root, "emissions-inventory")?,
+        disclosures: registered(root, "sustainability-disclosure")?,
+        supply_chain_due_diligence: registered(root, "supply-chain-due-diligence")?,
     })
 }
 
@@ -562,137 +532,288 @@ fn load_sustainability(root: &Path) -> Result<SustainabilityData> {
 /// - `YYYY-MM` — month (e.g. `2026-03` → 2026-03-01..2026-03-31)
 /// - `YYYY` — full year (e.g. `2026` → 2026-01-01..2026-12-31)
 pub fn period_to_date_range(spec: &str) -> Result<(NaiveDate, NaiveDate)> {
-    let spec = spec.trim();
-
-    // YYYY-QN
-    if let Some((year_part, quarter_part)) = spec.split_once("-Q") {
-        let year: i32 = year_part
-            .parse()
-            .map_err(|_| ReportError::msg(format!("invalid year in period '{spec}'")))?;
-        let quarter: u32 = quarter_part
-            .parse()
-            .map_err(|_| ReportError::msg(format!("invalid quarter in period '{spec}'")))?;
-        if !(1..=4).contains(&quarter) {
-            return bail(format!("quarter must be 1-4, got {quarter}"));
+    let invalid = || {
+        ReportError::msg(format!(
+            "invalid period '{spec}', expected YYYY-QN, YYYY-MM or YYYY"
+        ))
+    };
+    let Some((year, suffix)) = spec.split_at_checked(4) else {
+        return Err(invalid());
+    };
+    if !year.bytes().all(|b| b.is_ascii_digit()) || year == "0000" {
+        return Err(invalid());
+    }
+    let year = year.parse().map_err(|_| invalid())?;
+    let (first, last) = match *suffix.as_bytes() {
+        [] => (1, 12),
+        [b'-', b'Q', q @ b'1'..=b'4'] => {
+            let end = u32::from(q - b'0') * 3;
+            (end - 2, end)
         }
-        let start_month = (quarter - 1) * 3 + 1;
-        let end_month = quarter * 3;
-        let start = NaiveDate::from_ymd_opt(year, start_month, 1)
-            .ok_or_else(|| ReportError::msg("invalid start date"))?;
-        let end_day = last_day_of_month(year, end_month);
-        let end = NaiveDate::from_ymd_opt(year, end_month, end_day)
-            .ok_or_else(|| ReportError::msg("invalid end date"))?;
-        return Ok((start, end));
-    }
-
-    // YYYY-MM
-    let dash_parts: Vec<&str> = spec.split('-').collect();
-    if dash_parts.len() == 2 {
-        let year: i32 = dash_parts[0]
-            .parse()
-            .map_err(|_| ReportError::msg(format!("invalid year in period '{spec}'")))?;
-        let month: u32 = dash_parts[1]
-            .parse()
-            .map_err(|_| ReportError::msg(format!("invalid month in period '{spec}'")))?;
-        if !(1..=12).contains(&month) {
-            return bail(format!("month must be 1-12, got {month}"));
+        [b'-', b'0'..=b'1', b'0'..=b'9'] => {
+            let month = suffix[1..].parse().map_err(|_| invalid())?;
+            (month, month)
         }
-        let start = NaiveDate::from_ymd_opt(year, month, 1)
-            .ok_or_else(|| ReportError::msg("invalid start date"))?;
-        let end_day = last_day_of_month(year, month);
-        let end = NaiveDate::from_ymd_opt(year, month, end_day)
-            .ok_or_else(|| ReportError::msg("invalid end date"))?;
-        return Ok((start, end));
-    }
-
-    // YYYY
-    if dash_parts.len() == 1 {
-        let year: i32 = spec
-            .parse()
-            .map_err(|_| ReportError::msg(format!("invalid year in period '{spec}'")))?;
-        let start = NaiveDate::from_ymd_opt(year, 1, 1)
-            .ok_or_else(|| ReportError::msg("invalid start date"))?;
-        let end = NaiveDate::from_ymd_opt(year, 12, 31)
-            .ok_or_else(|| ReportError::msg("invalid end date"))?;
-        return Ok((start, end));
-    }
-
-    bail(format!(
-        "invalid period format '{spec}'. Expected: YYYY-QN, YYYY-MM, or YYYY"
-    ))
-}
-
-fn last_day_of_month(year: i32, month: u32) -> u32 {
-    // The first day of the next month minus one day
-    if month == 12 {
-        31
+        _ => return Err(invalid()),
+    };
+    let start = NaiveDate::from_ymd_opt(year, first, 1).ok_or_else(invalid)?;
+    let next = if last == 12 {
+        (year + 1, 1)
     } else {
-        NaiveDate::from_ymd_opt(year, month + 1, 1)
-            .map(|d| d.pred_opt().map(|p| p.day()).unwrap_or(28))
-            .unwrap_or(28)
+        (year, last + 1)
+    };
+    let end = NaiveDate::from_ymd_opt(next.0, next.1, 1)
+        .and_then(|d| d.pred_opt())
+        .ok_or_else(invalid)?;
+    Ok((start, end))
+}
+
+fn date(raw: &str) -> Result<NaiveDate> {
+    raw.parse::<NaiveDate>()
+        .ok()
+        .filter(|d| d.year() > 0 && d.to_string() == raw)
+        .ok_or_else(|| ReportError::msg("invalid report date, expected YYYY-MM-DD"))
+}
+
+fn bounds(period: &Period) -> Result<(NaiveDate, NaiveDate)> {
+    let start = date(&period.start.0)?;
+    let end = period.end.as_ref().map(|day| date(&day.0)).transpose()?;
+    match (&period.period_type, end) {
+        (PeriodType::Duration, Some(end)) if end >= start => Ok((start, end)),
+        (PeriodType::Instant, end) if end.is_none_or(|d| d == start) => Ok((start, start)),
+        _ => bail("invalid reporting interval"),
     }
 }
 
-/// Filter company data to only include time-scoped entries within the period.
-///
-/// Non-time-scoped data (entity, people, brand, legal, etc.) passes through unchanged.
+/// Optional company-local snapshot convention, separate from the metric schema.
+/// Only expose a numeric value and the date through which it was observed.
+#[derive(serde::Serialize)]
+pub struct Reading {
+    #[serde(skip_serializing)]
+    pub metric: String,
+    #[serde(skip_serializing)]
+    pub date: String,
+    pub as_of: String,
+    pub value: f64,
+}
+
+/// Decode either one dated observation or a month with a shared recording
+/// date and repeated metric/value entries. Explicit nulls mean unavailable.
+/// A month is a reporting bucket, never an inferred month-end observation.
+pub fn observations(source: &serde_json::Value) -> Result<Vec<Reading>> {
+    let bad = || ReportError::msg("Expected a dated metric observation or a monthly batch.");
+    let mut readings = Vec::new();
+    let mut names = std::collections::BTreeSet::new();
+    let mut add = |row: &serde_json::Value, start: &str, end: &str, batch: bool| -> Result<()> {
+        let metric = row["metric"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(bad)?;
+        if !names.insert(metric.to_owned()) {
+            return bail("duplicate metric in the same snapshot");
+        }
+        let value = row.get("value").ok_or_else(bad)?;
+        if batch && value.is_null() {
+            return Ok(());
+        }
+        let value = value.as_f64().filter(|v| v.is_finite()).ok_or_else(bad)?;
+        readings.push(Reading {
+            metric: metric.to_owned(),
+            date: start.to_owned(),
+            as_of: end.to_owned(),
+            value,
+        });
+        Ok(())
+    };
+    if let Some(rows) = source.get("values") {
+        if ["metric", "value", "date", "as_of"]
+            .iter()
+            .any(|k| source.get(*k).is_some())
+        {
+            return bail("ambiguous individual and batch metric fields");
+        }
+        let period = source["period"]
+            .as_str()
+            .filter(|s| s.len() == 7 && !s.contains('Q'))
+            .ok_or_else(bad)?;
+        let (lo, hi) = period_to_date_range(period).map_err(|_| bad())?;
+        let stamp = source["recorded_at"].as_str().ok_or_else(bad)?;
+        if !(lo..=hi).contains(&date(stamp)?) {
+            return bail("recording date outside metric month");
+        }
+        for row in rows.as_array().ok_or_else(bad)? {
+            if !row.is_object()
+                || ["as_of", "date", "period", "recorded_at", "values"]
+                    .iter()
+                    .any(|k| row.get(*k).is_some())
+            {
+                return Err(bad());
+            }
+            add(row, stamp, stamp, true)?;
+        }
+    } else {
+        let start = source["date"].as_str().ok_or_else(bad)?;
+        let end = match source.get("as_of") {
+            Some(v) => v.as_str().ok_or_else(bad)?,
+            None => start,
+        };
+        if date(end)? < date(start)? {
+            return bail("reversed metric observation dates");
+        }
+        add(source, start, end, false)?;
+    }
+    Ok(readings)
+}
+
+pub(crate) fn metric_readings(
+    root: &Path,
+    definitions: &[metrics::MetricDefinition],
+    period: Option<&str>,
+) -> Result<std::collections::BTreeMap<String, Reading>> {
+    use std::collections::{BTreeMap, HashSet};
+    let window = period.map(period_to_date_range).transpose()?;
+    let ids = definitions.iter().map(|m| &m.id.0).collect::<HashSet<_>>();
+    let mut seen = HashSet::new();
+    let mut latest = BTreeMap::<String, Reading>::new();
+    for path in collect_yaml(root, "metrics/snapshots/**/*.yaml")? {
+        for row in observations(&load_evidence(&path)?)? {
+            if !ids.contains(&row.metric) {
+                continue;
+            }
+            let start = date(&row.date)?;
+            let end = date(&row.as_of)?;
+            if window.is_some_and(|(lo, hi)| start < lo || end > hi) {
+                continue;
+            }
+            if !seen.insert((row.metric.clone(), end)) {
+                return bail("duplicate metric observation for the same closing date");
+            }
+            if latest
+                .get(&row.metric)
+                .is_none_or(|old| old.as_of < row.as_of)
+            {
+                latest.insert(row.metric.clone(), row);
+            }
+        }
+    }
+    Ok(latest)
+}
+
+/// Counts from recorded bank rows only. Never infer turnover or a closing
+/// balance from potentially incomplete statements, or expose counterparties.
+#[derive(serde::Serialize)]
+pub(crate) struct Postings {
+    first: NaiveDate,
+    last: NaiveDate,
+    count: usize,
+    matched: usize,
+}
+
+pub(crate) fn postings(
+    root: &Path,
+    data: &CompanyData,
+    period: Option<&str>,
+) -> Result<std::collections::BTreeMap<String, Postings>> {
+    let mut result = std::collections::BTreeMap::new();
+    let Some(registry) = &data.financials.bank_accounts else {
+        return Ok(result);
+    };
+    if registry.id.0 != "financials/bank-accounts"
+        || !data
+            .entities
+            .first()
+            .is_some_and(|e| e.id == registry.entity)
+    {
+        return Ok(result);
+    }
+    let window = period.map(period_to_date_range).transpose()?;
+    for path in collect_yaml(root, "financials/subledger/bank-transactions/*.yaml")? {
+        let row: BankTransaction = load_evidence(&path)?;
+        let day = date(&row.value_date.0)?;
+        if window.is_some_and(|(lo, hi)| !(lo..=hi).contains(&day)) {
+            continue;
+        }
+        if row.bank_account != registry.id
+            || !registry.accounts.iter().any(|a| a.currency == row.currency)
+        {
+            continue;
+        }
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        if row.id.0 != format!("financials/subledger/bank-transactions/{stem}")
+            || !row.amount.is_finite()
+        {
+            return bail(format!("invalid bank transaction in {}", path.display()));
+        }
+        let summary = result.entry(row.currency.0.clone()).or_insert(Postings {
+            first: day,
+            last: day,
+            count: 0,
+            matched: 0,
+        });
+        summary.first = summary.first.min(day);
+        summary.last = summary.last.max(day);
+        summary.count += 1;
+        summary.matched += usize::from(row.is_reconciled());
+    }
+    Ok(result)
+}
+
+fn retain_if<T>(items: &mut Vec<T>, test: impl Fn(&T) -> Result<bool>) -> Result<()> {
+    let mut result = Ok(());
+    items.retain(|item| match test(item) {
+        Ok(include) => include,
+        Err(error) => {
+            result = Err(error);
+            false
+        }
+    });
+    result
+}
+
+/// Include only complete financial periods. Objectives describe overlapping
+/// work and keep their original dates. Static registers remain current state.
 pub fn filter_by_period(mut data: CompanyData, period_spec: &str) -> Result<CompanyData> {
-    let (range_start, range_end) = period_to_date_range(period_spec)?;
-
-    // Filter financial models: keep those whose period.start falls within range
-    data.financials.models.retain(|model| {
-        let period = match serde_json::to_value(model) {
-            Ok(v) => v,
-            Err(_) => return true, // keep on serialization error
-        };
-        let period_obj = period.get("period");
-        let start_str = period_obj
-            .and_then(|p| p.get("start"))
-            .and_then(|s| s.as_str());
-
-        match start_str {
-            Some(s) => match NaiveDate::parse_from_str(s, "%Y-%m-%d") {
-                Ok(d) => d >= range_start && d <= range_end,
-                Err(_) => true, // keep if date can't be parsed
-            },
-            None => true, // keep if no start date
+    let (start, end) = period_to_date_range(period_spec)?;
+    let within = |day: &IsoDate| Ok((start..=end).contains(&date(&day.0)?));
+    retain_if(&mut data.financials.models, |model| {
+        let (from, to) = bounds(&model.period)?;
+        Ok(start <= from && to <= end)
+    })?;
+    retain_if(&mut data.governance.okrs, |okr| {
+        let (from, to) = bounds(&okr.period)?;
+        Ok(from <= end && start <= to)
+    })?;
+    retain_if(&mut data.governance.decisions, |d| {
+        within(&d.frontmatter.date)
+    })?;
+    retain_if(&mut data.governance.resolutions, |r| within(&r.date))?;
+    retain_if(&mut data.knowledge.meetings, |m| within(&m.held_on))?;
+    retain_if(&mut data.operations.incidents, |i| within(&i.detected_at))?;
+    retain_if(&mut data.operations.change_requests, |r| {
+        within(&r.created_at)
+    })?;
+    retain_if(&mut data.operations.releases, |r| within(&r.released_at))?;
+    let complete = |from: &IsoDate, to: &IsoDate| {
+        let from = date(&from.0)?;
+        let to = date(&to.0)?;
+        if from > to {
+            return bail("reversed sustainability period");
         }
-    });
-
-    // Filter BDR decisions: keep those whose date falls within range
-    data.governance.decisions.retain(|bdr| {
-        let date_str = &bdr.frontmatter.date.0;
-        match NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
-            Ok(d) => d >= range_start && d <= range_end,
-            Err(_) => true, // keep if date can't be parsed
-        }
-    });
-
-    // Filter OKRs: keep those whose period overlaps the range
-    data.governance.okrs.retain(|okr| {
-        let period = match serde_json::to_value(okr) {
-            Ok(v) => v,
-            Err(_) => return true,
-        };
-        let period_obj = period.get("period");
-        let start_str = period_obj
-            .and_then(|p| p.get("start"))
-            .and_then(|s| s.as_str());
-        let end_str = period_obj
-            .and_then(|p| p.get("end"))
-            .and_then(|s| s.as_str());
-
-        let okr_start = start_str.and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
-        let okr_end = end_str.and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
-
-        match (okr_start, okr_end) {
-            (Some(s), Some(e)) => s <= range_end && e >= range_start,
-            (Some(s), None) => s <= range_end,
-            (None, Some(e)) => e >= range_start,
-            (None, None) => true, // keep if no period at all
-        }
-    });
-
+        Ok(start <= from && to <= end)
+    };
+    let sustainability = &mut data.sustainability;
+    retain_if(&mut sustainability.emissions_inventories, |r| {
+        complete(&r.reporting_period_start, &r.reporting_period_end)
+    })?;
+    retain_if(&mut sustainability.disclosures, |r| {
+        complete(&r.reporting_period_start, &r.reporting_period_end)
+    })?;
+    retain_if(&mut sustainability.supply_chain_due_diligence, |r| {
+        complete(&r.reporting_period_start, &r.reporting_period_end)
+    })?;
     Ok(data)
 }
 
@@ -854,6 +975,143 @@ mod tests {
         assert!(data.metrics.is_empty());
         assert!(data.legal.contracts.is_empty());
         assert!(data.governance.decisions.is_empty());
+    }
+
+    #[test]
+    fn month_excludes_cross_period_totals_but_retains_overlapping_objectives() {
+        let data = load_company_data(&crate::testenv::examples_root().join("acme")).unwrap();
+        let january = filter_by_period(data, "2026-01").unwrap();
+        assert_eq!(january.financials.models.len(), 1);
+        assert_eq!(
+            january.financials.models[0].id.0,
+            "financials/actuals/2026-01"
+        );
+        assert!(!january.governance.okrs.is_empty());
+        assert!(
+            january.governance.decisions.iter().all(|d| d
+                .frontmatter
+                .date
+                .0
+                .starts_with("2026-01-"))
+        );
+        assert!(
+            january
+                .knowledge
+                .meetings
+                .iter()
+                .all(|m| m.held_on.0.starts_with("2026-01-"))
+        );
+    }
+
+    #[test]
+    fn statement_ids_are_independent_of_company_root_spelling() {
+        let root = crate::testenv::examples_root().join("acme");
+        let models = load_financials(&root).unwrap().models;
+        assert!(
+            models
+                .iter()
+                .any(|m| m.id.0 == "financials/actuals/2026-03")
+        );
+        // Cargo runs unit tests from the package directory. Preserve the
+        // leading dot that the CLI adds for its default repository root.
+        for path in [
+            "./../../examples/acme",
+            "../../examples/./acme",
+            "../../examples/acme/.",
+        ] {
+            let data = load_company_data(Path::new(path)).unwrap();
+            assert_eq!(data.financials.models, models, "{path}");
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let company = tmp.path().join("Sample [EU]");
+        std::fs::create_dir_all(company.join("financials")).unwrap();
+        let file = "financials/model.yaml";
+        std::fs::copy(root.join(file), company.join(file)).unwrap();
+        assert_eq!(load_financials(&company).unwrap().models.len(), 1);
+    }
+
+    #[test]
+    fn malformed_date_and_mislabelled_financials_are_not_evidence() {
+        let mut data = load_company_data(&crate::testenv::examples_root().join("acme")).unwrap();
+        data.financials.models[0].period.start.0 = "2026-02-31".into();
+        assert!(filter_by_period(data, "2026-02").is_err());
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("financials/actuals");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(
+            crate::testenv::examples_root().join("acme/financials/forecasts/2026-upside.yaml"),
+            dir.join("2026-03.yaml"),
+        )
+        .unwrap();
+        assert!(load_financials(tmp.path()).is_err());
+        let source = std::fs::read_to_string(
+            crate::testenv::examples_root().join("acme/financials/actuals/2026-03.yaml"),
+        )
+        .unwrap();
+        for invalid in [
+            source.replace("475000", ".nan"),
+            format!("{source}\ncurrency: GBP"),
+        ] {
+            std::fs::write(dir.join("2026-03.yaml"), invalid).unwrap();
+            assert!(load_financials(tmp.path()).is_err());
+        }
+        std::fs::write(dir.join("2026-03.yaml"), "not a model").unwrap();
+        assert!(load_financials(tmp.path()).is_err());
+    }
+
+    #[test]
+    fn monthly_batches_preserve_zero_and_skip_unknowns() {
+        let mut batch = serde_json::json!({"period":"2026-03","recorded_at":"2026-03-19","values":[
+            {"metric":"metrics/definitions/sessions","value":0},
+            {"metric":"metrics/definitions/churn","value":null}
+        ]});
+        let rows = observations(&batch).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].value, 0.);
+        assert_eq!(rows[0].as_of, "2026-03-19");
+        batch["recorded_at"] = serde_json::json!("2026-04-01");
+        assert!(observations(&batch).is_err());
+        batch["recorded_at"] = serde_json::json!("2026-03-01");
+        batch["values"][1]["metric"] = batch["values"][0]["metric"].clone();
+        assert!(observations(&batch).is_err());
+        batch["values"][1]["metric"] = serde_json::json!("metrics/definitions/churn");
+        batch["metric"] = serde_json::json!("ambiguous");
+        assert!(observations(&batch).is_err());
+    }
+
+    #[test]
+    fn metric_readings_require_dates_and_unambiguous_values() {
+        let root = crate::testenv::examples_root().join("acme");
+        let metrics = load_metrics(&root).unwrap();
+        let readings = metric_readings(&root, &metrics, Some("2026-03")).unwrap();
+        assert_eq!(readings.len(), 6);
+        assert_eq!(readings["metrics/definitions/runway"].value, 20.56);
+        assert!(
+            metric_readings(&root, &metrics, Some("2025"))
+                .unwrap()
+                .is_empty()
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("metrics/snapshots");
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name, day, value| {
+            std::fs::write(dir.join(name), format!("metric: metrics/definitions/runway\ndate: 2026-03-01\nas_of: {day}\nvalue: {value}")).unwrap()
+        };
+        write("a.yaml", "2026-03-31", "3");
+        write("z.yaml", "2026-03-30", "1");
+        assert_eq!(
+            metric_readings(tmp.path(), &metrics, None).unwrap()["metrics/definitions/runway"]
+                .value,
+            3.
+        );
+        for (day, value) in [
+            ("2026-03-31", "2"),
+            ("2026-02-28", "1"),
+            ("2026-03-30", ".nan"),
+        ] {
+            write("z.yaml", day, value);
+            assert!(metric_readings(tmp.path(), &metrics, None).is_err());
+        }
     }
 
     #[test]

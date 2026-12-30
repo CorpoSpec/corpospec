@@ -1,5 +1,6 @@
 // Financials section — CFO-level summary with income statement, balance sheet, cash flow, forecasts
 #import "../theme.typ": *
+#import "../statement.typ": *
 
 #let render-financials() = {
   let fin = data.at("financials", default: (:))
@@ -8,79 +9,14 @@
   section-heading("Financials")
 
   if models.len() == 0 {
-    text(size: 10pt, fill: rgb(color-graphite), "No financial data available.")
+    posting-summary()
     return
   }
 
-  // --- Executive Summary KPIs ---
-  // Extract key figures from the latest model (last in the list, or the forecast)
-  let latest = models.last()
-  let latest-currency = latest.at("currency", default: entity-currency)
-  let latest-bs = latest.at("balance_sheet", default: (:))
-  let latest-is = latest.at("income_statement", default: (:))
-  let latest-cf = latest.at("cash_flow", default: (:))
-  let latest-custom = latest.at("custom", default: (:))
-  let latest-cash = float(latest-bs.at("assets", default: (:)).at("cash_and_equivalents", default: 0))
-  let latest-net = float(latest-is.at("net_income", default: 0))
-  let latest-opex = latest-is.at("operating_expenses", default: (:))
-  let latest-opex-total = {
-    let rd = float(latest-opex.at("research_and_development", default: 0))
-    let sm = float(latest-opex.at("sales_and_marketing", default: 0))
-    let ga = float(latest-opex.at("general_and_administrative", default: 0))
-    rd + sm + ga
+  if latest != none {
+    statement-chart(latest)
+    v(12pt)
   }
-
-  // Try to extract burn rate and runway from custom
-  let burn-label = "--"
-  let burn-value = 0
-  let runway-label = "--"
-  let km = latest-custom.at("key_metrics_projected", default: none)
-  if km != none {
-    let br = km.at("burn_rate", default: none)
-    if br != none {
-      burn-value = float(br.at("average", default: 0))
-      burn-label = fmt-currency(int(calc.abs(burn-value)), currency: latest-currency) + "/mo"
-    }
-    let rw = km.at("runway", default: none)
-    if rw != none {
-      let rw-val = rw.at("at_quarter_end", default: "--")
-      if rw-val != "--" and rw-val != none and str(rw-val) != "--" {
-        runway-label = str(rw-val) + " months"
-      }
-    }
-  }
-  // Fallback: compute from recurring expenses
-  if burn-value == 0 {
-    let mre = latest-custom.at("monthly_recurring_expenses", default: none)
-    if mre != none {
-      let total = float(mre.at("total", default: 0))
-      if total > 0 {
-        burn-value = total
-        burn-label = fmt-currency(int(total), currency: latest-currency) + "/mo"
-      }
-    }
-  }
-  // Compute runway from cash and burn rate if not explicitly set
-  if runway-label == "--" and burn-value != 0 and latest-cash > 0 {
-    let months = int(calc.round(latest-cash / calc.abs(burn-value)))
-    if months > 0 {
-      runway-label = str(months) + " months"
-    }
-  }
-
-  subsection-heading("Executive Summary")
-
-  grid(
-    columns: (1fr, 1fr, 1fr, 1fr),
-    column-gutter: 8pt,
-    kpi-card("Cash Position", fmt-currency(int(latest-cash), currency: latest-currency)),
-    kpi-card("Burn Rate", burn-label),
-    kpi-card("Runway", runway-label),
-    kpi-card("Net Income", fmt-currency(int(latest-net), currency: latest-currency),
-      subtitle: if latest-net < 0 { "pre-revenue" } else { none }),
-  )
-
-  v(16pt)
 
   // --- Financial Models ---
   for model in models {
@@ -121,7 +57,7 @@
 
         v(2pt)
         text(size: 8pt, fill: rgb(color-graphite),
-          "Currency: " + currency
+          statement-type(model) + " | Currency: " + currency
           + " | Period: " + period-type)
         if custom.at("confidence", default: none) != none {
           text(size: 8pt, fill: rgb(color-graphite), " | Confidence: " + str(custom.at("confidence", default: "")))
@@ -237,7 +173,7 @@
                     text(size: 11pt, weight: 600, fmt-currency(assets.at("cash_and_equivalents", default: 0), currency: currency))
                     v(4pt)
                   }
-                  if assets.at("accounts_receivable", default: none) != none and float(assets.at("accounts_receivable", default: 0)) > 0 {
+                  if assets.at("accounts_receivable", default: none) != none {
                     text(size: 8pt, fill: rgb(color-graphite), "Accounts Receivable")
                     linebreak()
                     text(size: 9pt, fmt-currency(assets.at("accounts_receivable", default: 0), currency: currency))
@@ -252,7 +188,7 @@
                 {
                   text(size: 9pt, weight: 600, fill: rgb(color-error), "LIABILITIES")
                   v(4pt)
-                  if liabilities.at("accounts_payable", default: none) != none and float(liabilities.at("accounts_payable", default: 0)) > 0 {
+                  if liabilities.at("accounts_payable", default: none) != none {
                     text(size: 8pt, fill: rgb(color-graphite), "Accounts Payable")
                     linebreak()
                     text(size: 9pt, fmt-currency(liabilities.at("accounts_payable", default: 0), currency: currency))
@@ -541,78 +477,6 @@
               }
             )
           }
-        }
-
-        // === Key Metrics Projected ===
-        if km != none {
-          v(8pt)
-          text(size: 10pt, weight: 600, fill: rgb(color-ink), "Key Metrics (Projected)")
-          v(6pt)
-
-          let br = km.at("burn_rate", default: none)
-          let rw = km.at("runway", default: none)
-
-          grid(
-            columns: (1fr, 1fr),
-            column-gutter: 12pt,
-            rows: auto,
-            if br != none {
-              block(
-                width: 100%,
-                inset: 10pt,
-                radius: 4pt,
-                fill: rgb(color-ghost),
-                stroke: 0.5pt + rgb(color-mist),
-                {
-                  text(size: 8pt, weight: 600, fill: rgb(color-graphite), "MONTHLY BURN RATE")
-                  linebreak()
-                  text(size: 16pt, weight: 700, fill: rgb(color-error),
-                    fmt-currency(int(float(br.at("average", default: 0))), currency: br.at("unit", default: entity-currency)) + "/mo")
-                  if br.at("metric", default: none) != none {
-                    v(2pt)
-                    pathref(str(br.at("metric", default: "")))
-                  }
-                }
-              )
-            },
-            if rw != none {
-              // Compute runway: use explicit value or derive from cash/burn
-              let rw-val = rw.at("at_quarter_end", default: "--")
-              let rw-display = if rw-val != "--" and rw-val != none and str(rw-val) != "--" and str(rw-val) != "0" {
-                str(rw-val) + " months"
-              } else {
-                // Derive from cash position and burn rate
-                let model-cash = float(model.at("balance_sheet", default: (:)).at("assets", default: (:)).at("cash_and_equivalents", default: 0))
-                let model-burn = if br != none { calc.abs(float(br.at("average", default: 0))) } else { 0.0 }
-                if model-cash > 0 and model-burn > 0 {
-                  let computed = int(calc.round(model-cash / model-burn))
-                  if computed > 0 { str(computed) + " months" } else { "-- months" }
-                } else {
-                  "-- months"
-                }
-              }
-              block(
-                width: 100%,
-                inset: 10pt,
-                radius: 4pt,
-                fill: rgb(color-ghost),
-                stroke: 0.5pt + rgb(color-mist),
-                {
-                  text(size: 8pt, weight: 600, fill: rgb(color-graphite), "CASH RUNWAY")
-                  linebreak()
-                  text(size: 16pt, weight: 700, fill: rgb(color-success), rw-display)
-                  if rw.at("note", default: none) != none {
-                    v(2pt)
-                    text(size: 7.5pt, fill: rgb(color-steel), str(rw.at("note", default: "")))
-                  }
-                  if rw.at("metric", default: none) != none {
-                    v(2pt)
-                    pathref(str(rw.at("metric", default: "")))
-                  }
-                }
-              )
-            },
-          )
         }
 
         // === Notes ===

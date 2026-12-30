@@ -260,9 +260,77 @@ impl ReportConfig {
     }
 }
 
+/// Parse and validate the shared report CLI options.
+pub fn build_config(
+    profile_str: &str,
+    sections_str: Option<&str>,
+    section_order_str: Option<&str>,
+    period: Option<String>,
+) -> Result<ReportConfig, String> {
+    fn parse_sections(value: &str) -> Result<Vec<SectionId>, String> {
+        let mut sections = Vec::new();
+        for name in value.split(',') {
+            let id = name.trim().parse()?;
+            if sections.contains(&id) {
+                return Err(format!("duplicate section '{id}'"));
+            }
+            sections.push(id);
+        }
+        Ok(sections)
+    }
+
+    let mut config = ReportConfig::from_profile(profile_str.parse()?);
+    if let Some(value) = sections_str {
+        config.sections = parse_sections(value)?;
+    }
+    if let Some(order) = section_order_str {
+        let mut ordered = parse_sections(order)?;
+        if let Some(id) = ordered.iter().find(|id| !config.sections.contains(id)) {
+            return Err(format!("cannot order unselected section '{id}'"));
+        }
+        config.sections.retain(|id| !ordered.contains(id));
+        ordered.append(&mut config.sections);
+        config.sections = ordered;
+    }
+    if let Some(spec) = period {
+        crate::loader::period_to_date_range(&spec).map_err(|e| e.to_string())?;
+        config.period = Some(spec);
+    }
+    Ok(config)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cli_rejects_bad_periods_and_unselected_or_duplicate_sections() {
+        for invalid in [
+            "026",
+            "2026-2",
+            "+2026",
+            "2026-Q02",
+            "2026-00",
+            "",
+            "2026–03",
+        ] {
+            assert!(
+                build_config("board-pack", None, None, Some(invalid.into())).is_err(),
+                "{invalid}"
+            );
+        }
+        let config =
+            |sections, order| build_config("board-pack", Some(sections), Some(order), None);
+        assert!(config("financials,financials", "financials").is_err());
+        assert!(config("financials", "financials,financials").is_err());
+        assert!(config("financials", "brand").is_err());
+        assert!(config("financials,", "financials").is_err());
+        let reordered = config("market,product,financials", "financials").unwrap();
+        assert_eq!(
+            reordered.sections,
+            [SectionId::Financials, SectionId::Market, SectionId::Product]
+        );
+    }
 
     #[test]
     fn default_config_is_founder_briefing() {

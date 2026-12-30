@@ -1,0 +1,90 @@
+{
+  "version": "corpospec.lifecycle/v1",
+  "stages": [
+    {
+      "id": "form",
+      "title": "Confirm entity and operating currency",
+      "after": [],
+      "checks": [
+        {"schema": "entity", "scope": "all", "tests": [{"test": "present", "field": "legal_name"}, {"test": "present", "field": "jurisdiction"}, {"test": "present", "field": "functional_currency"}, {"test": "equals", "field": "status", "value": "active"}]}
+      ]
+    },
+    {
+      "id": "team",
+      "title": "Assign people to operating roles",
+      "after": ["form"],
+      "checks": [
+        {"schema": "person", "scope": "all", "tests": [{"test": "links_to", "field": "role", "target": "role"}]}
+      ]
+    },
+    {
+      "id": "offer",
+      "title": "Document demand and price",
+      "after": ["form"],
+      "checks": [
+        {"schema": "product", "scope": "all", "tests": [{"test": "present", "field": "target_customers.segment"}, {"test": "present", "field": "value_proposition.solution"}]},
+        {"schema": "pricing-plan", "scope": "all", "tests": [{"test": "present", "field": "currency"}, {"test": "present", "field": "effective_from"}]}
+      ]
+    },
+    {
+      "id": "onboard",
+      "title": "Connect active customers to owners and plans",
+      "after": ["team", "offer"],
+      "checks": [
+        {"schema": "customer", "scope": "all", "select": [{"field": "status", "value": "active"}], "tests": [{"test": "links_to", "field": "account_owner", "target": "person"}, {"test": "links_to", "field": "pricing_plan_ref", "target": "pricing-plan"}]}
+      ]
+    },
+    {
+      "id": "operate",
+      "title": "Check service ownership and current risks",
+      "after": ["team"],
+      "checks": [
+        {"schema": "service-catalog-entry", "scope": "all", "tests": [{"test": "links_to", "field": "owner", "target": "person"}, {"test": "equals", "field": "status", "value": "ga"}]},
+        {"schema": "risk-register", "scope": "all", "tests": [{"test": "fresh", "field": "as_of", "days": 30}, {"test": "links_to", "field": "risks.owner", "target": "person"}, {"test": "present", "field": "risks.mitigation"}]}
+      ]
+    },
+    {
+      "id": "settle",
+      "title": "Trace paid invoices to bank records",
+      "after": ["onboard", "operate"],
+      "checks": [
+        {"schema": "invoice-issued", "scope": "all", "tests": [{"test": "equals", "field": "status", "value": "paid"}, {"test": "links_to", "field": "customer", "target": "customer"}, {"test": "links_to", "field": "payments.bank_transaction", "target": "bank-transaction"}, {"test": "at_least", "field": "lines.quantity", "value": 1}]},
+        {"schema": "bank-transaction", "scope": "all", "tests": [{"test": "equals", "field": "reconciliation_status", "value": "reconciled"}, {"test": "links_to", "field": "reconciled_to", "target": "invoice-issued"}]}
+      ]
+    },
+    {
+      "id": "recover",
+      "title": "Review corrective actions after the incident",
+      "after": ["operate"],
+      "checks": [
+        {"schema": "incident", "scope": "all", "tests": [{"test": "equals", "field": "status", "value": "closed"}, {"test": "equals", "field": "corrective_actions.completed", "value": true}, {"test": "links_to", "field": "corrective_actions.owner", "target": "person"}]}
+      ]
+    },
+    {
+      "id": "renew",
+      "title": "Review outcomes before renewal",
+      "after": ["recover", "settle"],
+      "checks": [
+        {"schema": "metric", "scope": "all", "tests": [{"test": "present", "field": "formula"}, {"test": "present", "field": "frequency"}, {"test": "present", "field": "direction"}]},
+        {"schema": "bdr", "scope": "all", "tests": [{"test": "equals", "field": "status", "value": "accepted"}, {"test": "links_to", "field": "decision_makers", "target": "person"}]}
+      ]
+    },
+    {
+      "id": "retire",
+      "title": "Check the retirement checklist and retention owner",
+      "after": ["renew"],
+      "checks": [
+        {"schema": "product-lifecycle", "scope": "all", "tests": [{"test": "present", "field": "wind_down_checklist"}]},
+        {"schema": "retention-schedule", "scope": "all", "tests": [{"test": "links_to", "field": "owner", "target": "person"}, {"test": "present", "field": "disposition"}]}
+      ]
+    },
+    {
+      "id": "transfer",
+      "title": "Locate the corporate transition record",
+      "after": ["retire"],
+      "checks": [
+        {"schema": "entity-lifecycle", "scope": "all", "tests": [{"test": "present", "field": "event"}, {"test": "present", "field": "effective_date"}, {"test": "present", "field": "document"}]}
+      ]
+    }
+  ]
+}
