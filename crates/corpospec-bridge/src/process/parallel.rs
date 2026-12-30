@@ -1,8 +1,8 @@
-//! Static pairing and replay for structured, acyclic forks and joins.
+//! Pair forks and joins on forward paths, then replay each visit.
 
 use super::{
-    BTreeMap, BTreeSet, History, Kind, PathRef, ProcessMap, ReplayError, Step, Transition, graph,
-    valid_ref,
+    BTreeMap, BTreeSet, History, Kind, PathRef, ProcessMap, ReplayError, ReplayV3, Step,
+    Transition, graph, valid_ref,
 };
 use ReplayError::Map;
 
@@ -28,21 +28,30 @@ pub fn replay_v2<'a>(
     map: &'a ProcessMap,
     history: &History<'a>,
 ) -> Result<ReplayV2<'a>, ReplayError> {
-    evaluate(map, history, 2)
+    let ReplayV3 {
+        trace, next, end, ..
+    } = evaluate(map, history, 2)?;
+    Ok(ReplayV2 { trace, next, end })
 }
 
 // A branch belongs to its innermost open fork, identified by fork and
 // outgoing flow IDs. The fork stores its parent's scope once. This keeps
 // memory linear even for deeply nested graphs and avoids path enumeration.
-type Scope<'a> = Option<(&'a str, &'a str)>;
+pub(super) type Scope<'a> = Option<(&'a str, &'a str)>;
+
+#[derive(Default)]
+pub(super) struct Layout<'a> {
+    pub joins: BTreeMap<&'a str, usize>,
+    pub branches: BTreeMap<&'a str, Scope<'a>>,
+}
 
 pub(super) fn validate<'a>(
     steps: &BTreeMap<&'a str, Step<'a>>,
     order: &[&'a str],
-) -> Result<BTreeMap<&'a str, usize>, ReplayError> {
+) -> Result<Layout<'a>, ReplayError> {
     let mut incoming = BTreeMap::<&str, Vec<Scope<'a>>>::new();
     let mut parents = BTreeMap::new();
-    let mut joins = BTreeMap::new();
+    let mut layout = Layout::default();
     for &id in order {
         let step = &steps[id];
         let scopes = incoming.remove(id).unwrap_or_default();
@@ -65,7 +74,7 @@ pub(super) fn validate<'a>(
             {
                 return Err(Map("Join every branch of a single fork exactly once."));
             }
-            joins.insert(id, scopes.len());
+            layout.joins.insert(id, scopes.len());
             parents
                 .remove(origin)
                 .ok_or(Map("Each fork must have a single join."))?
@@ -79,6 +88,7 @@ pub(super) fn validate<'a>(
             }
             scope
         };
+        layout.branches.insert(id, scope);
         if fork {
             parents.insert(id, scope);
         }
@@ -95,19 +105,21 @@ pub(super) fn validate<'a>(
     if !parents.is_empty() {
         return Err(Map("Close every fork with a matching join."));
     }
-    Ok(joins)
+    Ok(layout)
 }
 
 pub(super) fn evaluate<'a>(
     map: &'a ProcessMap,
     history: &History<'a>,
     version: u8,
-) -> Result<ReplayV2<'a>, ReplayError> {
+) -> Result<ReplayV3<'a>, ReplayError> {
     if history.version != version || history.process != &map.id || history.revision != &map.version
     {
         return Err(ReplayError::History);
     }
-    let mut graph = graph(map, version == 2)?;
+    let mut graph = graph(map, version)?;
+    let mut arrivals = BTreeMap::new();
+    let mut evidence = BTreeSet::new();
     let mut trace = Vec::new();
     let mut ready = BTreeSet::new();
     let mut end = None;
@@ -115,24 +127,27 @@ pub(super) fn evaluate<'a>(
     let mut events = history.events.iter().enumerate();
     loop {
         // Drain automatic transitions before considering the next observation.
-        // Each edge of the validated DAG is traversed at most once.
+        // Only a recorded exclusive choice can return to an earlier step.
         while let Some(node) = automatic.pop() {
             let step = &graph.steps[node];
             match step.kind {
                 Kind::ParallelGateway => {
-                    if let Some(waiting) = graph.joins.get_mut(node) {
-                        *waiting = waiting
-                            .checked_sub(1)
-                            .ok_or(Map("Unexpected join arrival."))?;
-                        if *waiting > 0 {
+                    if let Some(&required) = graph.joins.get(node) {
+                        let count = arrivals.entry(node).or_insert(0usize);
+                        *count += 1;
+                        if *count < required {
                             continue;
                         }
+                        // Rework after a join must wait for every sibling again.
+                        arrivals.remove(node);
                     }
                     automatic.extend(step.outgoing.values().copied());
                 }
                 Kind::EndEvent => end = Some(node),
                 _ => {
-                    ready.insert(node);
+                    if !ready.insert(node) {
+                        return Err(Map("The same node cannot run twice concurrently."));
+                    }
                 }
             }
         }
@@ -156,12 +171,25 @@ pub(super) fn evaluate<'a>(
         if !valid_ref(event.evidence) {
             return Err(invalid("Supply a local evidence PathRef."));
         }
+        if version == 3
+            && (event.evidence.0.len() > 256 || !evidence.insert(event.evidence.0.as_str()))
+        {
+            return Err(invalid(
+                "Use a distinct evidence PathRef up to 256 bytes for each observation.",
+            ));
+        }
         let (&flow, &target) = match (step.kind, event.flow) {
             (Kind::ExclusiveGateway, Some(id)) => step.outgoing.get_key_value(id),
             (Kind::ExclusiveGateway, None) | (_, Some(_)) => None,
             (_, None) => step.outgoing.first_key_value(),
         }
         .ok_or_else(|| invalid("Select a declared outgoing flow only at an exclusive gateway."))?;
+        if let Some(counter) = graph.rework.get_mut(flow) {
+            if counter.used >= counter.limit {
+                return Err(invalid("Rework limit reached. Record a forward decision."));
+            }
+            counter.used += 1;
+        }
         trace.push(Transition {
             node,
             role: step.role,
@@ -170,7 +198,7 @@ pub(super) fn evaluate<'a>(
         });
         automatic.push(target);
     }
-    if ready.is_empty() != end.is_some() {
+    if ready.is_empty() != end.is_some() || (end.is_some() && !arrivals.is_empty()) {
         return Err(Map(
             "The process must reach an enabled node or a terminal state.",
         ));
@@ -180,7 +208,11 @@ pub(super) fn evaluate<'a>(
         .map(|node| {
             let step = &graph.steps[node];
             let flows = if step.kind == Kind::ExclusiveGateway {
-                step.outgoing.keys().copied().collect()
+                step.outgoing
+                    .keys()
+                    .copied()
+                    .filter(|flow| graph.rework.get(flow).is_none_or(|r| r.used < r.limit))
+                    .collect()
             } else {
                 vec![]
             };
@@ -191,5 +223,10 @@ pub(super) fn evaluate<'a>(
             }
         })
         .collect();
-    Ok(ReplayV2 { trace, next, end })
+    Ok(ReplayV3 {
+        trace,
+        next,
+        end,
+        rework: graph.rework.into_values().collect(),
+    })
 }

@@ -1,5 +1,7 @@
 //! Operator-approved actions. The host owns the trust store, clock, journal
 //! and provider connection. A grant is trusted only by virtue of its source.
+pub mod provider;
+
 use crate::flow::{
     FlowError, MAX_AMOUNT,
     engine::{identifier, path_ref},
@@ -160,6 +162,31 @@ impl Action {
 }
 
 impl Settlement {
+    /// Bind the native obligation to its actual account. Other accounts and
+    /// currencies must also reconcile, including the converted gross totals.
+    pub fn verify_portfolio(
+        &self,
+        entity: &str,
+        group: &crate::group::Group,
+        portfolio: &crate::portfolio::Portfolio,
+    ) -> Result<(), crate::reconcile::Error> {
+        require(
+            portfolio.entity == entity
+                && portfolio.flow == self.group
+                && portfolio.scenario == self.scenario
+                && portfolio.stock == self.stock
+                && portfolio.accounts.iter().any(|a| {
+                    a.account == self.account
+                        && a.unit == self.unit
+                        && a.expected.iter().any(|e| {
+                            e.id == self.line && e.period == self.period && e.amount == self.amount
+                        })
+                }),
+        )?;
+        require(portfolio.reconcile_group(group)?.passed())?;
+        Ok(())
+    }
+
     /// Require every line and every period of the selected ledger to reconcile,
     /// then bind the approved action to one specific posting within that ledger.
     pub fn verify(

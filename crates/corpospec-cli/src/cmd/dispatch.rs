@@ -7,14 +7,17 @@ use std::path::PathBuf;
 #[derive(clap::Args)]
 pub struct Args {
     /// Proposed action, as a regular JSON file
-    #[arg(required_unless_present = "schema")]
+    #[arg(required_unless_present_any = ["schema", "provider_schema"])]
     action: Option<PathBuf>,
     /// Trusted operator directory containing grants, adapters and journal
-    #[arg(long, required_unless_present = "schema")]
+    #[arg(long, required_unless_present_any = ["schema", "provider_schema"])]
     control: Option<PathBuf>,
     /// Print JSON schemas for actions, grants, requests and receipts
     #[arg(long, conflicts_with_all=["action","control","execute","recover"])]
     schema: bool,
+    /// Print JSON schemas for minimal HTTPS work and confirmation records
+    #[arg(long, conflicts_with_all=["schema","action","control","execute","recover"])]
+    provider_schema: bool,
     /// Record the intent and ask the adapter to apply it once
     #[arg(long, conflicts_with = "recover")]
     execute: bool,
@@ -24,14 +27,15 @@ pub struct Args {
 }
 
 pub fn run(args: Args, format: OutputFormat) -> Result<()> {
+    let machine = match format {
+        OutputFormat::Yaml => OutputFormat::Yaml,
+        _ => OutputFormat::Json,
+    };
     if args.schema {
-        return crate::output::render(
-            &corpospec_ontology::dispatch::schemas(),
-            match format {
-                OutputFormat::Yaml => OutputFormat::Yaml,
-                _ => OutputFormat::Json,
-            },
-        );
+        return crate::output::render(&corpospec_ontology::dispatch::schemas(), machine);
+    }
+    if args.provider_schema {
+        return crate::output::render(&corpospec_ontology::dispatch::provider::schemas(), machine);
     }
     #[cfg(unix)]
     {
@@ -274,10 +278,12 @@ mod unix {
             protected(&group_file, owner)?;
             protected(&ledger_file, owner)?;
             let group = crate::cmd::group::load(&group_file)?;
-            let ledger = crate::cmd::reconcile::read_ledger(&ledger_file)?;
-            settlement
-                .verify(&action.entity, &group, &ledger)
-                .context("The required settlement did not reconcile.")?;
+            use crate::cmd::reconcile::{Statement, read_ledger};
+            match read_ledger(&ledger_file)? {
+                Statement::Single(l) => settlement.verify(&action.entity, &group, &l),
+                Statement::Portfolio(p) => settlement.verify_portfolio(&action.entity, &group, &p),
+            }
+            .context("The required settlement did not reconcile.")?;
         }
         let receipt = if args.execute || args.recover {
             Some(deliver(&root, owner, grant, args.recover)?)

@@ -1,0 +1,19 @@
+{
+  "version": 3,
+  "process": "operations/processes/rework-release",
+  "revision": "1.0.0",
+  "events": [
+    {"node": "pack", "role": "people/roles/packer", "evidence": "knowledge/artefacts/packing-42-1"},
+    {"node": "papers", "role": "people/roles/dispatcher", "evidence": "knowledge/artefacts/manifest-42-1"},
+    {"node": "weigh", "role": "people/roles/packer", "evidence": "knowledge/artefacts/weight-42-1"},
+    {"node": "inspect", "role": "people/roles/inspector", "flow": "remeasure", "evidence": "knowledge/artefacts/inspection-42-1"},
+    {"node": "weigh", "role": "people/roles/packer", "evidence": "knowledge/artefacts/weight-42-2"},
+    {"node": "inspect", "role": "people/roles/inspector", "flow": "verified", "evidence": "knowledge/artefacts/inspection-42-2"},
+    {"node": "review", "role": "people/roles/dispatcher", "flow": "repack", "evidence": "knowledge/artefacts/review-42-1"},
+    {"node": "pack", "role": "people/roles/packer", "evidence": "knowledge/artefacts/packing-42-2"},
+    {"node": "weigh", "role": "people/roles/packer", "evidence": "knowledge/artefacts/weight-42-3"},
+    {"node": "inspect", "role": "people/roles/inspector", "flow": "verified", "evidence": "knowledge/artefacts/inspection-42-3"},
+    {"node": "papers", "role": "people/roles/dispatcher", "evidence": "knowledge/artefacts/manifest-42-2"},
+    {"node": "review", "role": "people/roles/dispatcher", "flow": "dispatch", "evidence": "knowledge/artefacts/review-42-final"}
+  ]
+}

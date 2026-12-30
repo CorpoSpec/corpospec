@@ -2,7 +2,8 @@
 
 Check one case against a specific revision of an approved [process map](../../schemas/process-map.schema.json).
 Each observation cites evidence and the role recorded for that step.
-Use history version 1 for a single path or [version 2](#parallel-work-in-version-2) for independent work that must converge.
+Use history version 1 for a single path, [version 2](#parallel-work-in-version-2) for independent work that must converge,
+or [version 3](#bounded-rework-in-version-3) when a reviewer can send work back.
 
 ```sh
 cargo run --locked -p corpospec-cli -- process release.yaml events.json --format json --require-complete
@@ -136,3 +137,62 @@ All version 1 rules apply, with the following additions.
 Place a recorded decision after the join when the final evidence must identify one specific review.
 A join alone identifies no reviewer. Either sibling may arrive last.
 Rust callers use [`replay_v2`](src/process/parallel.rs) for version 2. The original `replay` entry point accepts version 1 only.
+
+## Bounded rework in version 3
+
+A reviewer can request a correction, then check the revised work before releasing it.
+The [shipment map](../../examples/flows/rework-release.yaml) allows one new measurement
+and up to two repacking requests. The [history](../../examples/flows/rework-release.json)
+records both kinds of correction.
+
+```sh
+cargo run --locked -p corpospec-cli -- process examples/flows/rework-release.yaml \
+  examples/flows/rework-release.json --format json --require-end released
+cargo test --locked -p corpospec-cli --test process_rework
+```
+
+Set the history's `version` to `3`. Reuse the version 2 observation format.
+The approved map declares each return as a sequence flow from an exclusive gateway.
+
+```yaml
+- id: repack
+  from: review
+  to: pack
+  condition: "corpospec.rework/v1:2"
+  is_message_flow: false
+```
+
+- Version 3 reserves conditions beginning with `corpospec.rework`. Use exactly
+  `corpospec.rework/v1:N` with a decimal limit from 1 through 16 and no leading zeros.
+  The marker declares a bound. Every other condition remains descriptive.
+  Record an explicit decision at the gateway even when only one choice remains.
+- Remove all marked returns to obtain a valid version 2 graph, allowing a gateway
+  with a return to have just one forward exit. Allow at most one return per gateway
+  and 32 per map. Versions 1 and 2 continue to reject cycles.
+- Return to a task on every forward route from the start to the gateway.
+  Both endpoints must be in the same parallel branch or both outside parallel work.
+  Returning within a branch preserves sibling progress. Returning from after a join
+  to before its fork repeats the entire region, including nested work and every join.
+- Count traversals of each return across the whole case. The initial task does not consume a return.
+  Starting another round of parallel work does not replenish these limits.
+  Record a distinct local evidence PathRef of at most 256 bytes for **every** observation.
+  Replay compares references only. It cannot verify the underlying evidence.
+- Limit lane, node and flow IDs to 128 bytes each. A map can contain up to 2,048
+  nodes and 8,192 flows. Supply at most 8,192 observations within the CLI file limits.
+
+The result adds a `rework` array sorted by flow ID to the version 2 report.
+Every return appears with its `flow`, `limit` and `used` count, including unused returns.
+Exhausted returns disappear from `next` and selecting one fails replay.
+Rust applications call [`replay_v3`](src/process/rework.rs).
+
+| Observations recorded | What remains |
+| --- | --- |
+| 4 | Repeat `weigh`. The first manifest remains on file. |
+| 5 | Record `inspect`. Only `verified` remains available. |
+| 7 | Repeat `pack`. The reviewer requested new packaging. |
+| 10 | Record `papers`. The first manifest cannot satisfy the new join. |
+| 12 | The shipment reached `released`. Each return was used once. |
+
+A dispatch grant must match the final observation's evidence.
+Here that is `knowledge/artefacts/review-42-final`. The earlier repacking decision
+cannot authorize delivery. The alternate end `held` completes the case without release.

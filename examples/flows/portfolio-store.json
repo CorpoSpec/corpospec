@@ -1,0 +1,66 @@
+{
+  "version": "corpospec.portfolio/v1",
+  "flow": "distribution",
+  "scenario": "current",
+  "entity": "entity/store",
+  "stock": "store--cash",
+  "unit": "USD",
+  "accounts": [
+    {
+      "account": "financials/accounts/operating",
+      "unit": "USD",
+      "expected": [
+        {"id": "sales-2", "period": 2, "amount": 8},
+        {"id": "sales-3", "period": 3, "amount": 16}
+      ],
+      "recorded": [
+        {
+          "id": "line-2", "expected_id": "sales-2", "period": 2, "amount": 8,
+          "entity": "entity/store", "account": "financials/accounts/operating", "unit": "USD",
+          "evidence": "financials/subledger/bank-transactions/102"
+        },
+        {
+          "id": "line-4", "expected_id": "sales-3", "period": 3, "amount": 8,
+          "entity": "entity/store", "account": "financials/accounts/operating", "unit": "USD",
+          "evidence": "financials/subledger/bank-transactions/104"
+        },
+        {
+          "id": "line-5", "expected_id": "sales-3", "period": 3, "amount": 8,
+          "entity": "entity/store", "account": "financials/accounts/operating", "unit": "USD",
+          "evidence": "financials/subledger/bank-transactions/105"
+        }
+      ]
+    },
+    {
+      "account": "financials/accounts/supply",
+      "unit": "EUR-cent",
+      "expected": [
+        {"id": "supply-1", "period": 1, "amount": -240},
+        {"id": "supply-2", "period": 2, "amount": -480},
+        {"id": "supply-3", "period": 3, "amount": -240}
+      ],
+      "recorded": [
+        {
+          "id": "line-1", "expected_id": "supply-1", "period": 1, "amount": -240,
+          "entity": "entity/store", "account": "financials/accounts/supply", "unit": "EUR-cent",
+          "evidence": "financials/subledger/bank-transactions/101"
+        },
+        {
+          "id": "line-3", "expected_id": "supply-2", "period": 2, "amount": -480,
+          "entity": "entity/store", "account": "financials/accounts/supply", "unit": "EUR-cent",
+          "evidence": "financials/subledger/bank-transactions/103"
+        },
+        {
+          "id": "line-6", "expected_id": "supply-3", "period": 3, "amount": -240,
+          "entity": "entity/store", "account": "financials/accounts/supply", "unit": "EUR-cent",
+          "evidence": "financials/subledger/bank-transactions/106"
+        }
+      ]
+    }
+  ],
+  "quotes": [
+    {"id": "day-1", "unit": "EUR-cent", "period": 1, "numerator": 1, "denominator": 80, "evidence": "financials/rates/001"},
+    {"id": "day-2", "unit": "EUR-cent", "period": 2, "numerator": 1, "denominator": 80, "evidence": "financials/rates/002"},
+    {"id": "day-3", "unit": "EUR-cent", "period": 3, "numerator": 1, "denominator": 80, "evidence": "financials/rates/003"}
+  ]
+}

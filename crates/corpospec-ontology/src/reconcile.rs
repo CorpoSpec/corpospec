@@ -150,7 +150,7 @@ impl Line<'_> {
     }
 }
 
-fn add(target: &mut u64, quantity: u64) -> Result<(), Error> {
+pub(crate) fn add(target: &mut u64, quantity: u64) -> Result<(), Error> {
     *target = target
         .checked_add(quantity)
         .filter(|n| *n <= MAX_AMOUNT)
@@ -221,7 +221,14 @@ impl Ledger {
                 )
             })
             .collect();
-        let lines = self.match_lines(&mut periods)?;
+        let lines = match_lines(
+            &self.entity,
+            &self.account,
+            &self.unit,
+            &self.expected,
+            &self.recorded,
+            &mut periods,
+        )?;
 
         let mut facts = BTreeMap::new();
         let runs = flow.run_with(|fact| {
@@ -254,50 +261,6 @@ impl Ledger {
             lines,
             passed,
         })
-    }
-
-    fn match_lines(&self, periods: &mut Periods) -> Result<Vec<Line<'_>>, Error> {
-        let mut lines = BTreeMap::new();
-        for row in &self.expected {
-            identifier(&row.id)?;
-            let line = Line {
-                id: &row.id,
-                expected: Some(row),
-                ..Line::default()
-            };
-            if lines.insert(&row.id, line).is_some() {
-                return Err(Invalid("duplicate expectation ID"));
-            }
-            at(periods, row.period)?.expected.post(row.amount)?;
-        }
-        let mut ids = BTreeSet::new();
-        let mut evidence = BTreeSet::new();
-        for row in &self.recorded {
-            if row.entity != self.entity || row.account != self.account || row.unit != self.unit {
-                return Err(Invalid(
-                    "recorded entity, account or unit differs from ledger scope",
-                ));
-            }
-            identifier(&row.id)?;
-            identifier(&row.expected_id)?;
-            path_ref(&row.evidence)?;
-            if !ids.insert(&row.id) || !evidence.insert(&row.evidence) {
-                return Err(Invalid("duplicate recorded ID or evidence"));
-            }
-            at(periods, row.period)?.recorded.post(row.amount)?;
-            lines
-                .entry(&row.expected_id)
-                .or_insert_with(|| Line {
-                    id: &row.expected_id,
-                    ..Line::default()
-                })
-                .recorded
-                .push(row);
-        }
-        for line in lines.values_mut() {
-            line.compare();
-        }
-        Ok(lines.into_values().collect())
     }
 
     // Closing deltas can hide equal purchases and receipts. Reconstruct both
@@ -349,6 +312,57 @@ impl Ledger {
         }
         Ok(())
     }
+}
+
+pub(crate) fn match_lines<'a>(
+    entity: &str,
+    account: &str,
+    unit: &str,
+    expected: &'a [Expected],
+    recorded: &'a [Recorded],
+    periods: &mut Periods,
+) -> Result<Vec<Line<'a>>, Error> {
+    let mut lines = BTreeMap::new();
+    for row in expected {
+        identifier(&row.id)?;
+        let line = Line {
+            id: &row.id,
+            expected: Some(row),
+            ..Line::default()
+        };
+        if lines.insert(&row.id, line).is_some() {
+            return Err(Invalid("duplicate expectation ID"));
+        }
+        at(periods, row.period)?.expected.post(row.amount)?;
+    }
+    let mut ids = BTreeSet::new();
+    let mut evidence = BTreeSet::new();
+    for row in recorded {
+        if row.entity != entity || row.account != account || row.unit != unit {
+            return Err(Invalid(
+                "recorded entity, account or unit differs from ledger scope",
+            ));
+        }
+        identifier(&row.id)?;
+        identifier(&row.expected_id)?;
+        path_ref(&row.evidence)?;
+        if !ids.insert(&row.id) || !evidence.insert(&row.evidence) {
+            return Err(Invalid("duplicate recorded ID or evidence"));
+        }
+        at(periods, row.period)?.recorded.post(row.amount)?;
+        lines
+            .entry(&row.expected_id)
+            .or_insert_with(|| Line {
+                id: &row.expected_id,
+                ..Line::default()
+            })
+            .recorded
+            .push(row);
+    }
+    for line in lines.values_mut() {
+        line.compare();
+    }
+    Ok(lines.into_values().collect())
 }
 
 /// Structural JSON Schema for the ledger profile.

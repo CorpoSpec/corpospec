@@ -3,7 +3,8 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, ensure};
-use corpospec_ontology::reconcile::{self, Difference, Ledger, Report, Totals};
+use corpospec_ontology::portfolio::{self, Portfolio};
+use corpospec_ontology::reconcile::{self, Difference, Ledger, Line, Period, Report, Totals};
 
 use super::flow::{facts::Repository, load};
 use crate::output::{self, OutputFormat};
@@ -11,10 +12,10 @@ use crate::output::{self, OutputFormat};
 #[derive(clap::Args)]
 pub struct Args {
     /// Flow program (JSON). Use - to read either input from standard input
-    #[arg(required_unless_present = "schema")]
+    #[arg(required_unless_present_any = ["schema", "portfolio_schema"])]
     program: Option<PathBuf>,
-    /// Expected and recorded transactions (JSON)
-    #[arg(required_unless_present = "schema")]
+    /// Single ledger or multi-account portfolio (JSON)
+    #[arg(required_unless_present_any = ["schema", "portfolio_schema"])]
     ledger: Option<PathBuf>,
     /// Company directory for the flow's local data bindings
     #[arg(long, default_value = ".corpospec")]
@@ -22,9 +23,17 @@ pub struct Args {
     /// Print the ledger schema (JSON by default)
     #[arg(long, conflicts_with_all = ["program", "ledger"])]
     schema: bool,
+    /// Print the multi-account and currency portfolio schema
+    #[arg(long, conflicts_with_all = ["program", "ledger", "schema"])]
+    portfolio_schema: bool,
 }
 
-pub(super) fn read_ledger(path: &Path) -> Result<Ledger> {
+pub(super) enum Statement {
+    Single(Ledger),
+    Portfolio(Portfolio),
+}
+
+pub(super) fn read_ledger(path: &Path) -> Result<Statement> {
     const MAX: u64 = 1024 * 1024;
     let input: Box<dyn Read> = if path == Path::new("-") {
         Box::new(io::stdin().lock())
@@ -41,24 +50,38 @@ pub(super) fn read_ledger(path: &Path) -> Result<Ledger> {
         .read_to_end(&mut bytes)
         .context("Cannot read the ledger.")?;
     ensure!(u64::try_from(size)? <= MAX, "The ledger exceeds 1 MiB.");
-    let ledger = serde_json::from_slice(&bytes).map_err(|e| anyhow!(
-        "Invalid ledger at line {}, column {}. Check the fields against 'corpospec reconcile --schema'.",
-        e.line(), e.column()
-    ))?;
-    let value = serde_json::from_slice(&bytes)?;
-    corpospec_validate::schemas::validate_profile::<Ledger>(&value).map_err(|msg| anyhow!(msg))?;
-    Ok(ledger)
+    let invalid = |e: serde_json::Error| {
+        anyhow!(
+            "Invalid ledger at line {}, column {}. Check 'corpospec reconcile --schema' or '--portfolio-schema'.",
+            e.line(),
+            e.column()
+        )
+    };
+    // Select the contract before decoding the original bytes. Decoding the
+    // Value alone would discard duplicated fields, including the version.
+    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(invalid)?;
+    use corpospec_validate::schemas::validate_profile;
+    if value["version"] == "corpospec.portfolio/v1" {
+        let portfolio = serde_json::from_slice(&bytes).map_err(invalid)?;
+        validate_profile::<Portfolio>(&value).map_err(|msg| anyhow!(msg))?;
+        Ok(Statement::Portfolio(portfolio))
+    } else {
+        let ledger = serde_json::from_slice(&bytes).map_err(invalid)?;
+        validate_profile::<Ledger>(&value).map_err(|msg| anyhow!(msg))?;
+        Ok(Statement::Single(ledger))
+    }
 }
 
 pub fn run(args: Args, format: OutputFormat) -> Result<()> {
+    let machine = match format {
+        OutputFormat::Yaml => OutputFormat::Yaml,
+        _ => OutputFormat::Json,
+    };
+    if args.portfolio_schema {
+        return output::render(&portfolio::schema(), machine);
+    }
     if args.schema {
-        return output::render(
-            &reconcile::schema(),
-            match format {
-                OutputFormat::Yaml => OutputFormat::Yaml,
-                _ => OutputFormat::Json,
-            },
-        );
+        return output::render(&reconcile::schema(), machine);
     }
     let program = args.program.context("Supply a flow program.")?;
     let ledger = args.ledger.context("Supply a ledger.")?;
@@ -69,14 +92,27 @@ pub fn run(args: Args, format: OutputFormat) -> Result<()> {
     let ledger = read_ledger(&ledger)?;
     let model = load(&program)?;
     let mut repository = Repository::new(&args.corpospec_dir);
-    let report = ledger.reconcile_with(&model, |fact| {
+    let resolve = |fact: &corpospec_ontology::flow::Fact| {
         repository
             .resolve(&fact.document, &fact.pointer)
             .map_err(|e| e.to_string())
-    })?;
-    match format {
-        OutputFormat::Text => print_text(&report),
-        _ => output::render(&report, format)?,
+    };
+    match ledger {
+        Statement::Single(l) => render(&l.reconcile_with(&model, resolve)?, format),
+        Statement::Portfolio(p) => render_portfolio(&p.reconcile_with(&model, resolve)?, format),
+    }
+}
+
+pub(super) fn render(report: &Report<'_>, format: OutputFormat) -> Result<()> {
+    if matches!(format, OutputFormat::Text) {
+        println!(
+            "{} / {}  {}  {}  {} ({})",
+            report.flow, report.scenario, report.entity, report.account, report.stock, report.unit
+        );
+        print_periods(&report.period_unit, &report.periods);
+        print_lines(&report.lines);
+    } else {
+        output::render(report, format)?;
     }
     ensure!(
         report.passed(),
@@ -85,17 +121,51 @@ pub fn run(args: Args, format: OutputFormat) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn print_text(report: &Report<'_>) {
-    println!(
-        "{} / {}  {}  {}  {} ({})",
-        report.flow, report.scenario, report.entity, report.account, report.stock, report.unit
+pub(super) fn render_portfolio(report: &portfolio::Report<'_>, format: OutputFormat) -> Result<()> {
+    if matches!(format, OutputFormat::Text) {
+        println!(
+            "{} / {}  {}  {} ({})",
+            report.flow, report.scenario, report.entity, report.stock, report.unit
+        );
+        print_periods(&report.period_unit, &report.periods);
+        for account in &report.accounts {
+            println!(
+                "{} ({})  {}",
+                account.account,
+                account.unit,
+                if account.passed() {
+                    "matched"
+                } else {
+                    "mismatch"
+                }
+            );
+            for period in &account.periods {
+                if !period.rounding.is_empty() {
+                    println!(
+                        "  Period {} has rounded conversions. Inspect the JSON report.",
+                        period.period
+                    );
+                }
+            }
+            print_lines(&account.lines);
+        }
+    } else {
+        output::render(report, format)?;
+    }
+    ensure!(
+        report.passed(),
+        "Check native postings, conversion and projected movements."
     );
+    Ok(())
+}
+
+fn print_periods(unit: &str, periods: &[Period]) {
     let gross = |t: &Totals| format!("+{} -{}", t.inflow, t.outflow);
     println!(
         "{:<8} {:>18} {:>18} {:>18}",
-        report.period_unit, "Projected", "Expected", "Recorded"
+        unit, "Projected", "Expected", "Recorded"
     );
-    for p in &report.periods {
+    for p in periods {
         println!(
             "{:<8} {:>18} {:>18} {:>18}{}",
             p.period,
@@ -109,8 +179,11 @@ pub(super) fn print_text(report: &Report<'_>) {
             }
         );
     }
+}
+
+fn print_lines(lines: &[Line<'_>]) {
     let mut matched = 0;
-    for line in &report.lines {
+    for line in lines {
         if line.differences.is_empty() {
             matched += 1;
             continue;
@@ -143,6 +216,6 @@ pub(super) fn print_text(report: &Report<'_>) {
     println!(
         "Matched {} of {} transaction references.",
         matched,
-        report.lines.len()
+        lines.len()
     );
 }

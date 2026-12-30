@@ -3,7 +3,9 @@ use std::io::Read;
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, ensure};
-use corpospec_bridge::process::{Enabled, Event, History, ReplayV2, State, replay, replay_v2};
+use corpospec_bridge::process::{
+    Enabled, Event, History, ReplayV3, State, replay, replay_v2, replay_v3,
+};
 use corpospec_types::common::{PathRef, Semver};
 use corpospec_types::process_map::ProcessMap;
 use corpospec_validate::{layers::layer2_schema_validation, schemas::all_schemas};
@@ -93,7 +95,7 @@ fn read_log(path: &Path) -> Result<Log> {
         .map_err(|_| anyhow!("Check history fields, types and duplicate keys."))
 }
 
-fn evaluate<'a>(map: &'a ProcessMap, log: &'a Log) -> Result<ReplayV2<'a>> {
+fn evaluate<'a>(map: &'a ProcessMap, log: &'a Log) -> Result<ReplayV3<'a>> {
     let history = History {
         version: log.version,
         process: &log.process,
@@ -109,18 +111,25 @@ fn evaluate<'a>(map: &'a ProcessMap, log: &'a Log) -> Result<ReplayV2<'a>> {
             })
             .collect(),
     };
-    if log.version == 2 {
-        return replay_v2(map, &history).map_err(Into::into);
+    if log.version == 3 {
+        return replay_v3(map, &history).map_err(Into::into);
     }
-    let result = replay(map, &history)?;
-    let (next, end) = match result.state {
-        State::Pending { node, role, flows } => (vec![Enabled { node, role, flows }], None),
-        State::Complete { end } => (vec![], Some(end)),
+    let (trace, next, end) = if log.version == 2 {
+        let result = replay_v2(map, &history)?;
+        (result.trace, result.next, result.end)
+    } else {
+        let result = replay(map, &history)?;
+        let (next, end) = match result.state {
+            State::Pending { node, role, flows } => (vec![Enabled { node, role, flows }], None),
+            State::Complete { end } => (vec![], Some(end)),
+        };
+        (result.trace, next, end)
     };
-    Ok(ReplayV2 {
-        trace: result.trace,
+    Ok(ReplayV3 {
+        trace,
         next,
         end,
+        rework: vec![],
     })
 }
 
@@ -173,6 +182,9 @@ pub fn run(
                     step.node, step.role.0, step.evidence.0, step.flow
                 );
             }
+            for count in &result.rework {
+                println!("Rework  {}  {} of {}", count.flow, count.used, count.limit);
+            }
             for Enabled { node, role, flows } in &result.next {
                 println!("Next  {node}  {}", role.0);
                 if !flows.is_empty() {
@@ -201,13 +213,24 @@ pub fn run(
             } else {
                 Value::Array(next)
             };
-            output::render(
-                &json!({
-                    "version": log.version, "process": map.id, "revision": map.version,
-                    "status":status, "trace":trace, "next":next, "end":result.end
-                }),
-                format,
-            )?;
+            let mut report = json!({
+                "version": log.version, "process": map.id, "revision": map.version,
+                "status":status, "trace":trace, "next":next, "end":result.end
+            });
+            if log.version == 3 {
+                report["rework"] = Value::Array(
+                    result
+                        .rework
+                        .iter()
+                        .map(|count| {
+                            json!({
+                                "flow":count.flow,"limit":count.limit,"used":count.used
+                            })
+                        })
+                        .collect(),
+                );
+            }
+            output::render(&report, format)?;
         }
     }
     ensure!(

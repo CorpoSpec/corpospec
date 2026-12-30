@@ -1,0 +1,38 @@
+id: operations/processes/rework-release
+entity: entity/store
+name: Correct a shipment before release
+description: Recheck the weight or repack and repeat both controls before dispatch.
+status: approved
+owner: people/team/supervisor
+version: 1.0.0
+lanes:
+  - {id: shipping, label: Shipping, role: people/roles/dispatcher}
+  - {id: quality, label: Inspection, role: people/roles/inspector}
+  - {id: warehouse, label: Warehouse, role: people/roles/packer}
+nodes:
+  - {id: start, label: Order received, kind: start_event, lane: shipping}
+  - {id: pack, label: Pack shipment, kind: manual_task, lane: warehouse}
+  - {id: checks, label: Start both controls, kind: parallel_gateway, lane: shipping}
+  - {id: papers, label: Prepare manifest, kind: user_task, lane: shipping}
+  - {id: weigh, label: Measure weight, kind: manual_task, lane: warehouse}
+  - {id: inspect, label: Verify measurement, kind: exclusive_gateway, lane: quality}
+  - {id: checked, label: Receive manifest and verified weight, kind: parallel_gateway, lane: shipping}
+  - {id: review, label: Route shipment, kind: exclusive_gateway, lane: shipping}
+  - {id: released, label: Ready to ship, kind: end_event, lane: shipping}
+  - {id: held, label: Escalated, kind: end_event, lane: shipping}
+flows:
+  - {id: begin, from: start, to: pack, is_message_flow: false}
+  - {id: packed, from: pack, to: checks, is_message_flow: false}
+  - {id: documents, from: checks, to: papers, is_message_flow: false}
+  - {id: weight, from: checks, to: weigh, is_message_flow: false}
+  - {id: filed, from: papers, to: checked, is_message_flow: false}
+  - {id: measured, from: weigh, to: inspect, is_message_flow: false}
+  - {id: remeasure, from: inspect, to: weigh, condition: "corpospec.rework/v1:1", is_message_flow: false}
+  - {id: verified, from: inspect, to: checked, is_message_flow: false}
+  - {id: ready, from: checked, to: review, is_message_flow: false}
+  - {id: repack, from: review, to: pack, condition: "corpospec.rework/v1:2", is_message_flow: false}
+  - {id: dispatch, from: review, to: released, is_message_flow: false}
+  - {id: escalate, from: review, to: held, is_message_flow: false}
+control_basis: Shipment inspection and manifest review
+last_modeled_on: "2026-03-01"
+next_review_due: "2027-03-01"
