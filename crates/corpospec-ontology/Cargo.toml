@@ -1,0 +1,27 @@
+[package]
+name = "corpospec-ontology"
+description = "CorpoSpec ontology computation: financial simulation, runway / dilution maths, divergence detection, cross-pillar consistency checks, compliance readiness."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["finance", "simulation"]
+readme = "README.md"
+
+[features]
+default = []
+schema = ["schemars"]
+ts = ["ts-rs"]
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+schemars = { workspace = true, optional = true }
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true

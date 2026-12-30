@@ -1,9 +1,42 @@
 # CorpoSpec
 
-CorpoSpec is an open standard for describing a company with versioned, machine-readable documents.
+CorpoSpec describes a company with versioned, machine-readable documents.
+This workspace contains the Rust reference implementation, [JSON Schemas](schemas/)
+and two [example companies](examples/). The [specification](https://corpospec.com/spec/)
+and [published versions](https://corpospec.com/schemas/) are available on CorpoSpec.com.
 
-- [Read the specification](https://corpospec.com/spec/)
-- [Browse published JSON Schemas](https://corpospec.com/schemas/)
-- [Explore the ACME example](https://corpospec.com/example/)
+## Try it
 
-The reference implementation is available under the [Apache License 2.0](LICENSE).
+With Rust installed, run these commands from a checkout of this repository.
+
+```sh
+cargo run --locked -p corpospec-validate -- validate . --corpospec-dir examples/acme
+cargo run --locked -p corpospec-cli -- tree . --corpospec-dir examples/creator-acme
+cargo install --locked --path crates/corpospec-validate
+```
+
+Run `corpospec-validate validate .` in a repository with a `.corpospec/manifest.yaml`.
+Validation reads local files. Keep real company records, validation output and reports private.
+
+## Workspace
+
+| Crate | Purpose |
+| --- | --- |
+| [corpospec-types](crates/corpospec-types/) | Rust data models, document registry and TypeScript exports |
+| [corpospec-validate](crates/corpospec-validate/) | Validator and JSON Schema generator |
+| [corpospec-ontology](crates/corpospec-ontology/) | Financial and consistency calculations |
+| [corpospec-bridge](crates/corpospec-bridge/) | Conversion between document types and calculations |
+| [corpospec-report](crates/corpospec-report/) | Typst reports and field coverage |
+| [corpospec-cli](crates/corpospec-cli/) | The `corpospec` command |
+| [corpospec-tui](crates/corpospec-tui/) | Terminal interface |
+
+See [Contributing](CONTRIBUTING.md) to run checks, propose changes or prepare a schema release.
+
+## Licenses and fixtures
+
+The implementation and schema definitions use the [Apache License 2.0](LICENSE).
+The ACME and Creator ACME fixtures come from the [public example collection](https://github.com/CorpoSpec/corpospec.com/tree/5c197b5ab662c6a400375ab7751c984ae01abb9d/content/examples)
+under the [MIT license](examples/LICENSE). Bundled fonts have their own
+[report](crates/corpospec-report/README.md#license) and example notices
+([Inter](examples/Inter-LICENSE.txt), [JetBrains Mono](examples/JetBrainsMono-OFL.txt),
+[Plus Jakarta Sans](examples/acme/brand/fonts/PlusJakartaSans/OFL.txt)).

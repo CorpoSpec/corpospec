@@ -1,0 +1,48 @@
+name: Check CorpoSpec
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain and PDF renderer
+        run: |
+          rustup show active-toolchain
+          curl -fsSL --retry 3 https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-unknown-linux-musl.tar.xz -o "$RUNNER_TEMP/typst.tar.xz"
+          cd "$RUNNER_TEMP"
+          echo "a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c  typst.tar.xz" | sha256sum -c -
+          tar -xJf typst.tar.xz typst-x86_64-unknown-linux-musl/typst
+          echo "$RUNNER_TEMP/typst-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      - name: Verify the workspace, examples and schemas
+        run: CI=true scripts/check.sh
+      - name: Build versioned schema archive
+        if: github.ref_type == 'tag'
+        run: python3 scripts/release.py --tag "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: schemas-${{ github.ref_name }}
+          path: |
+            dist/corpospec-schemas-*.tar.gz
+            dist/corpospec-schemas-*.tar.gz.sha256
+          if-no-files-found: error

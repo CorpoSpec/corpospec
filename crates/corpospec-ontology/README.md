@@ -1,0 +1,26 @@
+# corpospec-ontology
+
+Computation library for [CorpoSpec](https://corpospec.com) Company as Code
+data. Pure functions over typed inputs — no I/O.
+
+Capabilities:
+
+- **Financial simulation** — monthly projections under a baseline plus
+  parameterised events (hire, raise, churn, price change).
+- **Runway** — static + dynamic runway, three-/six-/twelve-month cash
+  milestones, profitability gauge.
+- **Dilution** — pre-/post-money cap-table delta from a round, option
+  pool refresh, founder dilution path.
+- **Divergence** — projected vs. actual delta detection with
+  configurable thresholds and severities.
+- **Consistency** — cross-pillar findings (financial integrity, OKR
+  confidence, brand contrast, market funnel ordering).
+- **Compliance** — SOC 2 / GDPR readiness checker over a file-path
+  evidence index.
+
+The bridge crate (`corpospec-bridge`) translates the CorpoSpec data
+types into the input shapes consumed here.
+
+## License
+
+Apache-2.0. See [LICENSE](../../LICENSE) at the workspace root.

@@ -1,0 +1,40 @@
+[package]
+name = "corpospec-report"
+description = "Generate PDF briefings from CorpoSpec records using Typst templates."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["command-line-utilities", "rendering"]
+readme = "README.md"
+# Include templates, fonts and their licenses so the
+# published `.crate` tarball is self-contained and `corpospec-report
+# generate` works straight from `cargo install`. Excluding these
+# would mean every consumer has to provide their own template /
+# font path.
+include = [
+    "src/**/*.rs",
+    "template/**",
+    "fonts/**",
+    "Cargo.toml",
+    "README.md",
+]
+
+[dependencies]
+corpospec-types = { workspace = true, features = ["schema"] }
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+schemars.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+colored.workspace = true
+glob.workspace = true
+regex.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+tempfile.workspace = true

@@ -1,0 +1,28 @@
+[package]
+name = "corpospec-tui"
+description = "Ratatui-based terminal UI for browsing CorpoSpec Company-as-Code repositories — dashboards for entity, financials, equity, governance, plus simulation / runway / dilution / compliance / consistency analytics."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["command-line-interface", "visualization"]
+readme = "README.md"
+
+[lib]
+name = "corpospec_tui"
+path = "src/lib.rs"
+
+[dependencies]
+corpospec-types.workspace = true
+corpospec-ontology.workspace = true
+corpospec-validate.workspace = true
+corpospec-report.workspace = true
+corpospec-bridge.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
