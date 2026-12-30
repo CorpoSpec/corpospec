@@ -1,0 +1,63 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/corpospec-types",
+    "crates/corpospec-ontology",
+    "crates/corpospec-validate",
+    "crates/corpospec-report",
+    "crates/corpospec-bridge",
+    "crates/corpospec-tui",
+    "crates/corpospec-cli",
+]
+
+[workspace.package]
+version = "0.18.2"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+repository = "https://github.com/CorpoSpec/corpospec"
+homepage = "https://corpospec.com"
+authors = ["The CorpoSpec authors"]
+keywords = ["corpospec", "company-as-code", "governance", "schema", "yaml"]
+
+[workspace.dependencies]
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# yaml_serde maintains the serde_yaml API on a maintained libyaml port.
+serde_yaml = { package = "yaml_serde", version = "0.10.7" }
+
+# Error handling
+anyhow = "1"
+thiserror = "2"
+
+# Schema
+schemars = "1"
+jsonschema = "0.67"
+
+# TypeScript bindings
+ts-rs = { version = "12", features = ["serde-json-impl"] }
+
+# CLI / TUI
+clap = { version = "4", features = ["derive"] }
+colored = "3"
+ratatui = "0.30"
+crossterm = "0.29"
+
+# Utilities
+glob = "0.3"
+chrono = "0.4"
+regex = "1"
+tempfile = "3"
+
+# Dev
+assert_cmd = "2"
+predicates = "3"
+
+# Internal
+corpospec-types = { path = "crates/corpospec-types", version = "=0.18.2" }
+corpospec-ontology = { path = "crates/corpospec-ontology", version = "=0.18.2" }
+corpospec-validate = { path = "crates/corpospec-validate", version = "=0.18.2" }
+corpospec-report = { path = "crates/corpospec-report", version = "=0.18.2" }
+corpospec-bridge = { path = "crates/corpospec-bridge", version = "=0.18.2" }
+corpospec-tui = { path = "crates/corpospec-tui", version = "=0.18.2" }

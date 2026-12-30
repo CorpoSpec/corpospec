@@ -1,0 +1,702 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use colored::Colorize;
+
+use crate::config::ReportConfig;
+use crate::error::{ReportError, ReportResult as Result};
+use crate::loader;
+
+fn bail<T>(message: impl Into<String>) -> Result<T> {
+    Err(ReportError::Message(message.into()))
+}
+
+pub fn run_generate(
+    root: &Path,
+    output: &Path,
+    template_dir: Option<&Path>,
+    font_path: Option<&Path>,
+    quiet: bool,
+    config: &ReportConfig,
+    corpospec_dir_name: Option<&str>,
+) -> Result<()> {
+    let dir_name = corpospec_dir_name.unwrap_or(".corpospec");
+    let corpospec_dir = root.join(dir_name);
+    if !quiet {
+        println!(
+            "{} Loading CorpoSpec data from {}",
+            ">>".cyan(),
+            corpospec_dir.display()
+        );
+    }
+
+    let mut data = loader::load_company_data(&corpospec_dir)?;
+
+    // Apply period filter if specified
+    if let Some(period) = &config.period {
+        if !quiet {
+            println!("{} Filtering data for period {}", ">>".cyan(), period);
+        }
+        data = loader::filter_by_period(data, period)?;
+    }
+
+    // Determine template directory
+    let template_path = match template_dir {
+        Some(p) => p.to_path_buf(),
+        None => find_template_dir()?,
+    };
+
+    if !quiet {
+        println!(
+            "{} Using template from {}",
+            ">>".cyan(),
+            template_path.display()
+        );
+        println!(
+            "{} Profile: {}, Sections: {}",
+            ">>".cyan(),
+            config.profile,
+            config.sections.len()
+        );
+    }
+
+    // Create temp directory, copy templates, write data
+    let tmp = tempfile::tempdir().map_err(|source| {
+        ReportError::io("creating temp directory at", std::env::temp_dir(), source)
+    })?;
+    let tmp_path = tmp.path();
+
+    copy_dir_recursive(&template_path, tmp_path)?;
+
+    // Serialize company data and inject report_config
+    let mut data_value = serde_json::to_value(&data)?;
+    let config_value = serde_json::to_value(config)?;
+    if let Some(obj) = data_value.as_object_mut() {
+        obj.insert("report_config".to_string(), config_value);
+    }
+
+    let data_json = serde_json::to_string_pretty(&data_value)?;
+    let data_path = tmp_path.join("data.json");
+    std::fs::write(&data_path, &data_json)
+        .map_err(|source| ReportError::io("writing", &data_path, source))?;
+
+    // Run typst compile
+    if !quiet {
+        println!("{} Compiling PDF with Typst", ">>".cyan());
+    }
+
+    let resolved_font_path = font_path
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| corpospec_dir.join("brand/fonts"));
+    let resolved_font_path =
+        std::fs::canonicalize(&resolved_font_path).unwrap_or(resolved_font_path);
+
+    let mut typst_args = vec![
+        "compile".to_string(),
+        "main.typ".to_string(),
+        "output.pdf".to_string(),
+    ];
+    if resolved_font_path.exists() {
+        if !quiet {
+            println!(
+                "{} Using fonts from {}",
+                ">>".cyan(),
+                resolved_font_path.display()
+            );
+        }
+        typst_args.push("--font-path".to_string());
+        typst_args.push(resolved_font_path.to_string_lossy().to_string());
+    } else {
+        eprintln!(
+            "warning: font path {} does not exist — PDF will use fallback fonts",
+            resolved_font_path.display()
+        );
+    }
+
+    // Always load the default font bundle (Inter, Space Grotesk,
+    // JetBrains Mono) as a second font-path. Corpospec-declared families win
+    // when present because Typst resolves by name; the defaults only fire for
+    // roles the corpospec does not ship (typically `mono` for B2C brands).
+    // Prevents Typst from silently falling back to a generic serif.
+    match find_default_fonts_dir() {
+        Ok(defaults) => {
+            if !quiet {
+                println!(
+                    "{} Loading default font bundle from {}",
+                    ">>".cyan(),
+                    defaults.display()
+                );
+            }
+            typst_args.push("--font-path".to_string());
+            typst_args.push(defaults.to_string_lossy().to_string());
+        }
+        Err(err) => {
+            eprintln!(
+                "warning: default font bundle unavailable ({}) — fallback roles may render as serif",
+                err
+            );
+        }
+    }
+
+    let typst_output = Command::new("typst")
+        .args(&typst_args)
+        .current_dir(tmp_path)
+        .output()
+        .map_err(|source| {
+            ReportError::io(
+                "running typst compile — is typst installed?",
+                tmp_path,
+                source,
+            )
+        })?;
+
+    if !typst_output.status.success() {
+        let stderr = String::from_utf8_lossy(&typst_output.stderr)
+            .trim()
+            .to_string();
+        return Err(ReportError::TypstCompile { stderr });
+    }
+
+    // Surface Typst warnings (font fallbacks, missing glyphs, etc.)
+    if !typst_output.stderr.is_empty() {
+        let stderr = String::from_utf8_lossy(&typst_output.stderr);
+        eprintln!("typst: {}", stderr.trim());
+    }
+
+    // Copy output
+    let generated = tmp_path.join("output.pdf");
+    std::fs::copy(&generated, output)
+        .map_err(|source| ReportError::io("copying PDF to", output, source))?;
+
+    let size = std::fs::metadata(output)
+        .map_err(|source| ReportError::io("stat", output, source))?
+        .len();
+    if !quiet {
+        println!(
+            "{} Generated {} ({:.1} KB)",
+            "ok".green().bold(),
+            output.display(),
+            size as f64 / 1024.0
+        );
+    }
+
+    Ok(())
+}
+
+pub fn find_template_dir() -> Result<PathBuf> {
+    // 1. Explicit override via environment variable (highest priority)
+    if let Ok(dir) = std::env::var("CORPOSPEC_REPORT_TEMPLATE_DIR") {
+        let candidate = PathBuf::from(&dir);
+        if candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+
+    // 2. Relative to the binary
+    if let Ok(exe) = std::env::current_exe() {
+        let candidate = exe.parent().unwrap_or(Path::new(".")).join("template");
+        if candidate.exists() {
+            return Ok(candidate);
+        }
+        // Try up from target/release or target/debug
+        let candidate = exe
+            .ancestors()
+            .nth(3)
+            .map(|p| p.join("template"))
+            .unwrap_or_default();
+        if candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+
+    // 3. Current directory
+    let candidate = PathBuf::from("template");
+    if candidate.exists() {
+        return Ok(candidate);
+    }
+
+    // 4. Well-known system path
+    let candidate = PathBuf::from("/usr/share/corpospec-report/template");
+    if candidate.exists() {
+        return Ok(candidate);
+    }
+
+    // 5. Compile-time fallback: resolve relative to the crate source directory
+    let candidate = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("template");
+    if candidate.exists() {
+        return Ok(candidate);
+    }
+
+    bail(
+        "cannot find template directory. Set CORPOSPEC_REPORT_TEMPLATE_DIR or use --template-dir to specify it.",
+    )
+}
+
+/// Locate the default font bundle shipped with the crate.
+/// Mirrors `find_template_dir` probing order so binary, cwd, system installs,
+/// and cargo-run all resolve without configuration.
+pub fn find_default_fonts_dir() -> Result<PathBuf> {
+    if let Ok(dir) = std::env::var("CORPOSPEC_REPORT_FONTS_DIR") {
+        let candidate = PathBuf::from(&dir);
+        if candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+
+    if let Ok(exe) = std::env::current_exe() {
+        let candidate = exe.parent().unwrap_or(Path::new(".")).join("fonts");
+        if candidate.exists() {
+            return Ok(candidate);
+        }
+        let candidate = exe
+            .ancestors()
+            .nth(3)
+            .map(|p| p.join("fonts"))
+            .unwrap_or_default();
+        if candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+
+    let candidate = PathBuf::from("fonts");
+    if candidate.exists() {
+        return Ok(candidate);
+    }
+
+    let candidate = PathBuf::from("/usr/share/corpospec-report/fonts");
+    if candidate.exists() {
+        return Ok(candidate);
+    }
+
+    let candidate = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fonts");
+    if candidate.exists() {
+        return Ok(candidate);
+    }
+
+    bail(
+        "cannot find default fonts directory. Set CORPOSPEC_REPORT_FONTS_DIR or reinstall the corpospec-report crate with its bundled font files.",
+    )
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(src).map_err(|source| ReportError::io("reading", src, source))? {
+        let entry = entry?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+
+        if src_path.is_dir() {
+            std::fs::create_dir_all(&dst_path)
+                .map_err(|source| ReportError::io("creating directory", &dst_path, source))?;
+            copy_dir_recursive(&src_path, &dst_path)?;
+        } else {
+            std::fs::copy(&src_path, &dst_path)
+                .map_err(|source| ReportError::io("copying", &dst_path, source))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{ReportConfig, ReportProfile};
+    use crate::testenv::{company_dir, examples_root, missing_prerequisite};
+    use std::process::Command as StdCommand;
+
+    /// Whether a `typst` binary is on `$PATH`.
+    ///
+    /// A `false` return is routed through
+    /// [`missing_prerequisite`](crate::testenv::missing_prerequisite), so it
+    /// hard-fails under `CI` and only skips on a developer machine.
+    fn typst_available() -> bool {
+        let available = StdCommand::new("typst")
+            .arg("--version")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !available {
+            missing_prerequisite("the typst binary");
+        }
+        available
+    }
+
+    /// The report bundles Inter, Space
+    /// Grotesk, and JetBrains Mono so Typst can resolve the default-role
+    /// fallbacks declared in theme.typ even when the corpospec under report
+    /// omits a role (typically `mono`).
+    #[test]
+    fn find_default_fonts_dir_returns_bundled_families() {
+        let dir = find_default_fonts_dir().expect("default fonts directory should be found");
+        let bundle = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts");
+        for (family, notice) in [
+            ("Inter", "LICENSE.txt"),
+            ("SpaceGrotesk", "OFL.txt"),
+            ("JetBrainsMono", "OFL.txt"),
+        ] {
+            let font = dir.join(family).join(format!("{family}-Regular.ttf"));
+            assert!(font.is_file(), "missing {}", font.display());
+            let license = std::fs::read_to_string(bundle.join(family).join(notice))
+                .expect("bundled fonts require an accompanying license");
+            assert!(
+                license.contains("SIL OPEN FONT LICENSE Version 1.1"),
+                "{family}"
+            );
+        }
+    }
+
+    /// A missing monospace role falls back to the bundled JetBrains Mono.
+    #[test]
+    fn e2e_generate_succeeds_when_corpospec_omits_mono_role() {
+        if !typst_available() {
+            return;
+        }
+        // Modify a disposable copy to exercise the bundled monospace fallback.
+        let source = examples_root().join("acme");
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().to_path_buf();
+        let cloned = root.join(".corpospec");
+        std::fs::create_dir_all(&cloned).unwrap();
+        copy_dir_recursive(&source, &cloned).unwrap();
+
+        let typo_path = cloned.join("brand/typography.yaml");
+        let typo_raw = std::fs::read_to_string(&typo_path).unwrap();
+        let mut typo: serde_yaml::Value = serde_yaml::from_str(&typo_raw).unwrap();
+        if let Some(families) = typo.get_mut("families").and_then(|v| v.as_sequence_mut()) {
+            families.retain(|family| {
+                let roles = family
+                    .get("roles")
+                    .and_then(|r| r.as_sequence())
+                    .cloned()
+                    .unwrap_or_default();
+                !roles
+                    .iter()
+                    .any(|r| r.as_str().is_some_and(|s| s == "mono"))
+            });
+        }
+        std::fs::write(&typo_path, serde_yaml::to_string(&typo).unwrap()).unwrap();
+
+        let output_path = root.join("report.pdf");
+        let config = ReportConfig::from_profile(ReportProfile::FounderBriefing);
+        run_generate(&root, &output_path, None, None, true, &config, None)
+            .expect("report must generate even when the corpospec omits mono role");
+
+        let bytes = std::fs::read(&output_path).unwrap();
+        assert_eq!(&bytes[..5], b"%PDF-");
+        assert!(bytes.len() > 2048);
+    }
+
+    /// Keep imports pinned so offline users can prepare a matching Typst cache.
+    #[test]
+    fn template_preview_package_imports_are_pinned_and_known() {
+        let template = find_template_dir().expect("template directory should be found");
+        let re = regex::Regex::new(r"@preview/[A-Za-z0-9_-]+:[0-9]+\.[0-9]+\.[0-9]+")
+            .expect("static regex compiles");
+
+        let mut found = std::collections::BTreeSet::new();
+        let mut stack = vec![template.clone()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).expect("template subdir is readable") {
+                let path = entry.expect("dir entry").path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().and_then(|e| e.to_str()) == Some("typ") {
+                    let text = std::fs::read_to_string(&path).expect("typ file is readable");
+                    for m in re.find_iter(&text) {
+                        found.insert(m.as_str().to_string());
+                    }
+                }
+            }
+        }
+
+        let expected: std::collections::BTreeSet<String> =
+            ["@preview/cetz:0.4.2", "@preview/fletcher:0.5.8"]
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+
+        assert_eq!(
+            found, expected,
+            "Report imports changed. Verify the pinned Typst packages and update the offline cache."
+        );
+    }
+
+    #[test]
+    fn find_template_dir_succeeds() {
+        let dir = find_template_dir().expect("template directory should be found");
+        assert!(
+            dir.join("main.typ").exists(),
+            "template must contain main.typ"
+        );
+        assert!(
+            dir.join("theme.typ").exists(),
+            "template must contain theme.typ"
+        );
+        assert!(
+            dir.join("layout.typ").exists(),
+            "template must contain layout.typ"
+        );
+        assert!(
+            dir.join("cover.typ").exists(),
+            "template must contain cover.typ"
+        );
+        assert!(
+            dir.join("sections").is_dir(),
+            "template must contain sections/"
+        );
+    }
+
+    #[test]
+    fn e2e_generate_founder_briefing_from_example() {
+        if !typst_available() {
+            return;
+        }
+        let root = company_dir();
+
+        let output_dir = tempfile::tempdir().unwrap();
+        let output_path = output_dir.path().join("report.pdf");
+        let config = ReportConfig::from_profile(ReportProfile::FounderBriefing);
+
+        run_generate(&root, &output_path, None, None, true, &config, Some("."))
+            .expect("founder-briefing report generation must succeed");
+
+        assert!(output_path.exists(), "PDF output must exist");
+        let bytes = std::fs::read(&output_path).unwrap();
+        assert!(
+            bytes.len() > 1024,
+            "PDF must be non-trivial (got {} bytes)",
+            bytes.len()
+        );
+        assert_eq!(&bytes[..5], b"%PDF-", "output must be a valid PDF");
+    }
+
+    #[test]
+    fn e2e_generate_all_profiles_from_example() {
+        if !typst_available() {
+            return;
+        }
+        let root = company_dir();
+
+        for profile in [
+            ReportProfile::FounderBriefing,
+            ReportProfile::MonthlyUpdate,
+            ReportProfile::BoardPack,
+            ReportProfile::DataRoom,
+        ] {
+            let output_dir = tempfile::tempdir().unwrap();
+            let output_path = output_dir.path().join("report.pdf");
+            let config = ReportConfig::from_profile(profile);
+
+            run_generate(&root, &output_path, None, None, true, &config, Some("."))
+                .unwrap_or_else(|e| panic!("profile {} failed: {}", profile, e));
+
+            let bytes = std::fs::read(&output_path).unwrap();
+            assert!(
+                bytes.len() > 512,
+                "profile {} produced too-small PDF ({} bytes)",
+                profile,
+                bytes.len()
+            );
+            assert_eq!(
+                &bytes[..5],
+                b"%PDF-",
+                "profile {} output must be PDF",
+                profile
+            );
+        }
+    }
+
+    #[test]
+    fn e2e_generate_with_custom_corpospec_dir_name() {
+        if !typst_available() {
+            return;
+        }
+        let root = examples_root();
+
+        let output_dir = tempfile::tempdir().unwrap();
+        let output_path = output_dir.path().join("report.pdf");
+        let config = ReportConfig::from_profile(ReportProfile::FounderBriefing);
+
+        run_generate(&root, &output_path, None, None, true, &config, Some("acme"))
+            .expect("explicit corpospec_dir_name must work");
+
+        let bytes = std::fs::read(&output_path).unwrap();
+        assert_eq!(&bytes[..5], b"%PDF-");
+    }
+
+    #[test]
+    fn e2e_generate_with_period_filter() {
+        if !typst_available() {
+            return;
+        }
+        let root = company_dir();
+
+        let output_dir = tempfile::tempdir().unwrap();
+        let output_path = output_dir.path().join("report.pdf");
+        let config = ReportConfig::from_profile(ReportProfile::MonthlyUpdate)
+            .with_period("2026-Q1".to_string());
+
+        run_generate(&root, &output_path, None, None, true, &config, Some("."))
+            .expect("period-filtered report generation must succeed");
+
+        let bytes = std::fs::read(&output_path).unwrap();
+        assert_eq!(&bytes[..5], b"%PDF-");
+    }
+
+    #[test]
+    fn e2e_generate_with_section_subset() {
+        if !typst_available() {
+            return;
+        }
+        let root = company_dir();
+
+        let output_dir = tempfile::tempdir().unwrap();
+        let output_path = output_dir.path().join("report.pdf");
+        let config =
+            ReportConfig::from_profile(ReportProfile::FounderBriefing).with_sections(vec![
+                crate::config::SectionId::Entity,
+                crate::config::SectionId::Financials,
+            ]);
+
+        run_generate(&root, &output_path, None, None, true, &config, Some("."))
+            .expect("section-subset report generation must succeed");
+
+        let bytes = std::fs::read(&output_path).unwrap();
+        assert_eq!(&bytes[..5], b"%PDF-");
+    }
+
+    /// No typst guard: `run_generate` fails while loading the missing
+    /// directory, long before it would shell out to Typst.
+    #[test]
+    fn generate_fails_on_missing_corpospec_dir() {
+        let output_dir = tempfile::tempdir().unwrap();
+        let output_path = output_dir.path().join("report.pdf");
+        let config = ReportConfig::default();
+
+        let result = run_generate(
+            Path::new("/nonexistent/path"),
+            &output_path,
+            None,
+            None,
+            true,
+            &config,
+            None,
+        );
+
+        assert!(result.is_err());
+        let msg = format!("{:#}", result.unwrap_err());
+        assert!(
+            msg.contains("directory not found") || msg.contains("manifest.yaml not found"),
+            "error should mention what's missing, got: {msg}"
+        );
+    }
+
+    /// Validates the complete E2E pipeline: load example data → serialize to
+    /// JSON → compile with Typst → produce valid PDF. This test catches
+    /// type mismatches between CorpoSpec YAML and the Rust types, and
+    /// between the JSON output and the Typst templates.
+    #[test]
+    fn e2e_generate_validates_data_json_roundtrip() {
+        if !typst_available() {
+            return;
+        }
+        let root = company_dir();
+
+        // Phase 1: Load company data (catches YAML → Rust type mismatches)
+        let data =
+            crate::loader::load_company_data(&root).expect("company data must load successfully");
+
+        // Phase 2: Serialize to JSON (catches Serialize issues)
+        let json = serde_json::to_value(&data).expect("company data must serialize to JSON");
+        assert!(json.is_object());
+        assert!(json.get("manifest").is_some(), "JSON must contain manifest");
+        assert!(json.get("entities").is_some(), "JSON must contain entities");
+
+        // Phase 3: Verify all expected sections have data
+        let manifest = json.get("manifest").unwrap();
+        assert_eq!(
+            manifest.get("company_id").and_then(|v| v.as_str()),
+            Some(data.manifest.company_id.as_str()),
+            "manifest.company_id must match"
+        );
+
+        // Phase 4: Full PDF generation (catches template issues)
+        let output_dir = tempfile::tempdir().unwrap();
+        let output_path = output_dir.path().join("roundtrip.pdf");
+        let config = ReportConfig::from_profile(ReportProfile::FounderBriefing);
+
+        run_generate(&root, &output_path, None, None, true, &config, Some("."))
+            .expect("full roundtrip report generation must succeed");
+
+        let bytes = std::fs::read(&output_path).unwrap();
+        assert_eq!(&bytes[..5], b"%PDF-");
+        assert!(
+            bytes.len() > 2048,
+            "PDF should be substantial (got {} bytes)",
+            bytes.len()
+        );
+    }
+
+    /// The creator example has its own branding and a different set of pillars.
+    #[test]
+    fn e2e_generate_creator_briefing() {
+        if !typst_available() {
+            return;
+        }
+        let acme_root = examples_root();
+        let output_dir = tempfile::tempdir().unwrap();
+        let output_path = output_dir.path().join("acme-report.pdf");
+        let config = ReportConfig::from_profile(ReportProfile::FounderBriefing);
+
+        run_generate(
+            &acme_root,
+            &output_path,
+            None,
+            None,
+            true,
+            &config,
+            Some("creator-acme"),
+        )
+        .expect("Creator ACME founder-briefing report generation must succeed");
+
+        assert!(output_path.exists(), "Creator ACME PDF output must exist");
+        let bytes = std::fs::read(&output_path).unwrap();
+        assert!(
+            bytes.len() > 1024,
+            "Creator ACME PDF must be non-trivial (got {} bytes)",
+            bytes.len()
+        );
+        assert_eq!(&bytes[..5], b"%PDF-", "output must be a valid PDF");
+    }
+
+    #[test]
+    fn e2e_generate_with_explicit_template_and_data_directory() {
+        if !typst_available() {
+            return;
+        }
+        let root = examples_root();
+        let template_dir = find_template_dir().expect("template dir must be found");
+
+        let output_dir = tempfile::tempdir().unwrap();
+        let output_path = output_dir.path().join("custom-template.pdf");
+        let config = ReportConfig::from_profile(ReportProfile::FounderBriefing);
+
+        run_generate(
+            &root,
+            &output_path,
+            Some(&template_dir),
+            None,
+            true,
+            &config,
+            Some("acme"),
+        )
+        .expect("custom-template report generation must succeed");
+
+        let bytes = std::fs::read(&output_path).unwrap();
+        assert_eq!(&bytes[..5], b"%PDF-");
+        assert!(
+            bytes.len() > 2048,
+            "custom-template PDF must be substantial (got {} bytes)",
+            bytes.len()
+        );
+    }
+}

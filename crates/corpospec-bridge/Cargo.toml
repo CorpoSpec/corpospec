@@ -1,0 +1,24 @@
+[package]
+name = "corpospec-bridge"
+description = "Translation layer between CorpoSpec data types and the ontology computation crate — extracts baselines, computes dilution scenarios, aggregates consistency findings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["data-structures"]
+readme = "README.md"
+
+[dependencies]
+corpospec-types.workspace = true
+corpospec-ontology.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+glob.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

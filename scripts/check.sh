@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run from any working directory. CI requires the PDF renderer and public fixtures.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo test --locked --workspace --features schema
+cargo test --locked --workspace --features server
+exports=$(mktemp -d)
+trap 'rm -rf "$exports"' EXIT
+for crate in corpospec-types corpospec-ontology corpospec-validate; do
+  TS_RS_EXPORT_DIR="$exports/$crate" cargo test --locked -p "$crate" --all-features --lib -- export_bindings
+  compgen -G "$exports/$crate/*.ts" >/dev/null || { echo "No bindings for $crate" >&2; exit 1; }
+done
+for company in acme creator-acme; do
+  cargo run --locked -p corpospec-validate -- validate . --corpospec-dir "examples/$company"
+done
+cargo run --locked -p corpospec-report -- coverage .
+python3 scripts/test_release.py
+python3 scripts/release.py

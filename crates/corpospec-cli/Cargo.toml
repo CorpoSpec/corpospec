@@ -1,0 +1,36 @@
+[package]
+name = "corpospec-cli"
+description = "Unified `corpospec` CLI for the CorpoSpec Company-as-Code standard — validate, report, simulate, runway, dilution, compliance, consistency, divergence, schema, init, tui."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories = ["command-line-utilities", "development-tools"]
+readme = "README.md"
+
+[[bin]]
+name = "corpospec"
+path = "src/main.rs"
+
+[dependencies]
+corpospec-types.workspace = true
+corpospec-ontology.workspace = true
+corpospec-validate.workspace = true
+corpospec-report.workspace = true
+corpospec-bridge.workspace = true
+corpospec-tui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+colored.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+assert_cmd.workspace = true
+predicates.workspace = true

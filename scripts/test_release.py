@@ -1,0 +1,98 @@
+import hashlib
+import json
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+
+from unittest.mock import patch
+
+from release import bundle, collect, require_tag, stage_site
+
+
+class BundleTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.schemas = self.root / "schemas"
+        self.schemas.mkdir()
+        (self.root / "Cargo.toml").write_text('[workspace.package]\nversion = "1.2.3"\n')
+        (self.schemas / "context.jsonld").write_text("{}")
+        self.schema = self.schemas / "demo.schema.json"
+        self.schema.write_text(json.dumps({"$id": "https://corpospec.com/schemas/v1.2.3/demo.schema.json"}))
+
+    def test_reproducible_archive(self):
+        tag = "v1.2.3"
+        files = collect(self.root, tag)
+        bundle(self.root, tag, files)
+        path = self.root / "corpospec-schemas-v1.2.3.tar.gz"
+        data = path.read_bytes()
+        bundle(self.root, tag, dict(reversed(list(files.items()))))
+        self.assertEqual(data, path.read_bytes())
+        self.assertEqual(Path(str(path) + ".sha256").read_text(),
+                         f"{hashlib.sha256(data).hexdigest()}  {path.name}\n")
+        with tarfile.open(path) as archive:
+            checksums = archive.extractfile(f"{tag}/SHA256SUMS").read().decode()
+            self.assertEqual(len(archive.getnames()), len(files) + 1)
+            for name, content in files.items():
+                self.assertIn(f"{hashlib.sha256(content).hexdigest()}  {name}\n", checksums)
+                self.assertEqual(archive.extractfile(f"{tag}/{name}").read(), content)
+
+    @patch("release.subprocess.check_output")
+    def test_only_clean_official_tag(self, git):
+        for responses in [["dirty"], ["", "", "abc"], ["", "abc refs/tags/v1.2.3", "def"]]:
+            git.side_effect = responses
+            with self.assertRaises(ValueError):
+                require_tag(self.root, "v1.2.3")
+        git.side_effect = ["", "abc refs/tags/v1.2.3\ndef refs/tags/v1.2.3^{}", "def"]
+        require_tag(self.root, "v1.2.3")
+
+    def test_stage_once(self):
+        tag = "v1.2.3"
+        files = collect(self.root, tag)
+        output = self.root / "public" / "schemas"
+        output.mkdir(parents=True)
+        stage_site(self.root, tag, files)
+        with self.assertRaises(FileExistsError):
+            stage_site(self.root, tag, {"context.jsonld": b"changed"})
+        self.assertEqual({p.name: p.read_bytes() for p in (output/tag).iterdir()}, files)
+
+    def test_reject_site_symlink(self):
+        (self.root / "public").mkdir()
+        (self.root / "public" / "schemas").symlink_to(self.schemas)
+        with self.assertRaises(ValueError):
+            stage_site(self.root, "v1.2.3", collect(self.root, "v1.2.3"))
+
+    def test_exact_files(self):
+        self.assertEqual(set(collect(self.root, "v1.2.3")), {"demo.schema.json", "context.jsonld"})
+
+    def test_tag_mismatch(self):
+        for tag in ["v2.0.0", "v1.2.3-rc1", "1.2.3", "v1.2.3/extra"]:
+            with self.assertRaises(ValueError):
+                collect(self.root, tag)
+
+    def test_wrong_id(self):
+        self.schema.write_text('{"$id":"https://example.com/demo.schema.json"}')
+        with self.assertRaises(ValueError):
+            collect(self.root, "v1.2.3")
+
+    def test_empty(self):
+        self.schema.unlink()
+        with self.assertRaises(ValueError):
+            collect(self.root, "v1.2.3")
+
+    def test_unrelated_file(self):
+        (self.schemas / "note.md").write_text("Notes")
+        with self.assertRaises(ValueError):
+            collect(self.root, "v1.2.3")
+
+    def test_symlink(self):
+        self.schema.unlink()
+        self.schema.symlink_to("../Cargo.toml")
+        with self.assertRaises(ValueError):
+            collect(self.root, "v1.2.3")
+
+
+if __name__ == "__main__":
+    unittest.main()
