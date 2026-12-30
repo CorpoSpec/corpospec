@@ -1,4 +1,4 @@
-use super::{Assessment, Evidence, Finding, Snapshot, Status};
+use super::{Assessment, Evidence, Finding, Inventory, Snapshot, Status};
 
 // A discovery index. Membership here never constitutes a mandatory checklist.
 // Every published root has exactly one starting point, including optional and
@@ -95,12 +95,16 @@ impl Assessment {
     /// Presence of one or more valid records in each area. There is deliberately
     /// no pass percentage across stages or applicability inferred from industry.
     pub fn explore(snapshot: &Snapshot) -> Self {
-        let mut report = Self::new(snapshot, "catalog", None);
+        Self::catalog(snapshot.inventory())
+    }
+
+    pub(super) fn catalog(inventory: &Inventory) -> Self {
+        let mut report = Self::new(inventory, "catalog", None);
         for &(id, title, slugs) in AREAS {
             let checks: Vec<_> = slugs
                 .split_whitespace()
                 .map(|slug| {
-                    let usage = &snapshot.inventory.roots[slug];
+                    let usage = &inventory.roots[slug];
                     Evidence {
                         schema: slug.to_string(),
                         selected: usage.records,

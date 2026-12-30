@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.18.2/asset-inventory.schema.json
+id: legal/security/assets/pilot-exports
+entity: entity/company
+kind: data
+name: Depot handover copies
+description: >-
+  A separate folder per depot stores booking references, receipt dates, split
+  amounts and delivery acknowledgements. Exclude payout credentials and renter
+  contact details from the export.
+owner: people/team/ira-fen
+custodian: people/team/teo-rill
+location: Restricted settlement workspace in Rivermark
+lifecycle: active
+criticality: material
+confidentiality: restricted
+pii_class: personal
+retention_policy: >-
+  Keep each depot's copies for three months after the relationship ends.
+  Review disputes and holds before disposal.
+disposal_method: secure_wipe
+provisioned_on: "2026-06-05"
+last_reviewed: "2026-06-05"
+next_review_due: "2026-10-12"

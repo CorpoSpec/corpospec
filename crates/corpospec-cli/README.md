@@ -10,6 +10,7 @@ corpospec validate <root>                    # full 7-layer validation
 corpospec report generate <root> [-o out.pdf]
 corpospec report coverage <root>
 corpospec report fields [root] [--schema <slug> | --sources]
+corpospec report fields [root] --corpospec-dir <dir> [--also <dir> ...] [--html <new.html>]
 corpospec lifecycle [root] [--plan <plan.json>] [--as-of <date>] [--require <id>] [--html <new.html>]
 corpospec lifecycle --schema
 corpospec flow run <program.json|-> [--corpospec-dir <dir>]

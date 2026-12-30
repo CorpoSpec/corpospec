@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.18.2/product-lifecycle.schema.json
+id: product/lifecycle
+mode: time-bound
+milestones:
+  - name: Notify the depots
+    date: "2026-06-08"
+    description: >-
+      Send Copper Yard Hire and Reed Quay Tools the last hire date and a route for
+      appeals. Record delivery before starting each host's 30-day notice period.
+  - name: End new hires
+    date: "2026-07-10"
+    description: >-
+      Remove the pilot from search after the last booked day. Keep the return
+      desk and settlement queue available for existing bookings.
+  - name: Review the final settlement batch
+    date: "2026-07-24"
+    description: >-
+      Review each unresolved dispute with the depot. Defer retirement if any
+      equipment, reversal, payment or appeal is unaccounted for.
+wind_down_checklist:
+  - Verify both notices and contact any renter whose reservation extends beyond the last hire date.
+  - Match both return receipts for every hire and allow the full 48-hour review window.
+  - Hold disputed bookings through the five-business-day appeal period and resolve each open appeal.
+  - Reconcile each eligible split to one provider confirmation and each full refund to a zero fee.
+  - Give each depot its own statement and obtain a receipt for its export.
+  - Revoke pilot access and assign retained export copies to the trust lead for scheduled disposal.
