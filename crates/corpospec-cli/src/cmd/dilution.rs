@@ -1,10 +1,11 @@
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Result, ensure};
 use colored::Colorize;
 
+use super::analytics::{self, Records};
 use corpospec_ontology::{DilutionResult, RoundTerms};
-use corpospec_report::loader;
+use serde_json::json;
 
 use crate::output::{self, OutputFormat};
 
@@ -16,10 +17,17 @@ pub fn run(
     option_pool: f64,
     format: OutputFormat,
 ) -> Result<()> {
-    let corpospec_dir = root.join(corpospec_dir_name);
-    let data = loader::load_company_data(&corpospec_dir).context("loading company data")?;
-    let scenario = corpospec_bridge::extract_dilution_scenario(&data)?;
-
+    let equity = Records::open(root, corpospec_dir_name)?.equity()?;
+    let table = corpospec_bridge::cap_table(&equity)?;
+    let scenario = table.scenario;
+    ensure!(
+        scenario.total_outstanding > 0,
+        "Provide issued shares in stakeholder holdings and their active stock classes."
+    );
+    ensure!(
+        (0.0..100.0).contains(&option_pool),
+        "Provide an option pool percentage from 0 up to, but excluding, 100."
+    );
     let terms = RoundTerms {
         investment_amount: investment,
         pre_money_valuation: pre_money,
@@ -28,9 +36,41 @@ pub fn run(
 
     let result = scenario.calculate(&terms)?;
 
+    let gap = result
+        .total_post_round_shares
+        .saturating_sub(scenario.total_authorized);
+    let overissued = table
+        .classes
+        .iter()
+        .filter_map(|(id, c)| (c.issued > c.authorized).then_some(*id))
+        .collect::<Vec<_>>();
+    let basis = "Issued shares only. Excludes existing options, convertibles and unissued reserves. New pool sized after investment.";
     match format {
-        OutputFormat::Text => print_text(&result),
-        _ => output::render(&result, format)?,
+        OutputFormat::Text => {
+            print_text(&result);
+            println!(
+                "  Currency assumption    {}",
+                table
+                    .currency
+                    .unwrap_or("amounts in one unspecified currency")
+            );
+            println!("  {basis}");
+            println!("  Additional authorization needed across all classes    {gap}");
+            for id in overissued {
+                println!("  WARNING  {id} already exceeds its authorized shares.");
+            }
+        }
+        _ => output::render(
+            &analytics::with_details(
+                &result,
+                json!({
+                    "currency":table.currency,"currency_basis":"class_par_value_if_available","basis":basis,
+                    "issued_shares":scenario.total_outstanding,"authorized_shares":scenario.total_authorized,
+                    "additional_authorization_needed":gap,"overissued_classes":overissued
+                }),
+            )?,
+            format,
+        )?,
     }
     Ok(())
 }

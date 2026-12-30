@@ -1,0 +1,412 @@
+//! Inspect the whole published vocabulary without serializing company values.
+//! Record counts indicate use, not completeness. Optional fields need not exist.
+use anyhow::{Context, Result, ensure};
+use corpospec_types::{published_roots, root_for_path};
+use corpospec_validate::{
+    layers::schema_validation::invalid_records, schemas::all_schemas, yaml::Budget,
+};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use crate::coverage::extract_schema_paths;
+
+#[derive(Debug, Serialize)]
+pub struct Inventory {
+    pub records: usize,
+    pub unmapped: usize,
+    pub invalid: usize,
+    pub roots: BTreeMap<String, Usage>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Usage {
+    pub pillar: &'static str,
+    pub summary: &'static str,
+    pub paths: Vec<&'static str>,
+    pub records: usize,
+    pub invalid: usize,
+    /// Number of documents with a nonempty value, counted once per field path.
+    pub fields: BTreeMap<String, usize>,
+    pub extensions: usize,
+}
+
+impl Usage {
+    pub fn observed(&self) -> usize {
+        self.fields.values().filter(|n| **n > 0).count()
+    }
+}
+
+/// A single read of a stable company checkout. Private record data stays in memory.
+pub struct Snapshot {
+    sources: Vec<Source>,
+    pub(crate) inventory: Inventory,
+    pub(crate) documents: BTreeMap<&'static str, Vec<Value>>,
+    pub(crate) ids: BTreeMap<&'static str, BTreeSet<String>>,
+}
+
+/// Explicit local audit output. Dynamic field names and filenames can
+/// identify real parties. Never include these in the offline explorer.
+#[derive(Serialize)]
+pub struct Source {
+    pub file: String,
+    pub schema: Option<&'static str>,
+    pub status: &'static str,
+    pub fields: BTreeSet<String>,
+}
+
+fn index_fields(
+    value: &Value,
+    path: &str,
+    fields: &mut BTreeSet<String>,
+    budget: &mut usize,
+) -> Result<()> {
+    match value {
+        Value::Array(values) if !values.is_empty() => {
+            for child in values {
+                index_fields(child, path, fields, budget)?;
+            }
+        }
+        Value::Object(map) if !map.is_empty() => {
+            for (key, child) in map {
+                let key = key.replace('~', "~0").replace('/', "~1");
+                let field = format!("{path}/{key}");
+                ensure!(field.len() <= 4096, "Source field path exceeds 4096 bytes.");
+                index_fields(child, &field, fields, budget)?;
+            }
+        }
+        _ => {
+            *budget = budget
+                .checked_sub(path.len() + 64)
+                .context("Field index exceeds 64 MiB.")?;
+            fields.insert(path.to_owned());
+        }
+    }
+    Ok(())
+}
+
+const MAX_DOCUMENT: u64 = 4 * 1024 * 1024;
+
+fn discover(root: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<()> {
+    ensure!(depth <= 48, "Company directory nesting exceeds 48 levels.");
+    for entry in fs::read_dir(root).context("Cannot read the company directory.")? {
+        let entry = entry?;
+        let path = entry.path();
+        if depth == 0 && (entry.file_name() == "schemas" || entry.file_name() == ".git") {
+            continue;
+        }
+        ensure!(
+            !entry.file_name().to_string_lossy().contains('\\'),
+            "Use a regular path component for each record."
+        );
+        let kind = entry.file_type()?;
+        ensure!(
+            !kind.is_symlink(),
+            "Use a stable checkout without symbolic links in the company directory."
+        );
+        if kind.is_dir() {
+            discover(&path, depth + 1, files)?;
+        } else if matches!(
+            path.extension().and_then(|v| v.to_str()),
+            Some("yaml" | "yml" | "md")
+        ) {
+            ensure!(
+                kind.is_file() && files.len() < 50_000,
+                "Expected at most 50,000 regular source files."
+            );
+            files.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn frontmatter(text: &str) -> Option<&str> {
+    let source = text.trim_start();
+    let mut lines = source.split_inclusive('\n');
+    let first = lines.next()?;
+    if first.trim_end() != "---" {
+        return None;
+    }
+    let mut offset = first.len();
+    for line in lines {
+        if line.trim_end() == "---" {
+            return Some(&source[first.len()..offset]);
+        }
+        offset += line.len();
+    }
+    None
+}
+
+pub(crate) fn populated(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::String(s) => !s.trim().is_empty(),
+        Value::Array(a) => a.iter().any(populated),
+        Value::Object(o) => o.values().any(populated),
+        Value::Number(_) | Value::Bool(_) => true,
+    }
+}
+
+// Return true when a predicate is met for at least one entry, or for every
+// entry of every traversed list. Never treat an empty list as evidence.
+pub(crate) fn matches_path<F: Fn(&Value) -> bool>(
+    value: &Value,
+    path: &str,
+    every: bool,
+    predicate: &F,
+) -> bool {
+    if let Some(items) = value.as_array() {
+        let mut results = items
+            .iter()
+            .map(|item| matches_path(item, path, every, predicate));
+        return if every {
+            !items.is_empty() && results.all(|r| r)
+        } else {
+            results.any(|r| r)
+        };
+    }
+    if path.is_empty() {
+        return predicate(value);
+    }
+    let (key, rest) = path.split_once('.').unwrap_or((path, ""));
+    value
+        .get(key)
+        .is_some_and(|v| matches_path(v, rest, every, predicate))
+}
+
+impl Snapshot {
+    pub fn inventory(&self) -> &Inventory {
+        &self.inventory
+    }
+
+    /// Check syntax and the embedded schema of every mapped record, including
+    /// decision front matter. Run the seven-layer validator separately for
+    /// cross-references, domain consistency and editorial guidance.
+    pub fn load(dir: &Path) -> Result<Self> {
+        Self::scan(dir, false)
+    }
+
+    /// Index every supplied field, including unmapped files, empty fields,
+    /// extension names and invalid records. Arrays collapse across all rows.
+    pub fn sources(dir: &Path) -> Result<Vec<Source>> {
+        Ok(Self::scan(dir, true)?.sources)
+    }
+
+    fn scan(dir: &Path, local: bool) -> Result<Self> {
+        let dir: PathBuf = dir.components().collect();
+        ensure!(
+            dir.symlink_metadata().is_ok_and(|m| m.is_dir()),
+            "Supply a company directory with a manifest.yaml file."
+        );
+        let mut files = Vec::new();
+        discover(&dir, 0, &mut files)?;
+        files.sort();
+        let mut budget = Budget::with_limit(128 * 1024 * 1024);
+        let mut parsed = Vec::new();
+        let mut unmapped = 0;
+        let mut total = 0;
+        let mut sources = Vec::new();
+        let mut index_budget = 64 * 1024 * 1024;
+        let mut seen = BTreeSet::new();
+        for path in files {
+            let relative = path
+                .strip_prefix(&dir)?
+                .to_str()
+                .context("Expected UTF-8 company paths.")?
+                .replace('\\', "/");
+            let markdown = relative.ends_with(".md");
+            if markdown && !relative.starts_with("governance/decisions/") {
+                continue;
+            }
+            let mapped = root_for_path(&relative)
+                .filter(|r| !relative.ends_with(".yml") && markdown == (r.slug == "bdr"));
+            let mut source = String::new();
+            let bytes = File::open(&path)?
+                .take(MAX_DOCUMENT + 1)
+                .read_to_string(&mut source)?;
+            total += bytes;
+            ensure!(
+                bytes <= MAX_DOCUMENT as usize && total <= 64 * 1024 * 1024,
+                "Limit each record to 4 MiB and the company to 64 MiB."
+            );
+            let data = if markdown {
+                frontmatter(&source).context("Expected a decision with YAML front matter.")?
+            } else {
+                &source
+            };
+            let doc = budget.parse(data.as_bytes()).with_context(|| {
+                format!(
+                    "Cannot decode a {} record.",
+                    mapped.map_or("local", |r| r.slug)
+                )
+            })?;
+            if let Some(id) = doc.get("id").and_then(Value::as_str) {
+                ensure!(
+                    seen.insert(id.to_owned()),
+                    "Duplicate document ID. Run corpospec validate --layer 3."
+                );
+            }
+            if local {
+                let mut fields = BTreeSet::new();
+                index_fields(&doc, "", &mut fields, &mut index_budget)?;
+                sources.push(Source {
+                    file: relative,
+                    schema: mapped.map(|r| r.slug),
+                    status: if mapped.is_some() {
+                        "valid"
+                    } else {
+                        "unmapped"
+                    },
+                    fields,
+                });
+            }
+            if mapped.is_none() {
+                unmapped += 1;
+                continue;
+            }
+            parsed.push((path, doc));
+        }
+        let schemas = all_schemas();
+        let invalid = invalid_records(&parsed, &schemas, &dir)
+            .map_err(|_| anyhow::anyhow!("Cannot compile company schemas."))?
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+        for (i, source) in sources
+            .iter_mut()
+            .filter(|s| s.schema.is_some())
+            .enumerate()
+        {
+            if invalid.contains(&i) {
+                source.status = "invalid";
+            }
+        }
+        let mut excluded = BTreeMap::new();
+        let mut documents: BTreeMap<&'static str, Vec<Value>> = BTreeMap::new();
+        let mut ids: BTreeMap<&'static str, BTreeSet<String>> = BTreeMap::new();
+        let records = parsed.len() - invalid.len();
+        for (i, (path, doc)) in parsed.into_iter().enumerate() {
+            let relative = path
+                .strip_prefix(&dir)?
+                .to_string_lossy()
+                .replace('\\', "/");
+            let slug = root_for_path(&relative)
+                .context("Unregistered record.")?
+                .slug;
+            if invalid.contains(&i) {
+                *excluded.entry(slug).or_insert(0usize) += 1;
+                continue;
+            }
+            if let Some(id) = doc.get("id").and_then(Value::as_str) {
+                ids.entry(slug).or_default().insert(id.to_owned());
+            }
+            documents.entry(slug).or_default().push(doc);
+        }
+        ensure!(
+            documents.contains_key("manifest"),
+            "Expected manifest.yaml in the selected company directory."
+        );
+        let mut roots = BTreeMap::new();
+        for root in published_roots() {
+            let slug = root.slug;
+            let docs = documents.get(slug).map(Vec::as_slice).unwrap_or_default();
+            let fields = extract_schema_paths(&schemas[slug])
+                .into_iter()
+                .filter(|field| field != "custom")
+                .map(|field| {
+                    let count = docs
+                        .iter()
+                        .filter(|v| matches_path(v, &field, false, &populated))
+                        .count();
+                    (field, count)
+                })
+                .collect();
+            let extensions = docs
+                .iter()
+                .filter(|v| v.get("custom").is_some_and(populated))
+                .count();
+            roots.insert(
+                slug.to_owned(),
+                Usage {
+                    invalid: excluded.get(slug).copied().unwrap_or(0),
+                    pillar: if slug == "manifest" {
+                        "root"
+                    } else {
+                        root.pillar.directory()
+                    },
+                    summary: root.summary,
+                    paths: root.paths.iter().map(|p| p.prefix()).collect(),
+                    records: docs.len(),
+                    fields,
+                    extensions,
+                },
+            );
+        }
+        Ok(Self {
+            sources,
+            inventory: Inventory {
+                records,
+                unmapped,
+                invalid: invalid.len(),
+                roots,
+            },
+            documents,
+            ids,
+        })
+    }
+}
+
+impl Inventory {
+    pub fn render_text(&self, detail: Option<&str>) -> Result<String> {
+        use std::fmt::Write;
+        let mut out = String::new();
+        for (slug, u) in self.roots.iter().filter(|(_, r)| r.invalid > 0) {
+            writeln!(
+                out,
+                "Excluded {} invalid {slug} records. Check the source against its schema.",
+                u.invalid
+            )?;
+        }
+        if let Some(slug) = detail {
+            let usage = self
+                .roots
+                .get(slug)
+                .context("Unknown schema. Use corpospec schema list.")?;
+            writeln!(
+                out,
+                "{slug}   {} records   {}",
+                usage.records,
+                usage.paths.join(", ")
+            )?;
+            writeln!(out, "{}\n", usage.summary)?;
+            for (field, count) in &usage.fields {
+                writeln!(out, "{count:>5}  {field}")?;
+            }
+            writeln!(out, "{:>5}  custom extensions", usage.extensions)?;
+        } else {
+            writeln!(
+                out,
+                "{} registered records · {} unmapped files\n",
+                self.records, self.unmapped
+            )?;
+            writeln!(out, "{:<30} {:>8}   Observed fields", "Schema", "Records")?;
+            for (slug, u) in self.roots.iter().filter(|(_, r)| r.records > 0) {
+                writeln!(
+                    out,
+                    "{slug:<30} {:>8}   {} / {}",
+                    u.records,
+                    u.observed(),
+                    u.fields.len()
+                )?;
+            }
+            writeln!(
+                out,
+                "\nUse --schema NAME for every field or JSON for the complete registry."
+            )?;
+        }
+        writeln!(out, "Counts measure use. Optional fields may be absent.")?;
+        Ok(out)
+    }
+}

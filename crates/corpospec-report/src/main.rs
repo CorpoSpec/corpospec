@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use colored::Colorize;
 
-use corpospec_report::config::{ReportConfig, ReportProfile, SectionId};
+use corpospec_report::config::build_config;
 use corpospec_report::coverage;
 use corpospec_report::generate;
 
@@ -59,6 +59,23 @@ enum CliCommand {
         period: Option<String>,
     },
 
+    /// Count records using each field, without printing company values
+    Fields {
+        #[arg(default_value = ".")]
+        root: PathBuf,
+        #[arg(long, default_value = ".corpospec")]
+        corpospec_dir: String,
+        /// Private local index of file and field names, including extensions
+        #[arg(long, requires = "json", conflicts_with = "schema")]
+        sources: bool,
+        /// Inspect all fields of one schema by slug
+        #[arg(long)]
+        schema: Option<String>,
+        /// Emit the complete field inventory as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Verify schema coverage of the data model (every canonical JSON-schema
     /// field has a matching Rust model field). Template rendering coverage is
     /// verified separately by the corpospec-report integration tests, not by
@@ -109,11 +126,48 @@ fn main() -> ExitCode {
             )
             .map_err(anyhow::Error::from)
         }
+        Some(CliCommand::Fields {
+            root,
+            corpospec_dir,
+            sources: true,
+            ..
+        }) => corpospec_report::inventory::Snapshot::sources(&root.join(corpospec_dir)).and_then(
+            |sources| {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &sources)?;
+                println!();
+                Ok(())
+            },
+        ),
+        Some(CliCommand::Fields {
+            root,
+            corpospec_dir,
+            schema,
+            json,
+            sources: false,
+        }) => corpospec_report::inventory::Snapshot::load(&root.join(corpospec_dir)).and_then(
+            |snapshot| {
+                let usage = snapshot.inventory();
+                if json {
+                    if let Some(slug) = schema {
+                        let schema = usage
+                            .roots
+                            .get(&slug)
+                            .ok_or_else(|| anyhow::anyhow!("Unknown schema."))?;
+                        println!("{}", serde_json::to_string_pretty(schema)?);
+                    } else {
+                        println!("{}", serde_json::to_string_pretty(usage)?);
+                    }
+                } else {
+                    print!("{}", usage.render_text(schema.as_deref())?);
+                }
+                Ok(())
+            },
+        ),
         Some(CliCommand::Coverage { root }) => {
             coverage::run_coverage_report(&root.join("schemas")).map_err(anyhow::Error::from)
         }
         None => {
-            eprintln!("Usage: corpospec-report <generate|coverage> [options]");
+            eprintln!("Usage: corpospec-report <generate|coverage|fields> [options]");
             eprintln!("Run with --help for details.");
             return ExitCode::from(2);
         }
@@ -126,49 +180,4 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
-}
-
-fn build_config(
-    profile_str: &str,
-    sections_str: Option<&str>,
-    section_order_str: Option<&str>,
-    period: Option<String>,
-) -> Result<ReportConfig, String> {
-    let profile: ReportProfile = profile_str.parse()?;
-    let mut config = ReportConfig::from_profile(profile);
-
-    // --sections overrides the profile default section list
-    if let Some(sections) = sections_str {
-        let parsed: Result<Vec<SectionId>, String> =
-            sections.split(',').map(|s| s.trim().parse()).collect();
-        config.sections = parsed?;
-    }
-
-    // --section-order reorders the existing sections
-    if let Some(order) = section_order_str {
-        let order_ids: Result<Vec<SectionId>, String> =
-            order.split(',').map(|s| s.trim().parse()).collect();
-        let order_ids = order_ids?;
-
-        // Reorder: sections in order_ids come first (in specified order),
-        // then remaining sections in their original order.
-        let mut reordered = Vec::new();
-        for id in &order_ids {
-            if config.sections.contains(id) {
-                reordered.push(*id);
-            }
-        }
-        for id in &config.sections {
-            if !reordered.contains(id) {
-                reordered.push(*id);
-            }
-        }
-        config.sections = reordered;
-    }
-
-    if let Some(p) = period {
-        config = config.with_period(p);
-    }
-
-    Ok(config)
 }

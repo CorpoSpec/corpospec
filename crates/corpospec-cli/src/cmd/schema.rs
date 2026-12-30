@@ -89,3 +89,34 @@ pub fn run_list(format: OutputFormat) -> Result<()> {
     }
     Ok(())
 }
+
+pub fn show(slug: &str, format: OutputFormat) -> Result<()> {
+    let mut schemas = corpospec_validate::schemas::all_schemas();
+    let schema = schemas
+        .remove(slug)
+        .ok_or_else(|| anyhow::anyhow!("Unknown schema. Use corpospec schema list."))?;
+    if matches!(format, OutputFormat::Text) {
+        let root = corpospec_types::published_roots()
+            .find(|r| r.slug == slug)
+            .expect("published schema");
+        crate::output::text(|out| {
+            writeln!(out, "{}  {}", slug, root.summary)?;
+            for path in root.paths {
+                writeln!(out, "  {}", path.prefix())?;
+            }
+            writeln!(out)?;
+            for path in corpospec_report::coverage::extract_schema_paths(&schema) {
+                writeln!(out, "  {path}")?;
+            }
+            writeln!(
+                out,
+                "Use --format json for field definitions, referenced types and required properties."
+            )?;
+
+            Ok(())
+        })?;
+    } else {
+        output::render(&schema, format)?;
+    }
+    Ok(())
+}

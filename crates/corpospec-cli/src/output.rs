@@ -38,3 +38,13 @@ pub fn render<T: Serialize>(value: &T, format: OutputFormat) -> Result<()> {
     out.flush()?;
     Ok(())
 }
+
+/// A reader such as head may deliberately finish before a long listing.
+/// Stop writing without suppressing the caller's subsequent gate checks.
+pub fn text(write: impl FnOnce(&mut dyn Write) -> std::io::Result<()>) -> Result<()> {
+    let mut out = BufWriter::new(std::io::stdout().lock());
+    match write(&mut out).and_then(|_| out.flush()) {
+        Err(err) if err.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        result => Ok(result?),
+    }
+}

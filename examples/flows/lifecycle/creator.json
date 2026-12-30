@@ -1,0 +1,37 @@
+{
+  "version": "corpospec.lifecycle/v1",
+  "stages": [
+    {
+      "id": "publish",
+      "title": "Connect the catalog to the channel",
+      "after": [],
+      "checks": [
+        {"schema": "video", "scope": "all", "tests": [{"test": "links_to", "field": "channel", "target": "channel"}, {"test": "present", "field": "duration_seconds"}]}
+      ]
+    },
+    {
+      "id": "sponsor",
+      "title": "Trace each deal to deliverables and revenue",
+      "after": ["publish"],
+      "checks": [
+        {"schema": "sponsorship", "scope": "all", "tests": [{"test": "links_to", "field": "associated_videos", "target": "video"}, {"test": "links_to", "field": "associated_revenue_stream", "target": "revenue-stream"}, {"test": "present", "field": "payment_terms"}, {"test": "present", "field": "deal_value.currency"}]}
+      ]
+    },
+    {
+      "id": "product",
+      "title": "Identify owned digital revenue streams",
+      "after": [],
+      "checks": [
+        {"schema": "digital-product", "scope": "all", "tests": [{"test": "present", "field": "launch_date"}, {"test": "links_to", "field": "associated_revenue_streams", "target": "revenue-stream"}]}
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Locate revenue observations for both channels",
+      "after": ["sponsor", "product"],
+      "checks": [
+        {"schema": "revenue-stream", "scope": "all", "tests": [{"test": "present", "field": "monthly_amounts.month"}, {"test": "present", "field": "monthly_amounts.amount.amount"}]}
+      ]
+    }
+  ]
+}

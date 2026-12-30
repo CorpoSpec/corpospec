@@ -25,7 +25,11 @@ pub fn layer1_yaml_syntax(files: &[PathBuf]) -> (Vec<(PathBuf, Value)>, Vec<Stri
             }
         };
 
-        match serde_yaml::from_str::<Value>(&content) {
+        if content.trim().is_empty() {
+            parsed.push((file.clone(), Value::Null));
+            continue;
+        }
+        match crate::yaml::Budget::default().parse(content.as_bytes()) {
             Ok(value) => parsed.push((file.clone(), value)),
             Err(e) => {
                 errors.push(format!(
@@ -56,6 +60,17 @@ mod tests {
         assert!(errors.is_empty());
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].0, file);
+    }
+
+    #[test]
+    fn rejects_nested_duplicate_keys_without_exposing_values() {
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("bad.yaml");
+        fs::write(&file, "plan: {state: private-value, state: done}").unwrap();
+        let (parsed, errors, _) = layer1_yaml_syntax(&[file]);
+        assert!(parsed.is_empty());
+        assert_eq!(errors.len(), 1);
+        assert!(!errors[0].contains("private-value"));
     }
 
     #[test]

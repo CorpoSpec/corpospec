@@ -6,244 +6,140 @@ use crate::app::App;
 use super::widgets::*;
 
 pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(3), // Controls
-            Constraint::Min(10),   // Chart + Table
-            Constraint::Length(6), // Events
+    let sim = &app.simulation;
+    let Some(result) = &sim.result else {
+        frame.render_widget(
+            Paragraph::new("No projection. Review the financial inputs.").wrap(Wrap { trim: true }),
+            area,
+        );
+        return;
+    };
+    let event_height = if sim.events.is_empty() {
+        0
+    } else if area.height < 14 {
+        3
+    } else {
+        5
+    };
+    let [header, content, events] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Fill(1),
+        Constraint::Length(event_height),
+    ])
+    .areas(area);
+    let depletion = result
+        .zero_cash_month
+        .map_or("Cash stays positive".to_string(), |m| {
+            format!("Depleted in month {m}")
+        });
+    let staff = sim.headcount_source.map_or_else(
+        || "New hires only".to_owned(),
+        |s| format!("Staff from {s}"),
+    );
+    frame.render_widget(
+        Paragraph::new(format!(
+            " {}  ·  {} mo  ·  {depletion}  ·  {staff}",
+            app.currency, sim.horizon
+        ))
+        .bold(),
+        header,
+    );
+    let table_area = if !sim.table_only && area.width >= 80 && content.height >= 10 {
+        let [chart, table] = Layout::horizontal([
+            Constraint::Fill(1),
+            Constraint::Length(if area.width < 108 { 37 } else { 62 }),
         ])
-        .split(area);
-
-    draw_controls(frame, app, chunks[0]);
-    draw_chart_and_table(frame, app, chunks[1]);
-    draw_events(frame, app, chunks[2]);
-
-    if app.simulation.show_event_form {
+        .areas(content);
+        draw_chart(frame, app, chart, result);
+        table
+    } else {
+        content
+    };
+    let wide = table_area.width >= 61;
+    let staff = if sim.headcount_source.is_some() {
+        "Staff"
+    } else {
+        "Hires"
+    };
+    let header = if wide {
+        vec!["Mo", "Cash", "Burn", "Revenue", "Costs", "Net", staff]
+    } else {
+        vec!["Mo", "Cash", "Burn", staff]
+    };
+    let rows = result.months.iter().map(|m| {
+        let mut cells = vec![
+            m.month.to_string(),
+            format_currency(m.cash_position),
+            format_currency(m.burn_rate),
+        ];
+        if wide {
+            cells.extend([
+                format_currency(m.revenue),
+                format_currency(m.expenses),
+                format_currency(m.net_income),
+            ]);
+        }
+        cells.push(m.headcount.to_string());
+        Row::new(cells).style(if m.cash_position <= 0.0 {
+            Style::new().red()
+        } else {
+            Style::new()
+        })
+    });
+    let widths = if wide {
+        vec![4, 9, 9, 9, 8, 8, 5]
+    } else {
+        vec![4, 8, 8, 5]
+    };
+    let title = format!(" Monthly projection · {} ", app.currency);
+    let table = Table::new(rows, widths.into_iter().map(Constraint::Length))
+        .header(Row::new(header).yellow().bold())
+        .row_highlight_style(Style::new().black().on_cyan().bold())
+        .block(section_block(&title));
+    let mut state = TableState::default().with_selected(Some(sim.selected_row));
+    frame.render_stateful_widget(table, table_area, &mut state);
+    if event_height > 0 {
+        draw_events(frame, app, events);
+    }
+    if sim.show_event_form {
         draw_event_form(frame, app);
     }
 }
 
-fn draw_controls(frame: &mut Frame, app: &App, area: Rect) {
-    let baseline_info = if let Some(ref result) = app.simulation.result {
-        let burn = if !result.months.is_empty() {
-            result.months[0].burn_rate
-        } else {
-            0.0
-        };
-        let rev = if !result.months.is_empty() {
-            result.months[0].revenue
-        } else {
-            0.0
-        };
-        let zero_str = result
-            .zero_cash_month
-            .map(|m| format!("Zero: mo {}", m))
-            .unwrap_or_else(|| "No zero-cash".to_string());
-        let cash = app.baseline.as_ref().map(|b| b.cash).unwrap_or(0.0);
-        format!(
-            "Horizon: {} mo | Cash: {} | Burn: {}/mo | Rev: {}/mo | {} | Events: {}",
-            app.simulation.horizon,
-            format_currency(cash),
-            format_currency(burn),
-            format_currency(rev),
-            zero_str,
-            app.simulation.events.len(),
-        )
-    } else if let Some(ref b) = app.baseline {
-        format!(
-            "Horizon: {} mo | Cash: {} | Rev: {}/mo | Exp: {}/mo | Events: {}",
-            app.simulation.horizon,
-            format_currency(b.cash),
-            format_currency(b.monthly_revenue),
-            format_currency(b.monthly_expenses),
-            app.simulation.events.len(),
-        )
-    } else {
-        "No baseline data".to_string()
-    };
-    let widget = Paragraph::new(baseline_info).block(section_block(
-        "Controls (h/l: horizon, e: add event, d: delete)",
-    ));
-    frame.render_widget(widget, area);
-}
-
-fn draw_chart_and_table(frame: &mut Frame, app: &App, area: Rect) {
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
-        .split(area);
-
-    // Cash Position Chart
-    if let Some(ref result) = app.simulation.result {
-        let cash_data: Vec<(f64, f64)> = result
-            .months
-            .iter()
-            .map(|m| (m.month as f64, m.cash_position))
-            .collect();
-
-        let rev_data: Vec<(f64, f64)> = result
-            .months
-            .iter()
-            .map(|m| (m.month as f64, m.revenue))
-            .collect();
-
-        let exp_data: Vec<(f64, f64)> = result
-            .months
-            .iter()
-            .map(|m| (m.month as f64, m.expenses))
-            .collect();
-
-        // Calculate Y bounds across all datasets
-        let all_values = cash_data
-            .iter()
-            .map(|(_, v)| *v)
-            .chain(rev_data.iter().map(|(_, v)| *v))
-            .chain(exp_data.iter().map(|(_, v)| *v));
-        let max_y = all_values
-            .clone()
-            .fold(f64::NEG_INFINITY, f64::max)
-            .max(1.0);
-        let min_y = all_values.fold(f64::INFINITY, f64::min).min(0.0);
-
-        let mut datasets = vec![
-            Dataset::default()
-                .name("Cash")
-                .marker(symbols::Marker::Braille)
-                .graph_type(GraphType::Line)
-                .style(Style::default().fg(Color::Cyan))
-                .data(&cash_data),
-        ];
-
-        let has_revenue = result.total_revenue > 0.0;
-        if has_revenue {
-            datasets.push(
-                Dataset::default()
-                    .name("Revenue")
-                    .marker(symbols::Marker::Braille)
-                    .graph_type(GraphType::Line)
-                    .style(Style::default().fg(Color::Green))
-                    .data(&rev_data),
-            );
-        }
-
-        datasets.push(
-            Dataset::default()
-                .name("Expenses")
-                .marker(symbols::Marker::Braille)
-                .graph_type(GraphType::Line)
-                .style(Style::default().fg(Color::Red))
-                .data(&exp_data),
-        );
-
-        let zero_str = result
-            .zero_cash_month
-            .map(|m| format!("Zero: mo {}", m))
-            .unwrap_or_else(|| "No zero-cash".to_string());
-        let chart_title = format!("Cash Position | {}", zero_str);
-
-        let chart = Chart::new(datasets)
-            .block(section_block(&chart_title))
-            .x_axis(
-                Axis::default()
-                    .title("Month")
-                    .bounds([0.0, app.simulation.horizon as f64])
-                    .labels(vec![
-                        Line::from("0"),
-                        Line::from(format!("{}", app.simulation.horizon / 2)),
-                        Line::from(format!("{}", app.simulation.horizon)),
-                    ]),
-            )
-            .y_axis(
-                Axis::default()
-                    .title("$")
-                    .bounds([min_y, max_y])
-                    .labels(vec![
-                        Line::from(format_currency(min_y)),
-                        Line::from(format_currency(max_y / 2.0)),
-                        Line::from(format_currency(max_y)),
-                    ]),
-            );
-        frame.render_widget(chart, cols[0]);
-    } else {
-        let placeholder =
-            Paragraph::new("No simulation data").block(section_block("Cash Position"));
-        frame.render_widget(placeholder, cols[0]);
-    }
-
-    // Projections Table
-    if let Some(ref result) = app.simulation.result {
-        let total = result.months.len();
-        let scroll_indicator = if total > 0 {
-            format!(
-                "Projections [{}/{}]",
-                app.simulation.selected_row + 1,
-                total
-            )
-        } else {
-            "Projections".to_string()
-        };
-
-        let header = Row::new(vec![
-            "Mo", "Revenue", "Expenses", "Net", "Cash", "Burn", "HC",
-        ])
-        .style(
-            Style::default()
-                .fg(Color::Yellow)
-                .add_modifier(Modifier::BOLD),
-        );
-
-        let rows: Vec<Row> = result
-            .months
-            .iter()
-            .enumerate()
-            .map(|(i, m)| {
-                let selected = i == app.simulation.selected_row;
-                let row_style = if m.cash_position <= 0.0 {
-                    Style::default().fg(Color::Red)
-                } else if m.net_income < 0.0 {
-                    Style::default().fg(Color::DarkGray)
-                } else {
-                    Style::default().fg(Color::Green)
-                };
-                let row_style = if selected {
-                    row_style.add_modifier(Modifier::BOLD).bg(Color::DarkGray)
-                } else {
-                    row_style
-                };
-                Row::new(vec![
-                    Cell::from(format!("{:>3}", m.month)),
-                    Cell::from(format_currency(m.revenue)),
-                    Cell::from(format_currency(m.expenses)),
-                    Cell::from(format_currency(m.net_income)),
-                    Cell::from(format_currency(m.cash_position)),
-                    Cell::from(format_currency(m.burn_rate)),
-                    Cell::from(format!("{}", m.headcount)),
-                ])
-                .style(row_style)
-            })
-            .collect();
-
-        let table = Table::new(
-            rows,
-            [
-                Constraint::Length(4),
-                Constraint::Length(9),
-                Constraint::Length(9),
-                Constraint::Length(9),
-                Constraint::Length(9),
-                Constraint::Length(9),
-                Constraint::Length(4),
-            ],
-        )
-        .header(header)
-        .block(section_block(&scroll_indicator));
-
-        frame.render_widget(table, cols[1]);
-    } else {
-        let placeholder = Paragraph::new("No data").block(section_block("Projections"));
-        frame.render_widget(placeholder, cols[1]);
-    }
+fn draw_chart(
+    frame: &mut Frame,
+    app: &App,
+    area: Rect,
+    result: &corpospec_ontology::SimulationOutput,
+) {
+    let points: Vec<_> = result
+        .months
+        .iter()
+        .map(|m| (m.month as f64, m.cash_position))
+        .collect();
+    let low = points.iter().map(|p| p.1).fold(0.0, f64::min);
+    let high = points.iter().map(|p| p.1).fold(1.0, f64::max);
+    let last = points.len().saturating_sub(1).max(1);
+    let label = format!(" Closing cash · {} ", app.currency);
+    let chart = Chart::new(vec![
+        Dataset::default()
+            .marker(symbols::Marker::Braille)
+            .graph_type(GraphType::Line)
+            .cyan()
+            .data(&points),
+    ])
+    .block(section_block(&label))
+    .x_axis(
+        Axis::default()
+            .bounds([0., last as f64])
+            .labels(["0".into(), last.to_string()]),
+    )
+    .y_axis(Axis::default().bounds([low, high]).labels([
+        format_currency(low),
+        format_currency(low.midpoint(high)),
+        format_currency(high),
+    ]));
+    frame.render_widget(chart, area);
 }
 
 fn draw_events(frame: &mut Frame, app: &App, area: Rect) {
@@ -255,7 +151,7 @@ fn draw_events(frame: &mut Frame, app: &App, area: Rect) {
             .iter()
             .enumerate()
             .map(|(i, evt)| {
-                let selected = i == app.simulation.selected_row;
+                let selected = Some(i) == app.simulation.selected_event;
                 let prefix = if selected { "> " } else { "  " };
                 let desc = match evt {
                     corpospec_ontology::SimulationEvent::CapitalInjection { month, amount } => {
@@ -317,13 +213,24 @@ fn draw_events(frame: &mut Frame, app: &App, area: Rect) {
             .collect()
     };
 
-    let events_widget =
-        Paragraph::new(event_lines).block(section_block("Events (e: add, d: delete)"));
+    let events_widget = Paragraph::new(event_lines)
+        .scroll((
+            app.simulation
+                .selected_event
+                .unwrap_or(0)
+                .saturating_sub(area.height.saturating_sub(3) as usize) as u16,
+            0,
+        ))
+        .block(section_block(" Events · Tab to switch "));
     frame.render_widget(events_widget, area);
 }
 
 fn draw_event_form(frame: &mut Frame, app: &App) {
-    let area = centered_rect(50, 40, frame.area());
+    let area = if frame.area().height < 18 || frame.area().width < 60 {
+        frame.area()
+    } else {
+        centered_rect(75, 65, frame.area())
+    };
     frame.render_widget(Clear, area);
 
     let form = &app.simulation.event_form;
@@ -337,7 +244,7 @@ fn draw_event_form(frame: &mut Frame, app: &App) {
                     .fg(Color::Yellow)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::raw("] (</>: cycle)"),
+            Span::raw("] (← →)"),
         ]),
         Line::from(""),
     ];
@@ -362,6 +269,6 @@ fn draw_event_form(frame: &mut Frame, app: &App) {
     lines.push(Line::from(""));
     lines.push(Line::from("[Tab: next] [Enter: save] [Esc: cancel]"));
 
-    let widget = Paragraph::new(lines).block(section_block("Add Event"));
+    let widget = Paragraph::new(lines).block(section_block(" Add event · months start at 0 "));
     frame.render_widget(widget, area);
 }

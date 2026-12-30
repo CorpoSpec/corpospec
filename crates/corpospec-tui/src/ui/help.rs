@@ -1,78 +1,39 @@
+use super::widgets::section_block;
 use ratatui::prelude::*;
 use ratatui::widgets::*;
 
-use super::widgets::centered_rect;
-
 pub fn draw_help_overlay(frame: &mut Frame) {
-    let area = centered_rect(60, 70, frame.area());
+    let area = frame.area();
     frame.render_widget(Clear, area);
-
-    let lines = vec![
-        Line::styled(
-            "CorpoSpec TUI -- Keyboard Reference",
-            Style::default()
-                .fg(Color::Cyan)
-                .add_modifier(Modifier::BOLD),
-        ),
-        Line::from(""),
-        Line::styled("Navigation", Style::default().add_modifier(Modifier::BOLD)),
-        Line::from("  1-8        Switch to screen N"),
-        Line::from("  q          Quit"),
-        Line::from("  ?          Toggle this help"),
-        Line::from("  j/Down     Scroll down / next row"),
-        Line::from("  k/Up       Scroll up / prev row"),
-        Line::from("  r          Reload all data"),
-        Line::from("  Tab        Cycle panels / fields"),
-        Line::from("  Enter      Activate / run / edit"),
-        Line::from(""),
-        Line::styled(
-            "Simulation (Screen 2)",
-            Style::default().add_modifier(Modifier::BOLD),
-        ),
-        Line::from("  e          Add simulation event"),
-        Line::from("  d          Delete selected event"),
-        Line::from("  h/l        Decrease/increase horizon"),
-        Line::from(""),
-        Line::styled(
-            "Dilution (Screen 4)",
-            Style::default().add_modifier(Modifier::BOLD),
-        ),
-        Line::from("  Up/Down    Select input field"),
-        Line::from("  Tab        Cycle input fields"),
-        Line::from("  Enter      Edit active field"),
-        Line::from("  Left/Right Move cursor in field"),
-        Line::from("  Home/End   Jump to start/end"),
-        Line::from("  Esc        Cancel editing"),
-        Line::from(""),
-        Line::styled(
-            "Compliance (Screen 5)",
-            Style::default().add_modifier(Modifier::BOLD),
-        ),
-        Line::from("  Tab        Toggle SOC2 / GDPR"),
-        Line::from("  Enter      Toggle control detail"),
-        Line::from(""),
-        Line::styled(
-            "Report (Screen 8)",
-            Style::default().add_modifier(Modifier::BOLD),
-        ),
-        Line::from("  c          Run coverage check"),
-        Line::from("  g          Generate PDF report"),
-        Line::from("  o          Open generated PDF"),
-        Line::from(""),
-        Line::from("Press ? or Esc to close"),
-    ];
-
-    let widget = Paragraph::new(lines).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan))
-            .title(Span::styled(
-                " Help ",
-                Style::default()
-                    .fg(Color::White)
-                    .add_modifier(Modifier::BOLD),
-            ))
-            .style(Style::default().bg(Color::Black)),
+    let lines = if area.height < 16 || area.width < 54 {
+        vec![
+            "1 Home     2 Sim    3 Runway",
+            "4 Equity   5 Rules  6 Checks",
+            "7 Validate 8 Data   9 Report",
+            "/ search   r reload   q quit",
+            "Tab cycle   Enter open",
+            "? or Esc closes help",
+        ]
+    } else {
+        vec![
+            "1 Dashboard   Tab panel, Enter open",
+            "2 Simulation  ← → horizon, v table, e event",
+            "              Tab events, ↑ ↓ select, d delete",
+            "3 Runway      Cash at 3, 6 and 12 months",
+            "4 Dilution    ↑ ↓ field, Enter edit/save, Esc cancel",
+            "5 Compliance  Tab framework, Enter details",
+            "6 Consistency ↑ ↓ select a finding",
+            "7 Validation  Enter run, PgUp/PgDn details",
+            "8 Data        / search fields and values, Enter reveal",
+            "              ← parent, → open, Home/End, PgUp/PgDn",
+            "              y YAML, a aggregate, i inventory",
+            "9 Report      c coverage, g generate PDF, o open",
+            "",
+            "[ ] screen   r reload   q quit   ? or Esc close help",
+        ]
+    };
+    frame.render_widget(
+        Paragraph::new(lines.join("\n")).block(section_block(" Keyboard shortcuts ")),
+        area,
     );
-    frame.render_widget(widget, area);
 }

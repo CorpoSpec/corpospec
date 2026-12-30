@@ -1,7 +1,7 @@
 //! `corpospec tree` — pillar-aware inventory of a CorpoSpec repository.
 //!
 //! Walks the `.corpospec/` directory (or a custom one passed via
-//! `--corpospec-dir`), classifies every YAML file using
+//! `--corpospec-dir`), classifies YAML files and decision front matter using
 //! `corpospec_types::root_for_path`, and prints a tree grouped by pillar.
 //! Files that don't resolve to a known root are listed under an `(unknown)`
 //! group so the user can spot typos or schema gaps at a glance.
@@ -58,7 +58,7 @@ pub fn run(root: &Path, corpospec_dir: &str, format: OutputFormat) -> Result<()>
     // output (BTreeMap iteration is sorted; we additionally sort within
     // each group for stability across filesystems).
     let mut yamls: Vec<PathBuf> = Vec::new();
-    walk(&cdir, &mut yamls).context("walking corpospec directory")?;
+    walk(&cdir, &mut yamls, 0).context("walking corpospec directory")?;
     yamls.sort();
 
     // Bucket by (pillar, slug). Files that don't resolve to a known root
@@ -184,17 +184,26 @@ fn render_text(out: &TreeOutput) {
     }
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    if !dir.is_dir() {
-        return Ok(());
-    }
+fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) -> Result<()> {
+    anyhow::ensure!(
+        dir.symlink_metadata()?.is_dir() && depth <= 48,
+        "Use a company directory without symbolic links, at most 48 levels deep."
+    );
     for entry in
         std::fs::read_dir(dir).with_context(|| format!("reading directory {}", dir.display()))?
     {
         let entry = entry?;
         let path = entry.path();
-        if path.is_dir() {
-            walk(&path, out)?;
+        if depth == 0 && (entry.file_name() == "schemas" || entry.file_name() == ".git") {
+            continue;
+        }
+        let kind = entry.file_type()?;
+        anyhow::ensure!(
+            !kind.is_symlink(),
+            "Use a checkout without symbolic links in the company directory."
+        );
+        if kind.is_dir() {
+            walk(&path, out, depth + 1)?;
             continue;
         }
         let ext = path
@@ -202,7 +211,8 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if matches!(ext.as_str(), "yaml" | "yml") {
+        let decision = ext == "md" && dir.ends_with("governance/decisions");
+        if matches!(ext.as_str(), "yaml" | "yml") || decision {
             out.push(path);
         }
     }

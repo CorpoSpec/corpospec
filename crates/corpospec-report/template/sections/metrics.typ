@@ -7,40 +7,8 @@
 
   section-heading("Metrics & KPIs")
 
-  // Summary cards for key metrics
-  let metric-cards = metrics.filter(m => m.at("abbreviation", default: none) != none)
-  if metric-cards.len() > 0 {
-    let cols = calc.min(metric-cards.len(), 4)
-    grid(
-      columns: range(cols).map(_ => 1fr),
-      column-gutter: 8pt,
-      ..metric-cards.slice(0, count: cols).map(m => {
-        block(
-          width: 100%,
-          height: 64pt,
-          inset: 10pt,
-          radius: 4pt,
-          fill: rgb(color-ghost),
-          stroke: 0.5pt + rgb(color-mist),
-          {
-            text(size: 8pt, weight: 600, fill: rgb(color-graphite), upper(m.at("abbreviation", default: "")))
-            linebreak()
-            text(size: 10pt, weight: 600, m.at("name", default: ""))
-            linebreak()
-            let dir-icon = if m.at("direction", default: "") == "up" { sym.arrow.t }
-              else if m.at("direction", default: "") == "down" { sym.arrow.b }
-              else { sym.dash }
-            let dir-color = if m.at("direction", default: "") == "up" { color-success }
-              else if m.at("direction", default: "") == "down" { color-error }
-              else { color-graphite }
-            text(size: 9pt, fill: rgb(dir-color), dir-icon)
-            h(4pt)
-            text(size: 8pt, fill: rgb(color-graphite), m.at("unit", default: "") + " | " + m.at("frequency", default: ""))
-          }
-        )
-      })
-    )
-    v(12pt)
+  if data.at("metric_readings", default: (:)).len() > 0 {
+    metric-table()
   }
 
   // Detailed metric definitions

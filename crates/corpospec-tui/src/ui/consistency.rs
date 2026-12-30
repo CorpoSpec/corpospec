@@ -1,90 +1,80 @@
+use super::widgets::*;
+use crate::app::App;
 use ratatui::prelude::*;
 use ratatui::widgets::*;
 
-use crate::app::App;
-
-use super::widgets::*;
-
 pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(3), // Status banner
-            Constraint::Min(8),    // Violations/checks
-        ])
-        .split(area);
-
-    if let Some(ref report) = app.consistency.result {
-        // Status banner
-        let (status_text, color) = match report.status {
-            corpospec_ontology::ConsistencyStatus::Healthy => ("HEALTHY", Color::Green),
-            corpospec_ontology::ConsistencyStatus::Attention => ("ATTENTION", Color::Yellow),
-            corpospec_ontology::ConsistencyStatus::Critical => ("CRITICAL", Color::Red),
-        };
-        let banner = Paragraph::new(Line::from(vec![
-            Span::raw("Status: "),
-            status_badge(status_text, color),
-            Span::raw(format!(
-                "  |  Checks: {}  Errors: {}  Warnings: {}",
-                report.checks_run, report.errors, report.warnings
-            )),
-        ]))
-        .block(section_block("Consistency"));
-        frame.render_widget(banner, chunks[0]);
-
-        // Violations
-        if report.violations.is_empty() {
-            let text = Paragraph::new("All cross-pillar checks passed.")
-                .style(Style::default().fg(Color::Green))
-                .block(section_block("Checks"));
-            frame.render_widget(text, chunks[1]);
-        } else {
-            let header = Row::new(vec!["Severity", "Check", "Pillars", "Description"]).style(
-                Style::default()
-                    .fg(Color::Yellow)
-                    .add_modifier(Modifier::BOLD),
-            );
-
-            let rows: Vec<Row> = report
-                .violations
-                .iter()
-                .enumerate()
-                .map(|(i, v)| {
-                    let (sev_text, sev_color) = match v.severity {
-                        corpospec_ontology::ViolationSeverity::Error => ("ERROR", Color::Red),
-                        corpospec_ontology::ViolationSeverity::Warning => ("WARN", Color::Yellow),
-                    };
-                    let style = if i == app.consistency.selected_violation {
-                        Style::default().add_modifier(Modifier::BOLD)
-                    } else {
-                        Style::default()
-                    };
-                    Row::new(vec![
-                        Cell::from(Span::styled(sev_text, Style::default().fg(sev_color))),
-                        Cell::from(v.check.as_str()),
-                        Cell::from(v.pillars.join(", ")),
-                        Cell::from(v.description.as_str()),
-                    ])
-                    .style(style)
-                })
-                .collect();
-
-            let table = Table::new(
-                rows,
-                [
-                    Constraint::Length(8),
-                    Constraint::Length(25),
-                    Constraint::Length(20),
-                    Constraint::Min(30),
-                ],
+    let Some(report) = &app.consistency.result else {
+        frame.render_widget(
+            Paragraph::new(
+                app.consistency
+                    .error
+                    .as_deref()
+                    .unwrap_or("No consistency report. Press r to reload."),
             )
-            .header(header)
-            .block(section_block("Violations"));
-            frame.render_widget(table, chunks[1]);
-        }
+            .wrap(Wrap { trim: true })
+            .block(section_block(" Consistency unavailable ")),
+            area,
+        );
+        return;
+    };
+    let skipped = format!(" Skipped  {}", app.consistency.skipped.join(", "));
+    let skipped_height = if area.height < 13 {
+        0
     } else {
-        let placeholder = Paragraph::new("No consistency data. Press 'r' to reload.")
-            .block(section_block("Consistency"));
-        frame.render_widget(placeholder, area);
+        skipped.len().div_ceil(usize::from(area.width)).min(4) as u16
+    };
+    let [banner, list, details, scope] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(((area.height - skipped_height) / 2).max(3)),
+        Constraint::Fill(1),
+        Constraint::Length(skipped_height),
+    ])
+    .areas(area);
+    frame.render_widget(Paragraph::new(skipped).wrap(Wrap { trim: true }), scope);
+    frame.render_widget(
+        Paragraph::new(format!(
+            " {:?} · Checks {} · Errors {} · Warnings {}",
+            report.status, report.checks_run, report.errors, report.warnings
+        ))
+        .bold(),
+        banner,
+    );
+    let selected = app.consistency.selected_violation;
+    if report.violations.is_empty() {
+        frame.render_widget(
+            Paragraph::new(if report.checks_run == 0 {
+                "Insufficient data to run checks."
+            } else {
+                "No violations in the checks performed."
+            })
+            .block(section_block(" Checks ")),
+            list,
+        );
+        return;
+    }
+    let rows = report
+        .violations
+        .iter()
+        .map(|v| ListItem::new(format!(" {:?}  {}", v.severity, v.description)));
+    let items = List::new(rows)
+        .highlight_style(Style::new().black().on_cyan())
+        .block(section_block(" Findings "));
+    frame.render_stateful_widget(
+        items,
+        list,
+        &mut ListState::default().with_selected(Some(selected)),
+    );
+    if let Some(v) = report.violations.get(selected) {
+        frame.render_widget(
+            Paragraph::new(v.description.as_str())
+                .wrap(Wrap { trim: true })
+                .block(section_block(&format!(
+                    " {} · {} ",
+                    v.check,
+                    v.pillars.join(", ")
+                ))),
+            details,
+        );
     }
 }

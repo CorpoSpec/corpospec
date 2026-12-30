@@ -1,0 +1,360 @@
+use assert_cmd::Command;
+use serde_json::{Value, json};
+use std::{fs, path::Path};
+use tempfile::TempDir;
+
+fn command(cmd: &str, dir: &Path) -> Command {
+    let mut c = Command::cargo_bin("corpospec").unwrap();
+    c.arg(cmd).arg("--corpospec-dir").arg(dir);
+    c
+}
+fn example(name: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .join(name)
+}
+fn report(cmd: &mut Command) -> Value {
+    let output = cmd.args(["--format", "json"]).assert().success();
+    serde_json::from_slice(&output.get_output().stdout).unwrap()
+}
+fn fixture() -> TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::copy(
+        example("acme").join("manifest.yaml"),
+        dir.path().join("manifest.yaml"),
+    )
+    .unwrap();
+    dir
+}
+fn put(dir: &Path, id: &str, value: &Value) {
+    let file = dir.join(format!("{id}.yaml"));
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, value.to_string()).unwrap();
+}
+fn statement(id: &str, start: &str, end: &str, revenue: f64) -> Value {
+    json!({"id":id,"entity":"entity/acme-corp","currency":"GBP","period":{"type":"duration","start":start,"end":end},
+           "income_statement":{"revenue":revenue,"cost_of_revenue":30,"operating_expenses":{"general_and_administrative":90},"net_income":revenue-120.0},
+           "balance_sheet":{"assets":{"cash_and_equivalents":600,"total_assets":1000},"liabilities":{"total_liabilities":0},"equity":{"total_equity":1000}}})
+}
+#[test]
+fn operating_cash_differs_from_earnings_and_quarterly_totals_are_monthly_rates() {
+    for (company, cash, flow, rev) in [
+        ("acme", 7300000., -355000., 475000.),
+        ("fieldwork", 77000., 57000. / 3., 40000.),
+        ("studio", 14000., -16000. / 3., 20800.),
+        ("forge", 38000., 5174., 29520.),
+        ("roastery", 25000., 5486., 26880.),
+    ] {
+        let dir = example(company);
+        let simulation = report(command("simulate", &dir).args(["--horizon", "3"]));
+        let runway = report(&mut command("runway", &dir));
+        assert_eq!(simulation["currency"], "USD");
+        assert_eq!(runway["currency"], "USD");
+        assert_eq!(simulation["months"][0]["revenue"], rev);
+        assert!(
+            (simulation["months"][2]["cash_position"].as_f64().unwrap() - (cash + flow * 3.)).abs()
+                < 0.001
+        );
+        assert!((runway["cash_in_3_months"].as_f64().unwrap() - (cash + flow * 3.)).abs() < 0.001);
+        assert_eq!(
+            runway["months_at_current_burn"],
+            runway["months_with_trends"]
+        );
+        if flow < 0. {
+            assert!(
+                (runway["months_at_current_burn"].as_f64().unwrap() + cash / flow).abs() < 0.001
+            );
+        } else {
+            assert_eq!(runway["runway_status"], "no_net_burn");
+        }
+    }
+}
+#[test]
+fn net_burn_counts_revenue_once_and_break_even_is_not_profitable() {
+    let dir = fixture();
+    let root = dir.path();
+    let id = "financials/model";
+    put(root, id, &statement(id, "2024-01-01", "2024-01-31", 100.));
+    let r = report(&mut command("runway", root));
+    assert_eq!(r["cash_in_3_months"], 540.);
+    assert_eq!(r["cash_in_6_months"], 480.);
+    assert_eq!(r["cash_in_12_months"], 360.);
+    assert_eq!(r["months_with_trends"], 30.);
+    assert_eq!(r["currency"], "GBP");
+    put(root, id, &statement(id, "2024-01-01", "2024-01-31", 120.));
+    assert_eq!(
+        report(&mut command("runway", root))["reaches_profitability"],
+        false
+    );
+}
+#[test]
+fn incomplete_or_invalid_models_never_become_zero_income_or_cash() {
+    let dir = fixture();
+    let root = dir.path();
+    let id = "financials/model";
+    for (field, v) in [
+        ("/balance_sheet/assets/cash_and_equivalents", Value::Null),
+        ("/income_statement", Value::Null),
+        ("/income_statement/revenue", json!(-1)),
+        ("/period/end", json!("2024-02-31")),
+        ("/currency", json!("dollars")),
+        ("/period/end", json!("2023-01-31")),
+    ] {
+        let mut m = statement(id, "2024-01-01", "2024-01-31", 100.);
+        *m.pointer_mut(field).unwrap() = v;
+        put(root, id, &m);
+        command("runway", root).assert().failure().stdout("");
+    }
+}
+#[test]
+fn bad_events_and_overlarge_horizons_fail_without_partial_reports() {
+    let dir = fixture();
+    let events = dir.path().join("events.yaml");
+    for yaml in [
+        "- {type: one_time_expense, amount: -1, month: 0}",
+        "- {type: one_time_expense, amount: .nan, month: 0}",
+        "- {type: hire, role: sales, month: 2, monthly_salary: 1}",
+        "- {type: revenue_start, month: 0, monthly: 100, growth_rate: 1e308}",
+        "- {type: capital_injection, month: 0, amount: 1, typo: bad}",
+    ] {
+        fs::write(&events, yaml).unwrap();
+        command("simulate", &example("acme"))
+            .args(["--horizon", "2", "--events-file"])
+            .arg(&events)
+            .assert()
+            .failure()
+            .stdout("");
+    }
+    command("simulate", &example("acme"))
+        .args(["--horizon", "10001"])
+        .assert()
+        .failure()
+        .stdout("");
+}
+#[test]
+fn divergence_matches_dates_and_reports_no_comparison_explicitly() {
+    let dir = fixture();
+    let root = dir.path();
+    let model = "financials/model";
+    put(
+        root,
+        model,
+        &statement(model, "2024-01-01", "2024-01-31", 100.),
+    );
+    let empty = report(&mut command("divergence", root));
+    assert_eq!(empty["status"], "no_comparable_periods");
+    for (id, m, r) in [
+        ("financials/actuals/a", "03", 80.),
+        ("financials/actuals/z", "01", 100.),
+        ("financials/forecasts/start", "01", 100.),
+        ("financials/forecasts/end", "03", 100.),
+    ] {
+        put(
+            root,
+            id,
+            &statement(id, &format!("2024-{m}-01"), &format!("2024-{m}-31"), r),
+        );
+    }
+    let out = report(&mut command("divergence", root));
+    assert_eq!(out["periods"][0]["actual"], "financials/actuals/z");
+    assert_eq!(out["periods"][1]["forecast"], "financials/forecasts/end");
+    assert_eq!(
+        out["periods"][1]["report"]["divergences"][0]["deviation_pct"],
+        -20.
+    );
+    command("divergence", root)
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("-20.0%"));
+    let id = "financials/forecasts/end";
+    let mut mixed = statement(id, "2024-03-01", "2024-03-31", 100.);
+    mixed["currency"] = json!("USD");
+    put(root, id, &mixed);
+    command("divergence", root).assert().failure().stdout("");
+}
+#[test]
+fn dilution_safely_rejects_nonfinite_and_overflowing_terms() {
+    for (amount, valuation) in [
+        ("NaN", "1000"),
+        ("inf", "1000"),
+        ("1e39", "1"),
+        ("1", "NaN"),
+        ("1", "0"),
+        ("-1", "1000"),
+    ] {
+        command("dilution", &example("acme"))
+            .args([
+                format!("--investment={amount}"),
+                format!("--pre-money={valuation}"),
+            ])
+            .assert()
+            .code(1)
+            .stdout("");
+    }
+    let result = report(command("dilution", &example("acme")).args([
+        "--investment",
+        "100000",
+        "--pre-money",
+        "1000000",
+        "--option-pool",
+        "10",
+    ]));
+    assert!((result["option_pool_pct"].as_f64().unwrap() - 10.).abs() < 0.001);
+    assert_eq!(result["currency"], "USD");
+    assert!(result["additional_authorization_needed"].is_u64());
+}
+#[test]
+fn missing_evidence_is_never_a_clean_bill_of_health() {
+    let dir = fixture();
+    let result = report(&mut command("consistency", dir.path()));
+    assert_eq!(result["checks_run"], 0);
+    assert_ne!(result["status"], "healthy");
+    let compliance = report(command("compliance", dir.path()).args(["--framework", "gdpr"]));
+    assert_eq!(compliance["scope"], "file_presence_only");
+    command("compliance", &dir.path().join("absent"))
+        .args(["--framework", "soc2"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn forecast_zero_and_multiple_scenarios_do_not_hide_differences() {
+    let dir = fixture();
+    let root = dir.path();
+    for (id, revenue) in [
+        ("financials/actuals/april", 80.),
+        ("financials/forecasts/base", 0.),
+        ("financials/forecasts/other", 80.),
+    ] {
+        put(
+            root,
+            id,
+            &statement(id, "2024-04-04", "2024-04-10", revenue),
+        );
+    }
+    let out = report(&mut command("divergence", root));
+    assert_eq!(out["status"], "compared");
+    assert_eq!(out["periods"].as_array().unwrap().len(), 2);
+    assert_eq!(out["total_divergences"], 1);
+    assert!(out["periods"][0]["report"]["divergences"][0]["deviation_pct"].is_null());
+    // An exact seven-day comparison is valid. Dividing by a calendar month would not be.
+    command("runway", root).assert().failure();
+    let id = "financials/actuals/april";
+    put(root, id, &statement(id, "2024-04-04", "2024-04-10", -100.));
+    command("divergence", root).assert().failure();
+}
+
+#[test]
+fn counts_only_supported_consistency_checks_and_separates_share_classes() {
+    let overissued = fixture();
+    for class in ["common-a", "other"] {
+        let id = format!("entity/equity/stock-classes/{class}");
+        put(
+            overissued.path(),
+            &id,
+            &json!({"id":id,"name":"Common","type":"common","status":"active","authorized_shares":10}),
+        );
+    }
+    let id = "entity/equity/stakeholders/founder";
+    put(
+        overissued.path(),
+        id,
+        &json!({"id":id,"person":"people/team/founder","type":"founder","relationship_status":"active","stock_holdings":[{"stock_class":"entity/equity/stock-classes/common-a","quantity":11}],"options":[],"convertibles":[]}),
+    );
+    let out = report(&mut command("consistency", overissued.path()));
+    let violations = out["violations"].as_array().unwrap();
+    assert!(
+        violations
+            .iter()
+            .any(|v| v["check"] == "equity_authorized_shares"
+                && v["description"].as_str().unwrap().contains("common-a"))
+    );
+    let out = report(&mut command("consistency", &example("acme")));
+    let violations = out["violations"].as_array().unwrap();
+    assert!(
+        !violations
+            .iter()
+            .any(|v| v["check"] == "headcount_payroll_match")
+    );
+    assert!(!violations.iter().any(|v| {
+        v["description"]
+            .as_str()
+            .unwrap()
+            .contains("metrics/definitions/arr'")
+    }));
+    let dir = fixture();
+    let root = dir.path();
+    for id in ["financials/model", "financials/actuals/one"] {
+        let mut model = statement(id, "2024-01-01", "2024-01-31", 100.);
+        if id.ends_with("one") {
+            model["balance_sheet"]["equity"]["total_equity"] = json!(500.);
+        }
+        put(root, id, &model);
+    }
+    let out = report(&mut command("consistency", root));
+    assert_eq!(out["checks_run"], 2);
+    assert_eq!(out["errors"], 1);
+    assert!(
+        out["violations"][0]["description"]
+            .as_str()
+            .unwrap()
+            .contains("actuals/one")
+    );
+}
+
+#[test]
+fn missing_roster_and_operating_cash_are_labeled_and_growth_applies_next_month() {
+    let dir = fixture();
+    let root = dir.path();
+    let id = "financials/model";
+    put(root, id, &statement(id, "2024-01-01", "2024-01-31", 100.));
+    let events = root.join("events.yaml");
+    fs::write(&events,"- {type: hire, month: 0, role: operator, monthly_salary: 50}\n- {type: revenue_start, month: 0, monthly: 200, growth_rate: 0.1}\n").unwrap();
+    let out = report(
+        command("simulate", root)
+            .args(["--horizon", "2", "--events-file"])
+            .arg(&events),
+    );
+    assert_eq!(out["cash_basis"], "same_month_settlement");
+    assert_eq!(out["headcount_source"], "unavailable");
+    assert_eq!(out["months"][0]["additional_hires"], 1);
+    assert!(out["months"][0]["headcount"].is_null());
+    assert_eq!(out["months"][0]["cash_position"], 630.);
+    assert_eq!(out["months"][1]["cash_position"], 680.);
+}
+
+#[cfg(unix)]
+#[test]
+fn compliance_ignores_empty_files_and_symlinks_with_a_literal_root() {
+    let dir = fixture();
+    let root = dir.path().join("[company]");
+    fs::create_dir_all(root.join("product/security")).unwrap();
+    fs::copy(dir.path().join("manifest.yaml"), root.join("manifest.yaml")).unwrap();
+    let item = root.join("product/security/governance-policy.yaml");
+    let score = || {
+        report(command("compliance", &root).args(["--framework", "soc2"]))["controls_present"]
+            .clone()
+    };
+    fs::write(&item, "").unwrap();
+    assert_eq!(score(), 0);
+    fs::write(&item, "active: true").unwrap();
+    assert_eq!(score(), 1);
+    std::os::unix::fs::symlink(&item, root.join("product/security/security-awareness.yaml"))
+        .unwrap();
+    assert_eq!(score(), 1);
+}
+
+#[test]
+fn nested_collections_accept_same_scope_aliases_and_reject_duplicate_ids() {
+    let dir = fixture();
+    let root = dir.path();
+    let data = statement("financials/actuals/april", "2024-04-01", "2024-04-30", 100.);
+    put(root, "financials/actuals/2024/04", &data);
+    assert_eq!(
+        report(&mut command("runway", root))["source"],
+        "financials/actuals/april"
+    );
+    put(root, "financials/actuals/other", &data);
+    command("runway", root).assert().failure().stdout("");
+    command("consistency", root).assert().failure().stdout("");
+}

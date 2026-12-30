@@ -12,11 +12,12 @@ pub fn run_generate(
     template_dir: Option<&Path>,
     font_path: Option<&Path>,
     corpospec_dir: Option<&str>,
+    config: Result<corpospec_report::config::ReportConfig, String>,
     format: OutputFormat,
 ) -> Result<()> {
     format.require_text("report generate")?;
 
-    let config = corpospec_report::config::ReportConfig::default();
+    let config = config.map_err(anyhow::Error::msg)?;
     generate::run_generate(
         root,
         output,
@@ -30,6 +31,54 @@ pub fn run_generate(
 }
 
 pub fn run_coverage(root: &Path, format: OutputFormat) -> Result<()> {
-    format.require_text("report coverage")?;
+    if !matches!(format, OutputFormat::Text) {
+        let report = coverage::inspect(&root.join("schemas"))?;
+        crate::output::render(&report, format)?;
+        anyhow::ensure!(report.passed, "Schema coverage failed.");
+        return Ok(());
+    }
     coverage::run_coverage_report(&root.join("schemas")).map_err(anyhow::Error::from)
+}
+
+pub fn fields(dir: &Path, schema: Option<&str>, sources: bool, format: OutputFormat) -> Result<()> {
+    if sources {
+        let data = corpospec_report::inventory::Snapshot::sources(dir)?;
+        if !matches!(format, OutputFormat::Text) {
+            return crate::output::render(&data, format);
+        }
+        crate::output::text(|out| {
+            for source in data {
+                writeln!(
+                    out,
+                    "{:?}   {}   {}",
+                    source.file,
+                    source.status,
+                    source.schema.unwrap_or("local")
+                )?;
+                for field in source.fields {
+                    writeln!(out, "    {field:?}")?;
+                }
+            }
+
+            Ok(())
+        })?;
+        return Ok(());
+    }
+    let source = corpospec_report::inventory::Snapshot::load(dir)?;
+    let inventory = source.inventory();
+    if matches!(format, OutputFormat::Text) {
+        let text = inventory.render_text(schema)?;
+        crate::output::text(|out| out.write_all(text.as_bytes()))?;
+    } else if let Some(slug) = schema {
+        crate::output::render(
+            &inventory
+                .roots
+                .get(slug)
+                .ok_or_else(|| anyhow::anyhow!("Unknown schema. Use corpospec schema list."))?,
+            format,
+        )?;
+    } else {
+        crate::output::render(inventory, format)?;
+    }
+    Ok(())
 }

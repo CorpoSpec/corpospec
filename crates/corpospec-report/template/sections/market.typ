@@ -7,6 +7,7 @@
   let sizing = market.at("sizing", default: none)
   let gtm = market.at("gtm_strategy", default: none)
 
+  if market.len() == 0 { return }
   section-heading("Market")
 
   // --- TAM / SAM / SOM ---

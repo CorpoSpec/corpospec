@@ -1,0 +1,305 @@
+{
+  "version": "corpospec.flow/v1",
+  "id": "subscription",
+  "period_unit": "month",
+  "stocks": [
+    {"id": "prospects", "unit": "accounts", "opening": 15},
+    {"id": "waiting", "unit": "accounts", "opening": 0},
+    {"id": "declined-signups", "unit": "accounts", "opening": 0},
+    {"id": "team-hours", "unit": "hours", "opening": 8, "renew": true},
+    {"id": "support-cases", "unit": "events", "opening": 0, "renew": true},
+    {"id": "pause-requests", "unit": "events", "opening": 0, "renew": true},
+    {"id": "resume-requests", "unit": "events", "opening": 0, "renew": true},
+    {"id": "cancel-requests", "unit": "events", "opening": 0, "renew": true},
+    {"id": "declines", "unit": "events", "opening": 0, "renew": true},
+    {"id": "write-offs", "unit": "events", "opening": 0, "renew": true},
+    {"id": "active", "unit": "accounts", "opening": 0},
+    {"id": "paused", "unit": "accounts", "opening": 0},
+    {"id": "churned", "unit": "accounts", "opening": 0},
+    {"id": "retired", "unit": "accounts", "opening": 0},
+    {"id": "delivered", "unit": "subscriber-months", "opening": 0},
+    {"id": "unbilled", "unit": "subscriber-months", "opening": 0},
+    {"id": "charges", "unit": "invoices", "opening": 0},
+    {"id": "failed", "unit": "invoices", "opening": 0},
+    {"id": "authorized", "unit": "invoices", "opening": 0},
+    {"id": "settling", "unit": "invoices", "opening": 0},
+    {"id": "outstanding", "unit": "invoices", "opening": 0},
+    {"id": "billed", "unit": "USD-cent", "opening": 0},
+    {"id": "cash", "unit": "USD-cent", "opening": 0},
+    {"id": "written-off", "unit": "USD-cent", "opening": 0},
+    {"id": "export-queue", "unit": "accounts", "opening": 0},
+    {"id": "erase-due", "unit": "accounts", "opening": 0},
+    {"id": "exiting", "unit": "accounts", "opening": 0},
+    {"id": "erased", "unit": "accounts", "opening": 0},
+    {"id": "sunset", "unit": "orders", "opening": 0},
+    {"id": "operating", "unit": "services", "opening": 1},
+    {"id": "closed", "unit": "services", "opening": 0}
+  ],
+  "rules": [
+    {
+      "id": "settle",
+      "limit": {"calc": [{"balance": "settling"}]},
+      "inputs": [{"stock": "settling", "amount": 1}, {"stock": "outstanding", "amount": 1}],
+      "outputs": [{"stock": "cash", "amount": 1500}]
+    },
+    {
+      "id": "write-off",
+      "limit": {"calc": [{"balance": "write-offs"}]},
+      "inputs": [
+        {"stock": "write-offs", "amount": 1},
+        {"stock": "failed", "amount": 1},
+        {"stock": "outstanding", "amount": 1}
+      ],
+      "outputs": [{"stock": "written-off", "amount": 1500}]
+    },
+    {
+      "id": "retry",
+      "limit": {"calc": [{"balance": "failed"}]},
+      "inputs": [{"stock": "failed", "amount": 1}],
+      "outputs": [{"stock": "authorized", "amount": 1}]
+    },
+    {
+      "id": "erase",
+      "limit": {"calc": [{"balance": "erase-due"}]},
+      "inputs": [{"stock": "erase-due", "amount": 1}, {"stock": "exiting", "amount": 1}],
+      "outputs": [{"stock": "erased", "amount": 1}]
+    },
+    {
+      "id": "cancel",
+      "limit": {"calc": [{"balance": "cancel-requests"}]},
+      "conditions": [{"stock": "sunset", "max": 0}],
+      "inputs": [{"stock": "cancel-requests", "amount": 1}, {"stock": "active", "amount": 1}],
+      "outputs": [
+        {"stock": "churned", "amount": 1},
+        {"stock": "export-queue", "amount": 1},
+        {"stock": "exiting", "amount": 1}
+      ]
+    },
+    {
+      "id": "resume",
+      "limit": {"calc": [{"balance": "resume-requests"}]},
+      "conditions": [{"stock": "sunset", "max": 0}],
+      "inputs": [{"stock": "resume-requests", "amount": 1}, {"stock": "paused", "amount": 1}],
+      "outputs": [{"stock": "active", "amount": 1}]
+    },
+    {
+      "id": "pause",
+      "limit": {"calc": [{"balance": "pause-requests"}]},
+      "conditions": [{"stock": "sunset", "max": 0}],
+      "inputs": [{"stock": "pause-requests", "amount": 1}, {"stock": "active", "amount": 1}],
+      "outputs": [{"stock": "paused", "amount": 1}]
+    },
+    {
+      "id": "decline-waitlist",
+      "limit": {"calc": [{"balance": "waiting"}]},
+      "conditions": [{"stock": "sunset", "min": 1}],
+      "inputs": [{"stock": "waiting", "amount": 1}],
+      "outputs": [{"stock": "declined-signups", "amount": 1}]
+    },
+    {
+      "id": "retire-active",
+      "limit": {"calc": [{"balance": "active"}]},
+      "conditions": [{"stock": "sunset", "min": 1}],
+      "inputs": [{"stock": "active", "amount": 1}],
+      "outputs": [
+        {"stock": "retired", "amount": 1},
+        {"stock": "export-queue", "amount": 1},
+        {"stock": "exiting", "amount": 1}
+      ]
+    },
+    {
+      "id": "retire-paused",
+      "limit": {"calc": [{"balance": "paused"}]},
+      "conditions": [{"stock": "sunset", "min": 1}],
+      "inputs": [{"stock": "paused", "amount": 1}],
+      "outputs": [
+        {"stock": "retired", "amount": 1},
+        {"stock": "export-queue", "amount": 1},
+        {"stock": "exiting", "amount": 1}
+      ]
+    },
+    {
+      "id": "export",
+      "limit": 2,
+      "inputs": [{"stock": "export-queue", "amount": 1}],
+      "outputs": [{"stock": "erase-due", "amount": 1}],
+      "delay": 1
+    },
+    {
+      "id": "acquire",
+      "limit": 3,
+      "conditions": [{"stock": "sunset", "max": 0}],
+      "inputs": [{"stock": "prospects", "amount": 1}],
+      "outputs": [{"stock": "waiting", "amount": 1}]
+    },
+    {
+      "id": "support",
+      "limit": {"calc": [{"balance": "support-cases"}]},
+      "inputs": [{"stock": "support-cases", "amount": 1}, {"stock": "team-hours", "amount": 4}]
+    },
+    {
+      "id": "activate",
+      "limit": {"calc": [{"balance": "waiting"}]},
+      "conditions": [{"stock": "sunset", "max": 0}],
+      "inputs": [{"stock": "waiting", "amount": 1}, {"stock": "team-hours", "amount": 4}],
+      "outputs": [{"stock": "active", "amount": 1}]
+    },
+    {
+      "id": "serve",
+      "limit": {"calc": [{"balance": "active"}]},
+      "conditions": [{"stock": "sunset", "max": 0}],
+      "inputs": [{"stock": "active", "amount": 1}],
+      "outputs": [
+        {"stock": "active", "amount": 1},
+        {"stock": "delivered", "amount": 1},
+        {"stock": "unbilled", "amount": 1}
+      ]
+    },
+    {
+      "id": "bill",
+      "limit": {"calc": [{"balance": "unbilled"}]},
+      "inputs": [{"stock": "unbilled", "amount": 1}],
+      "outputs": [
+        {"stock": "charges", "amount": 1},
+        {"stock": "outstanding", "amount": 1},
+        {"stock": "billed", "amount": 1500}
+      ]
+    },
+    {
+      "id": "reject",
+      "limit": {"calc": [{"balance": "declines"}]},
+      "inputs": [{"stock": "declines", "amount": 1}, {"stock": "charges", "amount": 1}],
+      "outputs": [{"stock": "failed", "amount": 1}]
+    },
+    {
+      "id": "authorize",
+      "limit": {"calc": [{"balance": "charges"}]},
+      "inputs": [{"stock": "charges", "amount": 1}],
+      "outputs": [{"stock": "authorized", "amount": 1}]
+    },
+    {
+      "id": "submit",
+      "limit": {"calc": [{"balance": "authorized"}]},
+      "inputs": [{"stock": "authorized", "amount": 1}],
+      "outputs": [{"stock": "settling", "amount": 1}],
+      "delay": 1
+    },
+    {
+      "id": "terminate",
+      "limit": 1,
+      "conditions": [
+        {"stock": "sunset", "min": 1},
+        {"stock": "waiting", "max": 0},
+        {"stock": "active", "max": 0},
+        {"stock": "paused", "max": 0},
+        {"stock": "exiting", "max": 0},
+        {"stock": "outstanding", "max": 0}
+      ],
+      "inputs": [{"stock": "operating", "amount": 1}],
+      "outputs": [{"stock": "closed", "amount": 1}]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "normal",
+      "periods": 10,
+      "events": [
+        {"period": 2, "stock": "declines", "add": 1},
+        {"period": 2, "stock": "pause-requests", "add": 1},
+        {"period": 3, "stock": "cancel-requests", "add": 1},
+        {"period": 3, "stock": "resume-requests", "add": 1},
+        {"period": 4, "stock": "declines", "add": 2},
+        {"period": 4, "stock": "pause-requests", "add": 1},
+        {"period": 5, "stock": "write-offs", "add": 1},
+        {"period": 6, "stock": "resume-requests", "add": 1}
+      ],
+      "checks": [
+        {"period": 2, "stock": "paused", "min": 1, "max": 1},
+        {"period": 3, "stock": "churned", "min": 1, "max": 1},
+        {"period": 4, "stock": "waiting", "min": 4, "max": 4},
+        {"period": 4, "stock": "failed", "min": 2, "max": 2},
+        {"period": 5, "stock": "written-off", "min": 1500, "max": 1500},
+        {"period": 6, "stock": "paused", "min": 0, "max": 0},
+        {"period": 10, "stock": "closed", "min": 0, "max": 0},
+        {"period": 10, "stock": "erased", "min": 1, "max": 1},
+        {"period": 10, "stock": "active", "min": 14, "max": 14},
+        {"period": 10, "stock": "waiting", "min": 0, "max": 0},
+        {"period": 10, "stock": "exiting", "min": 0, "max": 0},
+        {"period": 10, "stock": "delivered", "min": 90, "max": 90},
+        {"period": 10, "stock": "billed", "min": 135000, "max": 135000},
+        {"period": 10, "stock": "cash", "min": 112500, "max": 112500},
+        {"period": 10, "stock": "outstanding", "min": 14, "max": 14}
+      ]
+    },
+    {
+      "id": "constrained",
+      "periods": 10,
+      "events": [
+        {"period": 1, "stock": "support-cases", "add": 1},
+        {"period": 2, "stock": "declines", "add": 1},
+        {"period": 2, "stock": "pause-requests", "add": 1},
+        {"period": 2, "stock": "support-cases", "add": 1},
+        {"period": 3, "stock": "cancel-requests", "add": 1},
+        {"period": 3, "stock": "resume-requests", "add": 1},
+        {"period": 3, "stock": "support-cases", "add": 1},
+        {"period": 4, "stock": "declines", "add": 2},
+        {"period": 4, "stock": "pause-requests", "add": 1},
+        {"period": 4, "stock": "support-cases", "add": 1},
+        {"period": 5, "stock": "write-offs", "add": 1},
+        {"period": 6, "stock": "resume-requests", "add": 1}
+      ],
+      "checks": [
+        {"period": 2, "stock": "paused", "min": 1, "max": 1},
+        {"period": 3, "stock": "churned", "min": 1, "max": 1},
+        {"period": 4, "stock": "waiting", "min": 8, "max": 8},
+        {"period": 4, "stock": "failed", "min": 2, "max": 2},
+        {"period": 5, "stock": "written-off", "min": 1500, "max": 1500},
+        {"period": 6, "stock": "paused", "min": 0, "max": 0},
+        {"period": 10, "stock": "closed", "min": 0, "max": 0},
+        {"period": 10, "stock": "erased", "min": 1, "max": 1},
+        {"period": 10, "stock": "active", "min": 14, "max": 14},
+        {"period": 10, "stock": "waiting", "min": 0, "max": 0},
+        {"period": 10, "stock": "exiting", "min": 0, "max": 0},
+        {"period": 10, "stock": "delivered", "min": 64, "max": 64},
+        {"period": 10, "stock": "billed", "min": 96000, "max": 96000},
+        {"period": 10, "stock": "cash", "min": 73500, "max": 73500},
+        {"period": 10, "stock": "outstanding", "min": 14, "max": 14}
+      ]
+    },
+    {
+      "id": "sunset",
+      "periods": 10,
+      "events": [
+        {"period": 2, "stock": "declines", "add": 1},
+        {"period": 2, "stock": "pause-requests", "add": 1},
+        {"period": 3, "stock": "cancel-requests", "add": 1},
+        {"period": 3, "stock": "resume-requests", "add": 1},
+        {"period": 4, "stock": "declines", "add": 2},
+        {"period": 4, "stock": "pause-requests", "add": 1},
+        {"period": 5, "stock": "sunset", "add": 1},
+        {"period": 5, "stock": "write-offs", "add": 1}
+      ],
+      "checks": [
+        {"period": 2, "stock": "paused", "min": 1, "max": 1},
+        {"period": 3, "stock": "churned", "min": 1, "max": 1},
+        {"period": 4, "stock": "waiting", "min": 4, "max": 4},
+        {"period": 4, "stock": "failed", "min": 2, "max": 2},
+        {"period": 5, "stock": "written-off", "min": 1500, "max": 1500},
+        {"period": 5, "stock": "retired", "min": 7, "max": 7},
+        {"period": 5, "stock": "declined-signups", "min": 4, "max": 4},
+        {"period": 5, "stock": "exiting", "min": 7, "max": 7},
+        {"period": 6, "stock": "outstanding", "min": 0, "max": 0},
+        {"period": 8, "stock": "closed", "min": 0, "max": 0},
+        {"period": 9, "stock": "closed", "min": 1, "max": 1},
+        {"period": 10, "stock": "erased", "min": 8, "max": 8},
+        {"period": 10, "stock": "active", "min": 0, "max": 0},
+        {"period": 10, "stock": "waiting", "min": 0, "max": 0},
+        {"period": 10, "stock": "exiting", "min": 0, "max": 0},
+        {"period": 10, "stock": "delivered", "min": 16, "max": 16},
+        {"period": 10, "stock": "billed", "min": 24000, "max": 24000},
+        {"period": 10, "stock": "cash", "min": 22500, "max": 22500},
+        {"period": 10, "stock": "outstanding", "min": 0, "max": 0}
+      ]
+    }
+  ]
+}

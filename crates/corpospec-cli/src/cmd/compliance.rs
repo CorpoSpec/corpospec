@@ -31,6 +31,7 @@ pub fn run(
     framework: &FrameworkArg,
     format: OutputFormat,
 ) -> Result<()> {
+    super::analytics::Records::open(root, corpospec_dir_name)?;
     let corpospec_dir = root.join(corpospec_dir_name);
     let file_paths = corpospec_bridge::scan_file_paths(&corpospec_dir)
         .with_context(|| format!("scanning {} directory", corpospec_dir.display()))?;
@@ -40,16 +41,24 @@ pub fn run(
 
     match format {
         OutputFormat::Text => print_text(&result),
-        _ => output::render(&result, format)?,
+        _ => output::render(
+            &super::analytics::with_details(
+                &result,
+                serde_json::json!({"scope":"file_presence_only","note":SCOPE}),
+            )?,
+            format,
+        )?,
     }
     Ok(())
 }
 
+const SCOPE: &str = "Path coverage only. Nonempty files count as present. Contents and control effectiveness are unverified.";
 fn print_text(result: &ComplianceCheckResult) {
     println!("{}", "Compliance Assessment".bold());
     println!();
+    println!("  {SCOPE}");
     println!("  Framework:       {:?}", result.framework);
-    println!("  Readiness Score: {}", result.readiness_score);
+    println!("  Path score     : {}", result.readiness_score);
     println!(
         "  Controls:        {}/{}",
         result.controls_present, result.controls_total
@@ -60,7 +69,7 @@ fn print_text(result: &ComplianceCheckResult) {
         let status_str = match control.status {
             ComplianceCheckStatus::Present => "PRESENT".green().to_string(),
             ComplianceCheckStatus::Missing => "MISSING".red().to_string(),
-            ComplianceCheckStatus::Partial => "PARTIAL".yellow().to_string(),
+            ComplianceCheckStatus::Partial => "RELATED PATH".yellow().to_string(),
         };
         println!("  [{}] {} — {}", status_str, control.id, control.name);
     }

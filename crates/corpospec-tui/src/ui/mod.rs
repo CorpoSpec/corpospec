@@ -17,61 +17,110 @@ mod widgets;
 
 /// Draw the entire UI frame.
 pub fn draw(frame: &mut Frame, app: &App) {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(1), // tab bar
-            Constraint::Min(0),    // main content
-            Constraint::Length(1), // status bar
-        ])
-        .split(frame.area());
-
-    draw_tab_bar(frame, app, chunks[0]);
-    draw_screen(frame, app, chunks[1]);
-    draw_status_bar(frame, app, chunks[2]);
-
+    let area = frame.area();
+    if area.width < 32 || area.height < 9 {
+        frame.render_widget(
+            Paragraph::new("Resize to 32×9 or larger. Ctrl+C quits.").wrap(Wrap { trim: true }),
+            area,
+        );
+        return;
+    }
+    let [tabs, body, footer] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Fill(1),
+        Constraint::Length(1),
+    ])
+    .areas(area);
+    let compact = [
+        "Home", "Sim", "Cash", "Equity", "Rules", "Checks", "Validate", "Data", "PDF",
+    ];
+    let mut items = Vec::new();
+    if area.width < 88 {
+        items.push(Span::styled(
+            format!(" {} {} ", app.screen.index() + 1, app.screen.label()),
+            Style::new().black().on_cyan().bold(),
+        ));
+        items.push(Span::raw("  [ ] switch  1–9"));
+    } else {
+        for (i, s) in Screen::ALL.iter().enumerate() {
+            let active = *s == app.screen;
+            let name = if active || area.width >= 118 {
+                s.label()
+            } else {
+                compact[i]
+            };
+            items.push(Span::styled(
+                format!(" {} {name} ", i + 1),
+                if active {
+                    Style::new().black().on_cyan().bold()
+                } else {
+                    Style::new().white()
+                },
+            ));
+        }
+    }
+    let bar = Style::new().bg(Color::Rgb(29, 43, 60)).white();
+    frame.render_widget(Paragraph::new(Line::from(items)).style(bar), tabs);
+    if let Some(error) = &app.load_error
+        && !matches!(app.screen, Screen::Validation | Screen::DataBrowser)
+    {
+        frame.render_widget(
+            Paragraph::new(error.as_str())
+                .wrap(Wrap { trim: true })
+                .block(widgets::section_block(" Company unavailable "))
+                .yellow(),
+            body,
+        );
+    } else if matches!(app.screen, Screen::Simulation | Screen::Runway) && app.baseline.is_none() {
+        empty(
+            frame,
+            body,
+            "Financial statement",
+            &app.financial_note,
+            "Add a complete financial statement with income and cash balances.",
+        );
+    } else if app.screen == Screen::Dilution && app.dilution.scenario.is_none() {
+        empty(
+            frame,
+            body,
+            "Equity",
+            &app.equity_note,
+            "Record share classes and holdings to model a round.",
+        );
+    } else {
+        draw_screen(frame, app, body);
+    }
+    let hint = match app.screen {
+        Screen::Dashboard => "Tab panel  Enter open  / search  7 validation",
+        Screen::DataBrowser if app.data_browser.query.is_some() => {
+            "Type to filter  ↑↓ select  Enter reveal  Esc clear"
+        }
+        Screen::DataBrowser if app.data_browser.reading => "↑↓ scroll  Home top  Esc return",
+        Screen::DataBrowser => "/ search  ←→ tree  y YAML  a report  i inventory",
+        Screen::Simulation => "v table  Tab events  e add  d remove  ←→ months",
+        Screen::Dilution => "↑↓ field  Enter edit/save  Esc cancel",
+        Screen::Runway => "↑↓ scroll  2 simulation  / search",
+        Screen::Compliance => "Tab framework  Enter details  ↑↓ select",
+        Screen::Consistency => "↑↓ select",
+        Screen::Validation => "Enter run  ↑↓ layer  PgUp/PgDn details",
+        Screen::Report => "c coverage  ↑↓ scroll  g generate  o open",
+    };
+    let status = app
+        .status_text()
+        .map_or_else(|| format!(" ? help  q quit  {hint}"), |s| format!(" {s}"));
+    frame.render_widget(Paragraph::new(status).style(bar), footer);
     if app.show_help {
         help::draw_help_overlay(frame);
     }
 }
 
-fn draw_tab_bar(frame: &mut Frame, app: &App, area: Rect) {
-    let spans: Vec<Span> = Screen::ALL
-        .iter()
-        .enumerate()
-        .flat_map(|(i, s)| {
-            let num = format!("{}", i + 1);
-            if *s == app.screen {
-                vec![
-                    Span::styled(
-                        num,
-                        Style::default()
-                            .fg(Color::Yellow)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                    Span::raw(":"),
-                    Span::styled(
-                        s.label(),
-                        Style::default()
-                            .fg(Color::White)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                    Span::raw("  "),
-                ]
-            } else {
-                vec![
-                    Span::styled(num, Style::default().fg(Color::DarkGray)),
-                    Span::raw(":"),
-                    Span::styled(s.label(), Style::default().fg(Color::DarkGray)),
-                    Span::raw("  "),
-                ]
-            }
-        })
-        .collect();
-
-    let line = Line::from(spans);
-    let paragraph = Paragraph::new(line).style(Style::default().bg(Color::DarkGray));
-    frame.render_widget(paragraph, area);
+fn empty(frame: &mut Frame, area: Rect, title: &str, note: &str, hint: &str) {
+    frame.render_widget(
+        Paragraph::new(format!("{note}\n\n{hint}\n\n8 browse fields   r reload"))
+            .wrap(Wrap { trim: true })
+            .block(widgets::section_block(title)),
+        area,
+    );
 }
 
 fn draw_screen(frame: &mut Frame, app: &App, area: Rect) {
@@ -86,13 +135,4 @@ fn draw_screen(frame: &mut Frame, app: &App, area: Rect) {
         Screen::DataBrowser => data_browser::draw(frame, app, area),
         Screen::Report => report::draw(frame, app, area),
     }
-}
-
-fn draw_status_bar(frame: &mut Frame, app: &App, area: Rect) {
-    let status = app
-        .status_text()
-        .unwrap_or("Ready | Press ? for help | q to quit");
-    let paragraph =
-        Paragraph::new(status).style(Style::default().bg(Color::DarkGray).fg(Color::White));
-    frame.render_widget(paragraph, area);
 }

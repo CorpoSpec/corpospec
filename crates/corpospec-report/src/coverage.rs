@@ -6,58 +6,71 @@ use serde_json::Value;
 
 use crate::error::{ReportError, ReportResult as Result};
 
-/// Extract all leaf property paths from a JSON Schema, resolving $ref via $defs.
+/// Extract schema paths across branches and nested array items. A recursive
+/// reference is expanded once on each path to keep the catalog finite.
 pub fn extract_schema_paths(schema: &Value) -> BTreeSet<String> {
-    let mut paths = BTreeSet::new();
-    let defs = schema.get("$defs").unwrap_or(&Value::Null);
-    walk_schema(schema, "", defs, &mut paths);
-    paths
+    schema_paths(schema).unwrap_or_default()
 }
 
-fn walk_schema(node: &Value, prefix: &str, defs: &Value, out: &mut BTreeSet<String>) {
-    // Handle $ref
-    if let Some(ref_str) = node.get("$ref").and_then(|v| v.as_str()) {
-        if let Some(def_name) = ref_str.strip_prefix("#/$defs/")
-            && let Some(def) = defs.get(def_name)
-        {
-            walk_schema(def, prefix, defs, out);
-        }
-        return;
-    }
+fn schema_paths(schema: &Value) -> Result<BTreeSet<String>> {
+    let mut paths = BTreeSet::new();
+    let mut nodes = 100_000usize;
+    walk_schema(schema, "", schema, &mut Vec::new(), &mut paths, &mut nodes)?;
+    Ok(paths)
+}
 
-    // Handle oneOf / anyOf (pick each variant)
-    for combiner in &["oneOf", "anyOf"] {
-        if let Some(variants) = node.get(combiner).and_then(|v| v.as_array()) {
+fn walk_schema<'a>(
+    node: &'a Value,
+    prefix: &str,
+    root: &'a Value,
+    active: &mut Vec<&'a str>,
+    out: &mut BTreeSet<String>,
+    nodes: &mut usize,
+) -> Result<()> {
+    if *nodes == 0 || active.len() > 64 || prefix.len() > 4096 {
+        return Err(ReportError::msg("schema exceeds traversal limits"));
+    }
+    *nodes -= 1;
+    let mut nested = false;
+    if let Some(reference) = node.get("$ref").and_then(Value::as_str) {
+        let target = reference
+            .strip_prefix('#')
+            .and_then(|p| root.pointer(p))
+            .ok_or_else(|| ReportError::msg("unresolved local schema reference"))?;
+        if !active.contains(&reference) {
+            active.push(reference);
+            walk_schema(target, prefix, root, active, out, nodes)?;
+            active.pop();
+        }
+        nested = true;
+    }
+    for key in ["oneOf", "anyOf", "allOf", "prefixItems"] {
+        if let Some(variants) = node.get(key).and_then(Value::as_array) {
             for variant in variants {
-                walk_schema(variant, prefix, defs, out);
+                walk_schema(variant, prefix, root, active, out, nodes)?;
             }
-            return;
+            nested = true;
         }
     }
-
-    // Handle object with properties
-    if let Some(props) = node.get("properties").and_then(|v| v.as_object()) {
-        for (key, sub) in props {
-            let path = if prefix.is_empty() {
+    if let Some(properties) = node.get("properties").and_then(Value::as_object) {
+        for (key, sub) in properties {
+            let name = if prefix.is_empty() {
                 key.clone()
             } else {
-                format!("{}.{}", prefix, key)
+                format!("{prefix}.{key}")
             };
-            walk_schema(sub, &path, defs, out);
+            walk_schema(sub, &name, root, active, out, nodes)?;
         }
-        return;
+        nested = true;
     }
-
-    // Handle array with items
     if let Some(items) = node.get("items") {
-        walk_schema(items, prefix, defs, out);
-        return;
+        walk_schema(items, prefix, root, active, out, nodes)?;
+        nested = true;
     }
-
-    // Leaf node (string, number, boolean, enum, etc.)
-    if !prefix.is_empty() {
-        out.insert(prefix.to_string());
+    if !nested && !prefix.is_empty() {
+        out.insert(prefix.to_owned());
     }
+    Ok(())
 }
 
 /// Extract all leaf paths from a serde_json::Value.
@@ -80,9 +93,9 @@ fn walk_value(node: &Value, prefix: &str, out: &mut BTreeSet<String>) {
             }
         }
         Value::Array(arr) => {
-            // For arrays, walk the first element to get the shape
-            if let Some(first) = arr.first() {
-                walk_value(first, prefix, out);
+            // Different variants and optional fields can occur in any row.
+            for item in arr {
+                walk_value(item, prefix, out);
             }
         }
         _ => {
@@ -117,7 +130,7 @@ pub fn load_canonical_schemas(schemas_dir: &Path) -> Result<BTreeMap<String, BTr
             .map_err(|source| ReportError::io("reading", &path, source))?;
         let schema: Value = serde_json::from_str(&content)?;
 
-        let mut paths = extract_schema_paths(&schema);
+        let mut paths = schema_paths(&schema)?;
         // The `custom` property is a CorpoSpec-wide extension mechanism (boolean
         // schema `true` = accepts any value).  It does not need dedicated Rust
         // model coverage because it carries arbitrary user data.
@@ -240,25 +253,25 @@ pub fn compare_coverage(
     results
 }
 
-/// Run the canonical-vs-model schema coverage check against `schemas_dir`,
-/// rendering progress and per-slug results to stdout.
-///
-/// Loads the canonical schemas, generates the model schemas from the Rust
-/// types, compares every field path, and prints an `ok`/`MISS` line per slug
-/// plus a coverage summary. Returns [`ReportError::Message`] (Display:
-/// `"coverage check failed"`) when any field is uncovered, so callers can
-/// surface a non-zero exit. Shared by the `corpospec-report` binary and the
-/// unified `corpospec` CLI so the two cannot drift.
-pub fn run_coverage_report(schemas_dir: &Path) -> Result<()> {
-    println!(
-        "{} Loading canonical schemas from {}",
-        ">>".cyan(),
-        schemas_dir.display()
-    );
+#[derive(Debug, serde::Serialize)]
+pub struct Coverage {
+    pub passed: bool,
+    pub total: usize,
+    pub covered: usize,
+    pub schemas: BTreeMap<String, SchemaCoverage>,
+}
 
+#[derive(Debug, serde::Serialize)]
+pub struct SchemaCoverage {
+    pub fields: usize,
+    pub model: bool,
+    pub missing: BTreeSet<String>,
+}
+
+/// Compare canonical fields to the compiled registry, independently of
+/// company usage or which values an individual template displays.
+pub fn inspect(schemas_dir: &Path) -> Result<Coverage> {
     let canonical = load_canonical_schemas(schemas_dir)?;
-
-    println!("{} Generating model schemas from Rust types", ">>".cyan());
     let model = model_schemas();
     let absent: Vec<_> = model
         .keys()
@@ -271,72 +284,62 @@ pub fn run_coverage_report(schemas_dir: &Path) -> Result<()> {
             absent.join(", ")
         )));
     }
-    let coverage = compare_coverage(&canonical, &model);
+    let mut report = Coverage {
+        passed: true,
+        total: 0,
+        covered: 0,
+        schemas: BTreeMap::new(),
+    };
+    for (slug, (missing, _)) in compare_coverage(&canonical, &model) {
+        let fields = canonical[&slug].len();
+        let found = model.contains_key(&slug);
+        report.passed &= found && missing.is_empty() && fields > 0;
+        report.total += fields;
+        report.covered += fields - missing.len();
+        report.schemas.insert(
+            slug,
+            SchemaCoverage {
+                fields,
+                model: found,
+                missing,
+            },
+        );
+    }
+    Ok(report)
+}
 
-    let mut total_canonical = 0usize;
-    let mut total_covered = 0usize;
-    let mut total_missing = 0usize;
-    let mut has_errors = false;
-
-    for (slug, canonical_paths) in &canonical {
-        let (missing, _) = &coverage[slug];
-        let count = canonical_paths.len();
-        total_canonical += count;
-
-        if model.contains_key(slug) {
-            let covered = count - missing.len();
-            total_covered += covered;
-            total_missing += missing.len();
-
-            if missing.is_empty() {
-                println!("  {} {} ({} fields)", "ok".green(), slug, count);
-            } else {
-                has_errors = true;
-                println!(
-                    "  {} {} ({}/{} fields covered, {} missing)",
-                    "MISS".red().bold(),
-                    slug,
-                    covered,
-                    count,
-                    missing.len()
-                );
-                for path in missing {
-                    println!("       - {}", path.yellow());
-                }
-            }
+pub fn run_coverage_report(schemas_dir: &Path) -> Result<()> {
+    println!(
+        "{} Loading canonical schemas from {}",
+        ">>".cyan(),
+        schemas_dir.display()
+    );
+    let report = inspect(schemas_dir)?;
+    for (slug, schema) in report.schemas {
+        if schema.model && schema.missing.is_empty() && schema.fields > 0 {
+            println!("  {} {} ({} fields)", "ok".green(), slug, schema.fields);
         } else {
-            has_errors = true;
-            total_missing += count;
             println!(
-                "  {} {} (no model type, {} fields uncovered)",
+                "  {} {} ({} fields, {} missing)",
                 "MISS".red().bold(),
                 slug,
-                count
+                schema.fields,
+                schema.missing.len()
             );
+            for path in schema.missing {
+                println!("       - {}", path.yellow());
+            }
         }
     }
-
-    println!();
     println!(
-        "Coverage: {}/{} fields ({:.1}%)",
-        total_covered,
-        total_canonical,
-        if total_canonical > 0 {
-            total_covered as f64 / total_canonical as f64 * 100.0
-        } else {
-            100.0
-        }
+        "\nCoverage: {}/{} fields ({:.1}%)",
+        report.covered,
+        report.total,
+        report.covered as f64 / report.total.max(1) as f64 * 100.0
     );
-
-    if has_errors {
-        println!(
-            "{} Schema coverage incomplete. {} fields missing.",
-            "FAIL".red().bold(),
-            total_missing
-        );
+    if !report.passed {
         return Err(ReportError::msg("coverage check failed"));
     }
-
     println!("{} All schema fields covered.", "ok".green().bold());
     Ok(())
 }
@@ -356,6 +359,21 @@ mod tests {
         .unwrap();
         let error = run_coverage_report(dir.path()).unwrap_err();
         assert!(error.to_string().contains("missing canonical schema"));
+    }
+
+    #[test]
+    fn resolves_shared_and_recursive_variants_without_dropping_siblings() {
+        let schema = serde_json::json!({
+            "$defs":{"Node":{"properties":{"name":{"type":"string"},"children":{"items":{"$ref":"#/$defs/Node"}}}}},
+            "allOf":[{"properties":{"a":{"$ref":"#/$defs/Node"}}},{"properties":{"b":{"$ref":"#/$defs/Node"}}}],
+            "properties":{"c":{"type":"string"}}
+        });
+        let paths = extract_schema_paths(&schema);
+        assert_eq!(
+            paths.into_iter().collect::<Vec<_>>(),
+            ["a.name", "b.name", "c"]
+        );
+        assert!(schema_paths(&serde_json::json!({"$ref":"#/$defs/Missing"})).is_err());
     }
 
     #[test]
@@ -481,16 +499,17 @@ mod tests {
     }
 
     #[test]
-    fn extract_json_paths_array_uses_first_element() {
+    fn extract_json_paths_array_includes_later_fields() {
         let value: Value = serde_json::json!({
             "items": [
                 { "name": "first", "extra": 1 },
-                { "name": "second" }
+                { "name": "second", "later": true }
             ]
         });
         let paths = extract_json_paths(&value);
         assert!(paths.contains("items.name"));
         assert!(paths.contains("items.extra"));
+        assert!(paths.contains("items.later"));
     }
 
     #[test]

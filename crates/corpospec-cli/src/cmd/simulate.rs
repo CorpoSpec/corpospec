@@ -1,10 +1,10 @@
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use colored::Colorize;
 
-use corpospec_ontology::{SimulationEngine, SimulationEvent, SimulationInput, SimulationOutput};
-use corpospec_report::loader;
+use super::analytics::{self, Records};
+use corpospec_ontology::{SimulationEvent, SimulationOutput};
 
 use crate::output::{self, OutputFormat};
 
@@ -15,44 +15,55 @@ pub fn run(
     horizon: usize,
     format: OutputFormat,
 ) -> Result<()> {
-    let corpospec_dir = root.join(corpospec_dir_name);
-    let data = loader::load_company_data(&corpospec_dir).context("loading company data")?;
-    let baseline = corpospec_bridge::extract_baseline(&data)?;
-
-    let result = if let Some(events_path) = events_file {
-        let contents = std::fs::read_to_string(events_path).context("reading events file")?;
-        let events: Vec<SimulationEvent> =
-            serde_yaml::from_str(&contents).context("parsing events file")?;
-        let (cash, rev, exp, hc) = corpospec_bridge::baseline_to_simulation_params(&baseline);
-        SimulationEngine::simulate_with_events(cash, rev, exp, hc, &events, horizon)?
+    let mut records = Records::open(root, corpospec_dir_name)?;
+    let statements = records.statements(false)?;
+    let people = records.list("people/team")?;
+    let context = statements.baseline(&people)?;
+    let events: Vec<SimulationEvent> = if let Some(path) = events_file {
+        let values = analytics::read(path, &mut super::yaml::Budget::default())
+            .context("Check the simulation events file.")?;
+        serde_json::from_value(values)
+            .ok()
+            .context("Check event types, required fields and amounts.")?
     } else {
-        let input = SimulationInput {
-            current_revenue: baseline.monthly_revenue,
-            current_expenses: baseline.monthly_expenses,
-            cash_position: baseline.cash,
-            headcount: baseline.headcount,
-            revenue_growth_rate: 0.0,
-            expense_growth_rate: 0.0,
-            cost_per_employee: if baseline.headcount > 0 {
-                baseline.monthly_expenses / baseline.headcount as f64
-            } else {
-                0.0
-            },
-            monthly_hires: 0.0,
-            capital_injection: None,
-        };
-        SimulationEngine::simulate(&input, horizon)?
+        Vec::new()
     };
-
-    match format {
-        OutputFormat::Text => print_text(&result),
-        _ => output::render(&result, format)?,
+    let mut changes = std::collections::BTreeSet::new();
+    for event in &events {
+        ensure!(
+            event.month() < horizon,
+            "Event months start at zero and must be within the horizon."
+        );
+        if let SimulationEvent::RevenueStart { month, .. } = event {
+            ensure!(
+                changes.insert(month),
+                "Only one revenue change can apply in a month."
+            );
+        }
     }
-    Ok(())
+    let result = context.simulate(&events, horizon)?;
+    let details = statements.describe(&context, &people);
+    let known = details["headcount_source"] != "unavailable";
+    if matches!(format, OutputFormat::Text) {
+        println!("{}", "Financial Simulation".bold());
+        analytics::print_basis(&context);
+        print_text(&result, known);
+        return Ok(());
+    }
+    let mut report = analytics::with_details(&result, details)?;
+    if !known {
+        for row in report["months"]
+            .as_array_mut()
+            .context("Expected monthly projections.")?
+        {
+            row["additional_hires"] = row["headcount"].take();
+        }
+    }
+    output::render(&report, format)
 }
 
-fn print_text(result: &SimulationOutput) {
-    println!("{}", "Financial Simulation".bold());
+fn print_text(result: &SimulationOutput, known: bool) {
+    println!("  Month 0 is the first projected month.");
     println!();
     println!("  Horizon:        {} months", result.months.len());
     println!("  Total Revenue:  {:.2}", result.total_revenue);
@@ -60,18 +71,22 @@ fn print_text(result: &SimulationOutput) {
 
     if let Some(zero) = result.zero_cash_month {
         println!(
-            "  {} Cash reaches zero in month {}",
+            "  {} A funding gap begins or cash reaches zero in month {}",
             "WARNING".yellow().bold(),
             zero
         );
     } else {
-        println!("  Cash remains positive throughout horizon.");
+        println!("  All projected month-end cash balances are positive.");
     }
 
     println!();
     println!(
         "  {:>5}  {:>12}  {:>12}  {:>12}  {:>5}",
-        "Month", "Revenue", "Expenses", "Cash", "HC"
+        "Month",
+        "Revenue",
+        "Expenses",
+        "Cash",
+        if known { "HC" } else { "Hires" }
     );
     println!("  {}", "-".repeat(52));
     for m in &result.months {

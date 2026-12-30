@@ -67,7 +67,15 @@
 
 #let find-family(role, fallback) = {
   let found = families.filter(f => role in f.at("roles", default: ()))
-  if found.len() > 0 { found.first().at("name", default: fallback) } else { fallback }
+  if found.len() == 0 { return fallback }
+  let family = found.first()
+  if "available_fonts" in data {
+    for font in (family.name,) + family.at("fallback_stack", default: ()) {
+      if font in data.available_fonts { return font }
+    }
+    return fallback
+  }
+  family.name
 }
 
 // Fallbacks resolve to the bundled fonts (Inter, JetBrains Mono)
@@ -98,7 +106,7 @@
   let lbl = path.replace("/", "--").replace("_", "-")
   context {
     let matches = query(label(lbl))
-    if matches.len() > 0 {
+    if matches.len() == 1 {
       link(label(lbl), text(font: font-mono, size: 9pt, fill: rgb(color-cyan), path))
     } else {
       text(font: font-mono, size: 9pt, fill: rgb(color-cyan), path)
@@ -138,7 +146,7 @@
     else if status in ("planned", "draft", "proposed", "pre-incorporation") { color-amber }
     else if status in ("closed", "cancelled", "deprecated", "superseded") { color-graphite }
     else if status in ("departed", "terminated", "dissolved", "expired") { color-error }
-    else { color-silver }
+    else { color-graphite }
   box(
     inset: (x: 6pt, y: 2pt),
     radius: 3pt,
@@ -177,7 +185,9 @@
 #let fmt-number(n) = {
   let v = float(n)
   let negative = v < 0
-  let s = str(int(calc.round(calc.abs(v))))
+  let parts = str(calc.abs(v)).split(".")
+  if str(v).contains("e") { return str(v) }
+  let s = parts.first()
   let digits = s.clusters()
   let len = digits.len()
   let formatted = ""
@@ -185,6 +195,7 @@
     if i > 0 and calc.rem(len - i, 3) == 0 { formatted = formatted + "," }
     formatted = formatted + digits.at(i)
   }
+  if parts.len() > 1 { formatted += "." + parts.last() }
   if negative { "-" + formatted } else { formatted }
 }
 
@@ -193,7 +204,7 @@
 // does not carry a per-document currency; the sole last-resort default is
 // USD when the required `entity.functional_currency` is missing.
 #let entity-currency = {
-  let entity = data.at("entity", default: (:))
+  let entity = data.at("entities", default: ()).at(0, default: (:))
   if type(entity) == dictionary {
     entity.at("functional_currency", default: "USD")
   } else {
@@ -209,7 +220,8 @@
     else if currency == "GBP" { "\u{A3}" }
     else if currency == "CHF" { "CHF " }
     else { currency + " " }
-  prefix + fmt-number(amount)
+  if amount < 0 { "-" + prefix + fmt-number(calc.abs(amount)) }
+  else { prefix + fmt-number(amount) }
 }
 
 // Format large values with B/M/K suffix
@@ -228,4 +240,49 @@
   box(width: width, height: height, radius: 4pt, fill: rgb(color-mist), clip: true,
     box(width: pct * 100% , height: height, fill: rgb(bar-color))
   )
+}
+
+
+// Snapshot units are stored as given. A percentage need not be a fraction.
+#let metric-table() = {
+  let readings = data.at("metric_readings", default: (:))
+  let measured = data.metrics.filter(m => m.id in readings)
+  if measured.len() == 0 {
+    text(size: 9pt, fill: rgb(color-graphite),
+      "No observations in this window. These measures are defined in the repository.")
+    table(
+      columns: (1fr, auto, auto, auto),
+      inset: 6pt, stroke: none, fill: (_, y) => if calc.even(y) { rgb(color-ghost) },
+      table.header(..("Metric", "Unit", "Frequency", "Direction").map(h => text(weight: 600, size: 8pt, upper(h)))),
+      ..for m in data.metrics { (m.name, m.unit, m.frequency, m.direction) }
+    )
+    return
+  }
+  table(
+    columns: (1fr, auto, auto, auto, auto),
+    inset: 7pt, stroke: none, align: (left, left, left, right, right),
+    fill: (_, y) => if calc.even(y) { rgb(color-ghost) },
+    table.header(..("Metric", "Unit", "Frequency", "As of", "Recorded").map(
+      h => text(weight: 600, size: 8pt, upper(h))
+    )),
+    ..for m in measured {
+      let r = readings.at(m.id)
+      (
+        text(size: 9pt, weight: 500, m.name),
+        text(size: 9pt, m.unit),
+        text(size: 9pt, m.frequency),
+        text(size: 9pt, font: font-mono, r.as_of),
+        text(size: 9pt, font: font-mono, fmt-number(r.value)),
+      )
+    }
+  )
+  text(size: 8pt, fill: rgb(color-graphite),
+    "Latest snapshots in source units for " + str(measured.len()) + " of " + str(data.metrics.len()) + " defined metrics.")
+}
+
+#let kr-progress(kr) = {
+  let start = kr.at("start_value", default: none)
+  if start != none and start != kr.target_value {
+    (kr.current_value - start) / (kr.target_value - start)
+  }
 }

@@ -1,234 +1,230 @@
+use super::widgets::*;
+use crate::app::App;
 use ratatui::prelude::*;
 use ratatui::widgets::*;
 
-use crate::app::App;
-
-use super::widgets::*;
-
+/// One active panel on compact terminals, all six at a glance on larger ones.
 pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
-    let block = section_block("Dashboard");
-
-    if let Some(ref error) = app.load_error {
-        let text = Paragraph::new(format!("Error loading data: {}", error))
-            .style(Style::default().fg(Color::Red))
-            .block(block);
-        frame.render_widget(text, area);
+    let Some(data) = &app.data else {
+        frame.render_widget(
+            Paragraph::new("No company loaded. Press r to reload."),
+            area,
+        );
         return;
-    }
-
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(8), // Entity + Financial Summary
-            Constraint::Length(7), // Validation & Health + OKR Progress
-            Constraint::Min(5),    // Team + Recent Decisions
-        ])
-        .split(area);
-
-    draw_top_row(frame, app, chunks[0]);
-    draw_middle_row(frame, app, chunks[1]);
-    draw_bottom_row(frame, app, chunks[2]);
-}
-
-fn draw_top_row(frame: &mut Frame, app: &App, area: Rect) {
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-        .split(area);
-
-    // Entity panel
-    let entity_lines = if let Some(ref data) = app.data {
-        let entity = data.entities.first();
-        let name = entity.map(|e| e.legal_name.as_str()).unwrap_or("Unknown");
-        let entity_type = entity
-            .map(|e| format!("{:?}", e.entity_type))
-            .unwrap_or_default();
-        let status = entity
-            .map(|e| format!("{:?}", e.status))
-            .unwrap_or_default();
-        vec![
-            Line::from(vec![
-                Span::raw("Legal Name: "),
-                Span::styled(
-                    name,
-                    Style::default()
-                        .fg(Color::White)
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ]),
-            Line::from(format!("Type:       {}", entity_type)),
-            Line::from(format!("Status:     {}", status)),
-            Line::from(format!("Team:       {} members", data.people.team.len())),
-        ]
-    } else {
-        vec![Line::from("No data loaded")]
     };
-    let entity_widget = Paragraph::new(entity_lines).block(section_block("Entity"));
-    frame.render_widget(entity_widget, cols[0]);
-
-    // Financial Summary panel
-    let fin_lines = if let Some(ref baseline) = app.baseline {
-        let runway = app
-            .runway_state
-            .result
-            .as_ref()
-            .map(|r| {
-                if r.months_at_current_burn.is_infinite() {
-                    "Infinite".to_string()
+    let active = app.dashboard.active_panel;
+    let docs = &app.data_browser.documents;
+    let [header, grid] = Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area);
+    let company = data.manifest.company_id.as_str();
+    let summary = if app.data_browser.excluded + app.data_browser.unmapped > 0 {
+        format!(
+            " {company}   {} YAML   {} invalid   {} unmapped   7 validate",
+            docs.values().sum::<usize>(),
+            app.data_browser.excluded,
+            app.data_browser.unmapped
+        )
+    } else {
+        format!(
+            " {company}   {} YAML files   {} decisions   {} team records",
+            docs.values().sum::<usize>(),
+            data.governance.decisions.len(),
+            data.people.team.len()
+        )
+    };
+    frame.render_widget(Paragraph::new(summary).bold(), header);
+    let compact = area.width < 74 || area.height < 19;
+    let wide = Layout::vertical([Constraint::Fill(1); 3]).split(grid);
+    for (i, title) in [
+        "Company",
+        "Financials",
+        "Checks",
+        "YAML by folder",
+        "People",
+        "Decisions",
+    ]
+    .iter()
+    .enumerate()
+    {
+        if compact && i != active {
+            continue;
+        }
+        let area = if compact {
+            grid
+        } else {
+            Layout::horizontal([Constraint::Fill(1); 2]).split(wide[i / 2])[i % 2]
+        };
+        let height = area.height.saturating_sub(2) as usize;
+        let mut lines = Vec::new();
+        match i {
+            0 => {
+                if let Some(e) = data.entities.first() {
+                    lines.push(Line::styled(
+                        e.legal_name.as_str(),
+                        Style::new().white().bold(),
+                    ));
+                    lines.push(Line::from(format!(
+                        "{:?}  ·  {:?}",
+                        e.entity_type, e.status
+                    )));
                 } else {
-                    format!("{:.1} months", r.months_at_current_burn)
+                    lines.push(Line::from("No entity recorded"))
                 }
-            })
-            .unwrap_or_else(|| "N/A".to_string());
-        vec![
-            Line::from(format!("Cash:      {}", format_currency(baseline.cash))),
-            Line::from(format!(
-                "Burn:      {}/mo",
-                format_currency(baseline.monthly_expenses)
-            )),
-            Line::from(format!(
-                "Revenue:   {}/mo",
-                format_currency(baseline.monthly_revenue)
-            )),
-            Line::from(format!("Headcount: {}", baseline.headcount)),
-            Line::from(format!("Runway:    {}", runway)),
-        ]
-    } else {
-        vec![Line::from("No financial data")]
-    };
-    let fin_widget = Paragraph::new(fin_lines).block(section_block("Financial Summary"));
-    frame.render_widget(fin_widget, cols[1]);
-}
-
-fn draw_middle_row(frame: &mut Frame, app: &App, area: Rect) {
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
-        .split(area);
-
-    // Validation & Health
-    let health_lines = {
-        let validation_status = app
-            .validation
-            .result
-            .as_ref()
-            .map(|r| if r.passed { "PASS" } else { "FAIL" })
-            .unwrap_or("Not run");
-        let consistency_status = app
-            .consistency
-            .result
-            .as_ref()
-            .map(|r| format!("{:?}", r.status))
-            .unwrap_or_else(|| "Unknown".to_string());
-        let compliance_str = app
-            .compliance
-            .result
-            .as_ref()
-            .map(|r| format!("{}/{}", r.controls_present, r.controls_total))
-            .unwrap_or_else(|| "N/A".to_string());
-        vec![
-            Line::from(format!("Validation:  {}", validation_status)),
-            Line::from(format!("Consistency: {}", consistency_status)),
-            Line::from(format!("Compliance:  {}", compliance_str)),
-        ]
-    };
-    let health_widget = Paragraph::new(health_lines).block(section_block("Health"));
-    frame.render_widget(health_widget, cols[0]);
-
-    // OKR Progress
-    let okr_lines = if let Some(ref data) = app.data {
-        if data.governance.okrs.is_empty() {
-            vec![Line::from("No OKRs defined")]
-        } else {
-            data.governance
-                .okrs
-                .iter()
-                .take(3)
-                .map(|okr| {
-                    let total_krs: usize = okr.objectives.iter().map(|o| o.key_results.len()).sum();
-                    let completed_krs: usize = okr
-                        .objectives
+                lines.push(Line::from(format!(
+                    "{} entities   {} products   {} metrics",
+                    data.entities.len(),
+                    data.products.len(),
+                    data.metrics.len()
+                )));
+                lines.push(Line::from(format!(
+                    "Schema {}",
+                    data.manifest.schema_version.0
+                )));
+            }
+            1 => {
+                if let Some(b) = &app.baseline {
+                    lines.push(Line::from(format!(
+                        "{}  {}",
+                        app.currency,
+                        app.financial_note.trim_start_matches("financials/")
+                    )));
+                    lines.push(Line::from(format!(
+                        "Cash {:>10}   Staff {}",
+                        format_currency(b.cash),
+                        app.simulation
+                            .headcount_source
+                            .map_or_else(|| "n/a".to_owned(), |_| b.headcount.to_string())
+                    )));
+                    lines.push(Line::from(format!(
+                        "Revenue / mo {:>11}",
+                        format_currency(b.monthly_revenue)
+                    )));
+                    lines.push(Line::from(format!(
+                        "Expenses / mo{:>11}",
+                        format_currency(b.monthly_expenses)
+                    )));
+                    if let Some(r) = &app.runway_state.result {
+                        let span = if r.months_at_current_burn.is_finite() {
+                            format!("{:.1} months", r.months_at_current_burn)
+                        } else {
+                            "No net burn".into()
+                        };
+                        lines.push(Line::styled(
+                            format!("Runway  {span}"),
+                            Style::new().yellow(),
+                        ));
+                    }
+                } else {
+                    lines.push(Line::from("No usable financial statement"));
+                    lines.push(Line::from("8 browse fields   7 validate"));
+                }
+            }
+            2 => {
+                let (validation, color) = match &app.validation.result {
+                    None => ("Not run · 7 Enter", Color::Yellow),
+                    Some(r) if r.passed => ("Pass", Color::Green),
+                    Some(_) => ("Failed", Color::Red),
+                };
+                lines.push(Line::from(vec![
+                    Span::raw("Validation   "),
+                    Span::styled(validation, Style::new().fg(color)),
+                ]));
+                if let Some(r) = &app.consistency.result {
+                    lines.push(Line::from(format!(
+                        "Consistency  {:?} ({} checks)",
+                        r.status, r.checks_run
+                    )))
+                } else {
+                    lines.push(Line::styled(
+                        "Consistency  Review screen 6",
+                        Style::new().yellow(),
+                    ));
+                }
+                if let Some(r) = &app.compliance.result {
+                    lines.push(Line::from(format!(
+                        "{:?} files   {}/{} controls",
+                        app.compliance.framework, r.controls_present, r.controls_total
+                    )))
+                }
+                let mut results = data
+                    .governance
+                    .okrs
+                    .iter()
+                    .flat_map(|o| &o.objectives)
+                    .flat_map(|o| &o.key_results)
+                    .peekable();
+                if results.peek().is_some() {
+                    let mut done = 0;
+                    let mut targets = 0;
+                    for k in results {
+                        if let Some(start) = k.start_value {
+                            targets += 1;
+                            done += usize::from(if start > k.target_value {
+                                k.current_value <= k.target_value
+                            } else {
+                                k.current_value >= k.target_value
+                            });
+                        }
+                    }
+                    if targets > 0 {
+                        lines.push(Line::from(format!(
+                            "KRs with baseline   {done}/{targets} met"
+                        )))
+                    }
+                }
+            }
+            3 => {
+                let mut counts: Vec<_> =
+                    docs.iter().filter(|(k, _)| !k.ends_with(".yaml")).collect();
+                counts.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+                let max = counts.first().map_or(1, |(_, n)| **n);
+                let width = usize::from(area.width.saturating_sub(26));
+                for (name, n) in counts.into_iter().take(height) {
+                    lines.push(Line::from(vec![
+                        Span::raw(format!("{name:<15}{n:>5}  ")),
+                        Span::styled("▰".repeat((n * width).div_ceil(max)), Style::new().cyan()),
+                    ]));
+                }
+            }
+            4 => {
+                for p in data.people.team.iter().take(height) {
+                    let role = data
+                        .people
+                        .roles
                         .iter()
-                        .flat_map(|o| &o.key_results)
-                        .filter(|kr| kr.current_value >= kr.target_value)
-                        .count();
-                    Line::from(format!("{}: {}/{} KRs", okr.id.0, completed_krs, total_krs))
-                })
-                .collect()
-        }
-    } else {
-        vec![Line::from("No data")]
-    };
-    let okr_widget = Paragraph::new(okr_lines).block(section_block("OKR Progress"));
-    frame.render_widget(okr_widget, cols[1]);
-}
-
-fn draw_bottom_row(frame: &mut Frame, app: &App, area: Rect) {
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(30), Constraint::Percentage(70)])
-        .split(area);
-
-    // Team
-    let team_lines = if let Some(ref data) = app.data {
-        if data.people.team.is_empty() {
-            vec![Line::from("No team members")]
-        } else {
-            data.people
-                .team
-                .iter()
-                .take(10)
-                .map(|member| {
-                    let role_title = member
-                        .role
-                        .as_ref()
-                        .and_then(|role_ref| {
-                            data.people
-                                .roles
-                                .iter()
-                                .find(|r| r.id == *role_ref)
-                                .map(|r| r.title.as_str())
-                        })
-                        .unwrap_or("");
-                    Line::from(format!("{} {}", member.name.full, role_title))
-                })
-                .collect()
-        }
-    } else {
-        vec![Line::from("No data")]
-    };
-    let team_widget = Paragraph::new(team_lines).block(section_block("Team"));
-    frame.render_widget(team_widget, cols[0]);
-
-    // Recent Decisions
-    let bdr_lines = if let Some(ref data) = app.data {
-        if data.governance.decisions.is_empty() {
-            vec![Line::from("No decisions recorded")]
-        } else {
-            data.governance
-                .decisions
-                .iter()
-                .rev()
-                .take(10)
-                .map(|bdr| {
-                    Line::from(vec![
+                        .find(|r| Some(&r.id) == p.role.as_ref())
+                        .map_or("", |r| r.title.as_str());
+                    lines.push(Line::from(vec![
+                        Span::raw(&p.name.full),
+                        Span::styled(format!("  {role}"), Style::new().cyan()),
+                    ]));
+                }
+            }
+            _ => {
+                for d in data.governance.decisions.iter().rev().take(height) {
+                    lines.push(Line::from(vec![
                         Span::styled(
-                            format!("{:>4} ", bdr.frontmatter.id.0),
-                            Style::default().fg(Color::Yellow),
+                            format!("{:?}  ", d.frontmatter.status),
+                            Style::new().yellow(),
                         ),
-                        Span::raw(&bdr.title),
-                        Span::raw("  "),
-                        Span::styled(
-                            format!("{:?}", bdr.frontmatter.status),
-                            Style::default().fg(Color::DarkGray),
-                        ),
-                    ])
-                })
-                .collect()
+                        Span::raw(&d.title),
+                    ]));
+                }
+            }
         }
-    } else {
-        vec![Line::from("No data")]
-    };
-    let bdr_widget = Paragraph::new(bdr_lines).block(section_block("Recent Decisions"));
-    frame.render_widget(bdr_widget, cols[1]);
+        if lines.is_empty() {
+            lines.push(Line::from("No records"))
+        }
+        let title = if i == active {
+            format!(" ▸ {title}  ·  Enter ")
+        } else {
+            format!(" {title} ")
+        };
+        let block = section_block(&title).padding(Padding::horizontal(1));
+        let block = if i == active {
+            block.border_style(Style::new().cyan())
+        } else {
+            block
+        };
+        frame.render_widget(Paragraph::new(lines).block(block), area);
+    }
 }

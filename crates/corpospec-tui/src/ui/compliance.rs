@@ -37,7 +37,7 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
         } else {
             0
         };
-        let gauge_title = format!("Framework: {} (Tab to switch)", framework_name);
+        let gauge_title = format!("File checks · {} · Tab to switch", framework_name);
         let gauge = Gauge::default()
             .block(section_block(&gauge_title))
             .gauge_style(Style::default().fg(Color::Cyan))
@@ -61,7 +61,7 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
             .enumerate()
             .map(|(i, ctrl)| {
                 let (status_text, color) = match ctrl.status {
-                    corpospec_ontology::ComplianceCheckStatus::Present => ("PASS", Color::Green),
+                    corpospec_ontology::ComplianceCheckStatus::Present => ("FOUND", Color::Green),
                     corpospec_ontology::ComplianceCheckStatus::Missing => ("MISS", Color::Red),
                     corpospec_ontology::ComplianceCheckStatus::Partial => ("PART", Color::Yellow),
                 };
@@ -91,7 +91,11 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
         )
         .header(header)
         .block(section_block("Controls (Enter for detail)"));
-        frame.render_widget(table, chunks[1]);
+        frame.render_stateful_widget(
+            table.highlight_symbol("› "),
+            chunks[1],
+            &mut TableState::default().with_selected(Some(app.compliance.selected_control)),
+        );
 
         // Bottom panel: detail or next steps
         if show_detail {

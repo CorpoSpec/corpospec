@@ -7,10 +7,14 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum BridgeError {
-    /// No financial model was found in `financials.models` — the bridge
-    /// looks for an entry whose id contains the literal `model`.
-    #[error("no financial model found (expected id containing 'model')")]
+    #[error("Provide a completed financials/model or financials/actuals statement.")]
     ModelNotFound,
+
+    #[error("{0}")]
+    InvalidData(&'static str),
+
+    #[error("Could not read the company directory.")]
+    Directory(#[from] std::io::Error),
 
     /// `glob::glob()` rejected the pattern constructed from the
     /// corpospec root path.

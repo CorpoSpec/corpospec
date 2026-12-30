@@ -4,6 +4,7 @@
 #let render-brand() = {
   let brand = data.at("brand", default: (:))
 
+  if brand.len() == 0 { return }
   section-heading("Brand")
 
   // --- Foundation ---

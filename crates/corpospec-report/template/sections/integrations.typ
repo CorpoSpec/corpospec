@@ -64,7 +64,7 @@
           text(size: 9pt, port.at("name", default: ""))
           v(2pt)
           text(size: 8pt, fill: rgb(color-graphite),
-            "Protocol: " + port.at("protocol", default: "")
+            "Protocol: " + port.at("protocols", default: ((kind: "unspecified"),)).map(p => p.at("name", default: p.kind)).join(", ")
             + " | Auth: " + port.at("authentication", default: ""))
           if port.at("endpoint", default: none) != none {
             text(size: 8pt, fill: rgb(color-graphite), " | Endpoint: " + str(port.at("endpoint", default: "")))

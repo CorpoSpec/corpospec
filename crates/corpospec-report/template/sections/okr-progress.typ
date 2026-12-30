@@ -1,27 +1,16 @@
 // OKR Progress — standalone OKR rendering extracted from governance
 #import "../theme.typ": *
 
-#let render-okr-progress() = {
-  let gov = data.at("governance", default: (:))
-  let okrs = gov.at("okrs", default: ())
-
-  section-heading("OKR Progress")
-
-  if okrs.len() == 0 {
-    text(size: 10pt, fill: rgb(color-graphite), "No OKRs defined.")
-    return
+#let render-objectives(okrs) = {
+  if "period" in data.at("report_config", default: (:)) {
+    text(size: 9pt, fill: rgb(color-graphite),
+      "Objectives that overlap the selected window show their latest recorded values, which may include later updates.")
+    v(6pt)
   }
-
   for okr in okrs {
     anchor(okr.at("id", default: ""))
     let period = okr.at("period", default: (:))
-    let period-label = okr.at("label", default: none)
-    if period-label == none {
-      period-label = period.at("start", default: "")
-      if period.at("end", default: none) != none {
-        period-label = period-label + " to " + period.at("end", default: "")
-      }
-    }
+    let period-label = period.start + if "end" in period { " to " + period.end } else { "" }
 
     block(
       width: 100%,
@@ -33,7 +22,7 @@
         grid(
           columns: (1fr, auto, auto),
           column-gutter: 8pt,
-          text(size: 11pt, weight: 600, okr.at("id", default: "")),
+          text(size: 11pt, weight: 600, okr.at("label", default: okr.id)),
           status-badge(okr.at("status", default: "")),
           text(size: 8pt, fill: rgb(color-graphite), period-label),
         )
@@ -73,7 +62,7 @@
           for kr in krs {
             let current = float(kr.at("current_value", default: 0))
             let target = float(kr.at("target_value", default: 1))
-            let pct = if target > 0 { current / target * 100 } else { 0 }
+            let pct = kr-progress(kr)
 
             grid(
               columns: (1fr, auto, 60pt),
@@ -87,13 +76,13 @@
                 }
               },
               text(size: 9pt, weight: 500,
-                str(current) + "/" + str(target) + " " + kr.at("unit", default: "")),
+                fmt-number(current) + " / " + fmt-number(target) + " " + kr.at("unit", default: "")),
               text(size: 9pt, weight: 600,
-                fill: if pct >= 100 { rgb(color-success) } else if pct >= 70 { rgb(color-cyan) } else { rgb(color-amber) },
-                str(calc.round(pct, digits: 0)) + "%"),
+                fill: if pct != none and pct >= 1 { rgb(color-success) } else { rgb(color-graphite) },
+                if pct == none { "No range" } else { str(calc.round(100 * pct, digits: 1)) + "%" }),
             )
 
-            progress-bar(current, target)
+            if pct != none { progress-bar(calc.max(pct, 0), 1, height: 5pt) }
 
             if kr.at("confidence", default: none) != none or kr.at("start_value", default: none) != none {
               let parts = ()
@@ -117,4 +106,18 @@
       }
     )
   }
+}
+
+#let render-okr-progress() = {
+  let gov = data.at("governance", default: (:))
+  let okrs = gov.at("okrs", default: ())
+
+  section-heading("OKR Progress")
+
+  if okrs.len() == 0 {
+    text(size: 10pt, fill: rgb(color-graphite), "No OKRs defined.")
+    return
+  }
+
+  render-objectives(okrs)
 }

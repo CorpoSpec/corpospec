@@ -6,6 +6,7 @@
   let stock-classes = equity.at("stock_classes", default: ())
   let stakeholders = equity.at("stakeholders", default: ())
 
+  if stock-classes.len() == 0 and stakeholders.len() == 0 { return }
   section-heading("Cap Table")
 
   if stock-classes.len() > 0 {

@@ -3,8 +3,9 @@ use std::path::Path;
 use corpospec_ontology::*;
 use corpospec_types::aggregate::CompanyData;
 use corpospec_types::equity::StakeholderType;
-use corpospec_types::legal::{ContractStatus, ContractType};
+use corpospec_types::{aggregate::EquityData, common::StatusActive};
 
+pub mod consistency;
 pub mod error;
 pub mod process;
 
@@ -13,80 +14,12 @@ pub use error::{BridgeError, BridgeResult};
 /// Crate-local alias; external callers can use `BridgeResult<T>` instead.
 type Result<T> = BridgeResult<T>;
 
-/// Extract FinancialBaseline from CompanyData.
-///
-/// Finds the model (id contains "model") and latest forecast.
-/// Maps CorpoSpec financial types to ontology ModelData/ForecastData.
+pub mod financial;
+pub use financial::{FinancialContext, financial_context};
+
+/// Get the latest completed actual or model with explicit cash and monthly rates.
 pub fn extract_baseline(data: &CompanyData) -> Result<FinancialBaseline> {
-    let model_entry = data
-        .financials
-        .models
-        .iter()
-        .find(|m| m.id.0.contains("model"))
-        .ok_or(BridgeError::ModelNotFound)?;
-
-    let cash = model_entry
-        .balance_sheet
-        .as_ref()
-        .map(|bs| {
-            bs.assets
-                .cash_and_equivalents
-                .unwrap_or(bs.assets.total_assets)
-        })
-        .unwrap_or(0.0);
-
-    let revenue = model_entry
-        .income_statement
-        .as_ref()
-        .map(|is| is.revenue)
-        .unwrap_or(0.0);
-
-    let expenses = model_entry
-        .income_statement
-        .as_ref()
-        .map(|is| is.operating_expenses.total() + is.cost_of_revenue)
-        .unwrap_or(0.0);
-
-    let headcount = data.people.team.len() as u32;
-
-    let model_data = ModelData {
-        cash,
-        monthly_revenue: revenue,
-        monthly_expenses: expenses,
-        headcount,
-    };
-
-    // Collect forecasts
-    let forecasts: Vec<ForecastData> = data
-        .financials
-        .models
-        .iter()
-        .filter(|m| m.id.0.contains("forecasts/"))
-        .map(|f| {
-            let f_cash = f
-                .balance_sheet
-                .as_ref()
-                .and_then(|bs| bs.assets.cash_and_equivalents);
-            let f_revenue = f.income_statement.as_ref().map(|is| is.revenue);
-            let f_expenses = f
-                .income_statement
-                .as_ref()
-                .map(|is| is.operating_expenses.total() + is.cost_of_revenue);
-
-            ForecastData {
-                id: f.id.0.clone(),
-                period_start: f.period.start.0.clone(),
-                cash: f_cash,
-                monthly_revenue: f_revenue,
-                monthly_expenses: f_expenses,
-                headcount: None,
-            }
-        })
-        .collect();
-
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
-    let latest = find_current_forecast(&forecasts, &today);
-    Ok(FinancialBaseline::resolve(&model_data, latest))
+    Ok(financial_context(data)?.baseline)
 }
 
 /// Build RunwayProjection from a FinancialBaseline.
@@ -106,68 +39,104 @@ pub fn baseline_to_runway(baseline: &FinancialBaseline) -> RunwayProjection {
 ///
 /// Sums authorized_shares across stock_classes, outstanding from stakeholder holdings.
 pub fn extract_dilution_scenario(data: &CompanyData) -> Result<DilutionScenario> {
-    let total_authorized: i64 = data
-        .equity
+    Ok(cap_table(&data.equity)?.scenario)
+}
+
+#[derive(Default, Debug)]
+pub struct ShareCount {
+    pub issued: u64,
+    pub authorized: u64,
+}
+
+pub struct CapTable<'a> {
+    pub classes: std::collections::BTreeMap<&'a str, ShareCount>,
+    pub scenario: DilutionScenario,
+    pub currency: Option<&'a str>,
+}
+
+/// Count issued shares by class. Options and convertibles are not issued stock.
+pub fn cap_table(equity: &EquityData) -> Result<CapTable<'_>> {
+    use BridgeError::InvalidData;
+    let mut classes = std::collections::BTreeMap::new();
+    let mut scenario = DilutionScenario {
+        total_authorized: 0,
+        total_outstanding: 0,
+        founder_shares: 0,
+        option_pool_shares: 0,
+    };
+    let mut currency = None;
+    let invalid = || InvalidData("Share counts must be nonnegative and fit in a 64-bit total.");
+    for class in equity
         .stock_classes
         .iter()
-        .map(|c| c.authorized_shares)
-        .sum();
-
-    let total_outstanding: i64 = data
-        .equity
-        .stakeholders
-        .iter()
-        .flat_map(|s| s.stock_holdings.iter())
-        .map(|h| h.quantity)
-        .sum();
-
-    let founder_shares: i64 = data
-        .equity
-        .stakeholders
-        .iter()
-        .filter(|s| s.stakeholder_type == StakeholderType::Founder)
-        .flat_map(|s| s.stock_holdings.iter())
-        .map(|h| h.quantity)
-        .sum();
-
-    Ok(DilutionScenario {
-        total_authorized: total_authorized.max(0) as u64,
-        total_outstanding: total_outstanding.max(0) as u64,
-        founder_shares: founder_shares.max(0) as u64,
-        option_pool_shares: 0,
+        .filter(|c| c.status == StatusActive::Active)
+    {
+        let authorized = u64::try_from(class.authorized_shares).map_err(|_| invalid())?;
+        if classes
+            .insert(
+                class.id.0.as_str(),
+                ShareCount {
+                    issued: 0,
+                    authorized,
+                },
+            )
+            .is_some()
+        {
+            return Err(InvalidData("Duplicate active stock class."));
+        }
+        scenario.total_authorized = scenario
+            .total_authorized
+            .checked_add(authorized)
+            .ok_or_else(invalid)?;
+        if let Some(value) = &class.par_value {
+            let code = value.currency.0.as_str();
+            if code.len() != 3
+                || !code.bytes().all(|b| b.is_ascii_uppercase())
+                || currency.replace(code).is_some_and(|other| other != code)
+            {
+                return Err(InvalidData(
+                    "Use a single three-letter currency for class par values.",
+                ));
+            }
+        }
+    }
+    for holder in &equity.stakeholders {
+        for holding in &holder.stock_holdings {
+            let class = classes
+                .get_mut(holding.stock_class.0.as_str())
+                .ok_or(InvalidData(
+                    "Each stock holding needs a matching active stock class.",
+                ))?;
+            let n = u64::try_from(holding.quantity).map_err(|_| invalid())?;
+            scenario.total_outstanding = scenario
+                .total_outstanding
+                .checked_add(n)
+                .ok_or_else(invalid)?;
+            class.issued += n;
+            if holder.stakeholder_type == StakeholderType::Founder {
+                scenario.founder_shares += n;
+            }
+        }
+    }
+    Ok(CapTable {
+        classes,
+        scenario,
+        currency,
     })
 }
 
-/// Aggregate ConsistencyData from CompanyData.
-///
-/// Maps company pillars to the flat structure expected by ConsistencyCheck.
+pub fn today() -> String {
+    chrono::Utc::now().date_naive().to_string()
+}
+
+/// Legacy summary with aggregate shares and a single balance sheet. Use
+/// [consistency::ConsistencyInputs] for a full review, including dated observations.
 pub fn aggregate_consistency(data: &CompanyData) -> ConsistencyData {
-    let org_headcount = Some(data.people.team.len() as u32);
-
-    let payroll_headcount = Some(
-        data.legal
-            .contracts
-            .iter()
-            .filter(|c| {
-                c.contract_type == ContractType::Employment && c.status == ContractStatus::Active
-            })
-            .count() as u32,
-    );
-
-    let shares_authorized: i64 = data
-        .equity
-        .stock_classes
-        .iter()
-        .map(|c| c.authorized_shares)
-        .sum();
-
-    let shares_outstanding: i64 = data
-        .equity
-        .stakeholders
-        .iter()
-        .flat_map(|s| s.stock_holdings.iter())
-        .map(|h| h.quantity)
-        .sum();
+    let org_headcount = (!data.people.team.is_empty()).then_some(data.people.team.len() as u32);
+    let payroll_headcount = None;
+    let table = cap_table(&data.equity)
+        .ok()
+        .filter(|table| !table.classes.is_empty() && !data.equity.stakeholders.is_empty());
 
     let defined_metrics: Vec<String> = data.metrics.iter().map(|m| m.id.0.clone()).collect();
 
@@ -206,11 +175,11 @@ pub fn aggregate_consistency(data: &CompanyData) -> ConsistencyData {
         .find_map(|m| m.balance_sheet.as_ref());
 
     ConsistencyData {
-        current_date: Some(chrono::Utc::now().format("%Y-%m-%d").to_string()),
+        current_date: Some(today()),
         org_headcount,
         payroll_headcount,
-        shares_outstanding: Some(shares_outstanding.max(0) as u64),
-        shares_authorized: Some(shares_authorized.max(0) as u64),
+        shares_outstanding: table.as_ref().map(|t| t.scenario.total_outstanding),
+        shares_authorized: table.as_ref().map(|t| t.scenario.total_authorized),
         defined_metrics,
         metrics_with_snapshots: vec![],
         contracts,
@@ -223,19 +192,41 @@ pub fn aggregate_consistency(data: &CompanyData) -> ConsistencyData {
 
 /// Scan .corpospec/ directory for relative file paths (for compliance checks).
 pub fn scan_file_paths(corpospec_root: &Path) -> Result<Vec<String>> {
-    let pattern = format!("{}/**/*", corpospec_root.display());
+    if !std::fs::symlink_metadata(corpospec_root)?.is_dir() {
+        return Err(BridgeError::InvalidData(
+            "Supply a local company directory.",
+        ));
+    }
+    let mut entries = 0;
+    let mut dirs = vec![corpospec_root.to_owned()];
     let mut paths = Vec::new();
-    for entry in glob::glob(&pattern).map_err(|source| BridgeError::GlobPattern {
-        pattern: pattern.clone(),
-        source,
-    })? {
-        let entry = entry?;
-        if entry.is_file()
-            && let Ok(rel) = entry.strip_prefix(corpospec_root)
-        {
-            paths.push(rel.to_string_lossy().to_string());
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir)? {
+            entries += 1;
+            if entries > 100_000 {
+                return Err(BridgeError::InvalidData(
+                    "The compliance scan exceeds 100,000 directory entries.",
+                ));
+            }
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                dirs.push(entry.path());
+            } else if kind.is_file() && entry.metadata()?.len() > 0 {
+                let path = entry.path();
+                let rel = path
+                    .strip_prefix(corpospec_root)
+                    .map_err(|_| BridgeError::InvalidData("Path outside the company directory."))?;
+                paths.push(
+                    rel.components()
+                        .map(|p| p.as_os_str().to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/"),
+                );
+            }
         }
     }
+    paths.sort();
     Ok(paths)
 }
 
@@ -403,7 +394,7 @@ mod tests {
     }
 
     #[test]
-    fn extract_baseline_with_forecast() {
+    fn forecast_does_not_replace_observed_cash() {
         let mut data = minimal_company_data();
         data.financials.models.push(FinancialModel {
             id: PathRef("financials/forecasts/2026-q2".to_string()),
@@ -445,12 +436,11 @@ mod tests {
         });
 
         let baseline = extract_baseline(&data).unwrap();
-        assert_eq!(baseline.cash, 50_000.0);
-        assert_eq!(baseline.monthly_revenue, 5_000.0);
-        assert!(matches!(
-            baseline.source,
-            BaselineSource::ForecastOverlay { .. }
-        ));
+        assert_eq!(baseline.cash, 10_000.0);
+        assert_eq!(baseline.monthly_revenue, 0.0);
+        let forecast = FinancialContext::from_statement(&data.financials.models[1], 0).unwrap();
+        assert_eq!(forecast.months, 3);
+        assert_eq!(forecast.baseline.monthly_revenue, 5_000. / 3.);
     }
 
     #[test]
@@ -489,8 +479,8 @@ mod tests {
     fn aggregate_consistency_maps_fields() {
         let data = minimal_company_data();
         let cd = aggregate_consistency(&data);
-        assert_eq!(cd.org_headcount, Some(0)); // no team members in minimal
-        assert_eq!(cd.payroll_headcount, Some(0)); // no contracts
+        assert_eq!(cd.org_headcount, None); // no team members in minimal
+        assert_eq!(cd.payroll_headcount, None); // no contracts
         assert_eq!(cd.shares_authorized, Some(100_000));
         assert_eq!(cd.shares_outstanding, Some(50_000));
         assert!(cd.total_assets.is_some());
@@ -517,7 +507,7 @@ mod tests {
         let err = BridgeError::ModelNotFound;
         assert_eq!(
             format!("{err}"),
-            "no financial model found (expected id containing 'model')"
+            "Provide a completed financials/model or financials/actuals statement."
         );
     }
 

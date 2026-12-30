@@ -22,9 +22,9 @@ pub enum DataConfidence {
 pub struct RunwayProjection {
     /// Current cash position.
     pub cash_position: f64,
-    /// Current monthly burn rate (expenses - revenue).
+    /// Net monthly cash consumption. This already deducts current revenue.
     pub monthly_burn: f64,
-    /// Monthly burn rate trend (positive = increasing burn).
+    /// Monthly increase in spending, before changes in revenue.
     pub burn_trend: f64,
     /// Current monthly revenue.
     pub revenue: f64,
@@ -64,130 +64,89 @@ impl RunwayProjection {
     ///
     /// Deterministic: same inputs always produce same outputs.
     pub fn calculate(&self) -> Result<RunwayResult, OntologyError> {
-        // Determine confidence based on data quality
-        let confidence = self.assess_confidence();
-
-        // zero burn AND zero revenue is not profitability.
-        // Profitability requires actual revenue exceeding actual expenses.
-        if self.monthly_burn <= 0.0 && self.revenue <= 0.0 {
-            return Ok(RunwayResult {
-                months_at_current_burn: f64::INFINITY,
-                months_with_trends: f64::INFINITY,
-                cash_in_3_months: self.project_cash(3),
-                cash_in_6_months: self.project_cash(6),
-                cash_in_12_months: self.project_cash(12),
-                reaches_profitability: false,
-                profitability_month: None,
-                confidence,
-                note: Some("No burn and no revenue — cannot assess profitability".to_string()),
-            });
+        if ![
+            self.cash_position,
+            self.monthly_burn,
+            self.burn_trend,
+            self.revenue,
+            self.revenue_growth_rate,
+        ]
+        .into_iter()
+        .all(f64::is_finite)
+            || self.cash_position < 0.
+            || self.revenue < 0.
+            || self.revenue_growth_rate < -1.
+        {
+            return Err(OntologyError::InvalidAssumption(
+                "Check cash, rates and revenue.".into(),
+            ));
         }
-
-        if self.monthly_burn <= 0.0 && self.revenue > 0.0 {
-            return Ok(RunwayResult {
-                months_at_current_burn: f64::INFINITY,
-                months_with_trends: f64::INFINITY,
-                cash_in_3_months: self.project_cash(3),
-                cash_in_6_months: self.project_cash(6),
-                cash_in_12_months: self.project_cash(12),
-                reaches_profitability: true,
-                profitability_month: Some(0),
-                confidence,
-                note: None,
-            });
-        }
-
-        let months_static = if self.monthly_burn > 0.0 {
-            self.cash_position / self.monthly_burn
+        let months_static = if self.monthly_burn > 0. {
+            let ratio = self.cash_position / self.monthly_burn;
+            if !ratio.is_finite() {
+                return Err(OntologyError::Computation(
+                    "Runway exceeds the numeric range.".into(),
+                ));
+            }
+            ratio
         } else {
             f64::INFINITY
         };
-
-        // Dynamic calculation: simulate month by month with trends
+        let flat = self.burn_trend == 0. && self.revenue_growth_rate == 0.;
+        let mut dynamic = None;
         let mut cash = self.cash_position;
-        let mut burn = self.monthly_burn;
         let mut revenue = self.revenue;
-        let mut months_dynamic = 0.0;
-        let mut reaches_profitability = false;
         let mut profitability_month = None;
-        let mut cash_3: Option<f64> = None;
-        let mut cash_6: Option<f64> = None;
-        let mut cash_12: Option<f64> = None;
-
-        for month in 0..120 {
-            // Max 10 years
-            let net = revenue - burn;
-            cash += net;
-
-            if month == 3 {
-                cash_3 = Some(cash);
+        let mut balances = [0.; 12];
+        for month in 0..if flat { 12 } else { 120 } {
+            // Net burn already includes current revenue. Only the change
+            // in revenue affects the next period's net cash flow.
+            let net = (revenue - self.revenue) - self.monthly_burn - self.burn_trend * month as f64;
+            let closing = cash + net;
+            if !closing.is_finite() {
+                return Err(OntologyError::Computation(
+                    "Projected cash is out of range.".into(),
+                ));
             }
-            if month == 6 {
-                cash_6 = Some(cash);
-            }
-            if month == 12 {
-                cash_12 = Some(cash);
-            }
-
-            if cash <= 0.0 {
-                // Interpolate fractional month. Guard against net == 0 (stagnant).
-                if net.abs() > f64::EPSILON {
-                    months_dynamic = month as f64 + (cash - net) / (-net);
-                } else {
-                    months_dynamic = month as f64;
+            if dynamic.is_none() {
+                if net < 0. && closing <= 0. {
+                    dynamic = Some(month as f64 + cash / (-net));
                 }
-                break;
+                if net > 0. && profitability_month.is_none() {
+                    profitability_month = Some(month);
+                }
             }
-
-            if net > 0.0 && profitability_month.is_none() {
-                reaches_profitability = true;
-                profitability_month = Some(month);
+            if let Some(balance) = balances.get_mut(month) {
+                *balance = closing;
             }
-
-            burn += self.burn_trend;
-            if burn < 0.0 {
-                burn = 0.0;
-            }
-            revenue *= 1.0 + self.revenue_growth_rate;
-
-            if month == 119 {
-                months_dynamic = f64::INFINITY;
-            }
+            cash = closing;
+            revenue *= 1. + self.revenue_growth_rate;
         }
-
-        // For milestones not reached during simulation, use final cash value
-        let cash_3 = cash_3.unwrap_or(cash);
-        let cash_6 = cash_6.unwrap_or(cash);
-        let cash_12 = cash_12.unwrap_or(cash);
-
+        let note = if self.monthly_burn == 0. && self.revenue == 0. {
+            Some("No burn and no revenue. We cannot assess profitability.".into())
+        } else if !flat && dynamic.is_none() {
+            Some(
+                "Cash remains above the depletion threshold over the 120-month trend window."
+                    .into(),
+            )
+        } else {
+            None
+        };
         Ok(RunwayResult {
             months_at_current_burn: months_static,
-            months_with_trends: months_dynamic,
-            cash_in_3_months: cash_3,
-            cash_in_6_months: cash_6,
-            cash_in_12_months: cash_12,
-            reaches_profitability,
+            months_with_trends: if flat {
+                months_static
+            } else {
+                dynamic.unwrap_or(f64::INFINITY)
+            },
+            cash_in_3_months: balances[2],
+            cash_in_6_months: balances[5],
+            cash_in_12_months: balances[11],
+            reaches_profitability: profitability_month.is_some(),
             profitability_month,
-            confidence,
-            note: None,
+            confidence: self.assess_confidence(),
+            note,
         })
-    }
-
-    fn project_cash(&self, months: usize) -> f64 {
-        let mut cash = self.cash_position;
-        let mut burn = self.monthly_burn;
-        let mut revenue = self.revenue;
-
-        for _ in 0..months {
-            cash += revenue - burn;
-            burn += self.burn_trend;
-            if burn < 0.0 {
-                burn = 0.0;
-            }
-            revenue *= 1.0 + self.revenue_growth_rate;
-        }
-
-        cash
     }
 
     fn assess_confidence(&self) -> DataConfidence {
@@ -245,7 +204,7 @@ mod tests {
     fn already_profitable_infinite_runway() {
         let projection = RunwayProjection {
             cash_position: 100_000.0,
-            monthly_burn: 0.0,
+            monthly_burn: -10_000.0,
             burn_trend: 0.0,
             revenue: 10_000.0,
             revenue_growth_rate: 0.0,
@@ -358,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn cash_projections_use_final_cash_when_depleted_before_milestone() {
+    fn cash_projections_show_the_funding_gap_after_depletion() {
         let projection = RunwayProjection {
             cash_position: 5_000.0,
             monthly_burn: 5_000.0,
@@ -368,20 +327,18 @@ mod tests {
         };
 
         let result = projection.calculate().unwrap();
-        // Cash runs out at month 0 ($5k + (0 - $5k) = $0)
-        // cash_3/6/12 should use the final cash value (0.0), not starting cash
-        assert!(result.months_at_current_burn <= 1.0);
-        assert_eq!(result.cash_in_3_months, 0.0);
-        assert_eq!(result.cash_in_6_months, 0.0);
-        assert_eq!(result.cash_in_12_months, 0.0);
+        assert_eq!(result.months_at_current_burn, 1.);
+        assert_eq!(result.cash_in_3_months, -10_000.);
+        assert_eq!(result.cash_in_6_months, -25_000.);
+        assert_eq!(result.cash_in_12_months, -55_000.);
     }
 
     #[test]
     fn break_even_is_not_profitability() {
-        // When revenue exactly equals burn, net is zero — not profitable
+        // At break-even net burn is zero.
         let projection = RunwayProjection {
             cash_position: 1_000.0,
-            monthly_burn: 5_000.0,
+            monthly_burn: 0.0,
             burn_trend: 0.0,
             revenue: 5_000.0,
             revenue_growth_rate: 0.0,

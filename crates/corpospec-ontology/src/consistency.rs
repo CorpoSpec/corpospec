@@ -51,8 +51,25 @@ pub struct ConsistencyReport {
 }
 
 impl ConsistencyReport {
+    /// Combine reports for separate classes or financial statements.
+    pub fn include(&mut self, source: &str, mut other: Self) {
+        self.checks_run += other.checks_run;
+        self.warnings += other.warnings;
+        self.errors += other.errors;
+        for violation in &mut other.violations {
+            violation.description = format!("{} · {}", source, violation.description);
+        }
+        self.violations.extend(other.violations);
+        self.status = if self.errors > 0 {
+            ConsistencyStatus::Critical
+        } else if self.warnings > 0 || self.checks_run == 0 {
+            ConsistencyStatus::Attention
+        } else {
+            ConsistencyStatus::Healthy
+        };
+    }
     pub fn is_clean(&self) -> bool {
-        self.violations.is_empty()
+        self.checks_run > 0 && self.violations.is_empty()
     }
 
     pub fn has_errors(&self) -> bool {
@@ -70,7 +87,7 @@ impl ConsistencyCheck {
         let mut checks_run = 0;
 
         // Check 1: Headcount matches payroll
-        checks_run += 1;
+        checks_run += usize::from(data.org_headcount.is_some() && data.payroll_headcount.is_some());
         if let (Some(headcount), Some(payroll_count)) = (data.org_headcount, data.payroll_headcount)
             && headcount != payroll_count
         {
@@ -86,7 +103,8 @@ impl ConsistencyCheck {
         }
 
         // Check 2: Equity sums to <= 100% (authorized)
-        checks_run += 1;
+        checks_run +=
+            usize::from(data.shares_outstanding.is_some() && data.shares_authorized.is_some());
         if let (Some(outstanding), Some(authorized)) =
             (data.shares_outstanding, data.shares_authorized)
             && outstanding > authorized
@@ -103,7 +121,7 @@ impl ConsistencyCheck {
         }
 
         // Check 3: Metric definitions have matching snapshots
-        checks_run += 1;
+        checks_run += usize::from(!data.defined_metrics.is_empty());
         for metric_id in &data.defined_metrics {
             if !data.metrics_with_snapshots.contains(metric_id) {
                 violations.push(ConsistencyViolation {
@@ -116,7 +134,13 @@ impl ConsistencyCheck {
         }
 
         // Check 4: Contract expiration dates
-        checks_run += 1;
+        checks_run += usize::from(
+            data.current_date.is_some()
+                && data
+                    .contracts
+                    .iter()
+                    .any(|c| c.status == "active" && c.expiration_date.is_some()),
+        );
         for contract in &data.contracts {
             if let Some(ref expiry) = contract.expiration_date
                 && let Some(ref current_date) = data.current_date
@@ -136,7 +160,7 @@ impl ConsistencyCheck {
         }
 
         // Check 5: OKR key results reference existing metrics
-        checks_run += 1;
+        checks_run += usize::from(!data.okr_metric_refs.is_empty());
         for kr_metric in &data.okr_metric_refs {
             if !data.defined_metrics.contains(kr_metric) {
                 violations.push(ConsistencyViolation {
@@ -152,12 +176,16 @@ impl ConsistencyCheck {
         }
 
         // Check 6: Balance sheet equation (A = L + E)
-        checks_run += 1;
+        checks_run += usize::from(
+            data.total_assets.is_some()
+                && data.total_liabilities.is_some()
+                && data.total_equity.is_some(),
+        );
         if let (Some(assets), Some(liabilities), Some(equity)) =
             (data.total_assets, data.total_liabilities, data.total_equity)
         {
             let diff = (assets - (liabilities + equity)).abs();
-            if diff > 0.01 {
+            if !diff.is_finite() || diff > 0.01 {
                 violations.push(ConsistencyViolation {
                     check: "balance_sheet_equation".to_string(),
                     pillars: vec!["financials".to_string()],
@@ -180,7 +208,7 @@ impl ConsistencyCheck {
             .count();
         let status = if errors > 0 {
             ConsistencyStatus::Critical
-        } else if warnings > 0 {
+        } else if warnings > 0 || checks_run == 0 {
             ConsistencyStatus::Attention
         } else {
             ConsistencyStatus::Healthy

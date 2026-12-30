@@ -1,13 +1,13 @@
 //! Bounded YAML decoding for executable inputs. Callers must also cap file reads.
 
-use anyhow::{Result, anyhow};
+use crate::{ValidationError, ValidationResult};
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 
 // A small YAML file can expand to a large tree through aliases. Charge every
 // expanded node and string before storing it. Reject duplicate and non-string
 // keys instead of silently merging them during JSON conversion.
-pub(super) struct Budget(usize);
+pub struct Budget(usize);
 
 impl Default for Budget {
     fn default() -> Self {
@@ -16,11 +16,18 @@ impl Default for Budget {
 }
 
 impl Budget {
+    /// Limit cumulative decoded strings and node charges across a repository.
+    pub fn with_limit(bytes: usize) -> Self {
+        Self(bytes)
+    }
+
     /// Share a budget across all source documents for a run.
-    pub(super) fn parse(&mut self, bytes: &[u8]) -> Result<Value> {
+    pub fn parse(&mut self, bytes: &[u8]) -> ValidationResult<Value> {
         // Suppress parser details, which may contain company data.
         self.deserialize(serde_yaml::Deserializer::from_slice(bytes))
-            .map_err(|_| anyhow!("Check the source YAML, duplicate keys and expansion limits."))
+            .map_err(|_| {
+                ValidationError::msg("Check the source YAML, duplicate keys and expansion limits.")
+            })
     }
 
     fn charge<E: de::Error>(&mut self, amount: usize) -> Result<(), E> {

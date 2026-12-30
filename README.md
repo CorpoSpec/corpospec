@@ -18,6 +18,23 @@ cargo install --locked --path crates/corpospec-validate
 Run `corpospec-validate validate .` in a repository with a `.corpospec/manifest.yaml`.
 Validation reads local files. Keep real company records, validation output and reports private.
 
+## Review the company lifecycle
+
+Install the unified CLI with `cargo install --locked --path crates/corpospec-cli`.
+
+```sh
+corpospec lifecycle . --corpospec-dir examples/relay --html inventory.html
+corpospec lifecycle . --corpospec-dir examples/relay --plan examples/flows/lifecycle/marketplace.json --as-of 2026-06-05 --require renew
+corpospec flow compare examples/flows/subscription.json
+```
+
+Open `inventory.html` to explore evidence across 17 business activities.
+The [lifecycle guide](crates/corpospec-report/LIFECYCLE.md) shows how to
+write checks and detect regressions. The [subscription example](crates/corpospec-ontology/SUBSCRIPTION.md)
+follows an account from signup to settlement, data return and shutdown.
+See the [CLI](crates/corpospec-cli/README.md), [terminal browser](crates/corpospec-tui/README.md)
+and [PDF profiles](crates/corpospec-report/README.md) for other views.
+
 ## Find a record's schema
 
 Read [schema-paths.json](schema-paths.json) or run `corpospec schema paths --format json`.

@@ -1,0 +1,94 @@
+# Company analytics
+
+Run from the workspace root with a built `corpospec` on your path. Each
+directory needs a `manifest.yaml`. The default is `.corpospec`. Use
+`--format json` or `--format yaml` to inspect sources, assumptions and findings.
+
+```sh
+corpospec runway --corpospec-dir examples/studio
+corpospec simulate --corpospec-dir examples/acme --horizon 3 --format json
+corpospec divergence --corpospec-dir examples/acme --format json
+corpospec dilution --corpospec-dir examples/acme --investment 100000 --pre-money 1000000 --option-pool 10
+corpospec consistency --corpospec-dir examples/acme --format json
+corpospec compliance --corpospec-dir examples/acme --framework gdpr
+```
+
+A successful exit means the report ran. Findings, skipped checks and unmatched
+periods appear in the report. Invalid inputs and missing projection or dilution
+baselines fail the command. Run `corpospec validate` separately for repository checks.
+
+When updating scripts, expect projections to use completed statements and
+count revenue once. Divergence now pairs dates instead of file positions.
+Consistency counts only checks with evidence. Read each report's status or
+scope before interpreting zero findings.
+
+## Runway and simulation
+
+Both use the latest completed period as of today in UTC from `financials/model.yaml`
+or `financials/actuals/`. Actuals win ties. Use one entity and currency. Forecasts
+stay separate. Duration totals are averaged over complete calendar months.
+An instant supplies monthly rates. Opening cash is the full closing
+`cash_and_equivalents` balance, which can include restricted cash.
+
+Monthly net burn is the negative of operating cash flow. If absent, the projection
+assumes same-month settlement of revenue, cost of revenue and operating expenses.
+A negative projected balance measures a funding gap. With no net burn, the
+machine-readable runway is `null` and `runway_status` is `no_net_burn`.
+
+[Studio](../../examples/studio/financials/actuals/2026-q1.yaml) earned USD 22,400
+in Q1 while operations consumed USD 16,000. Its closing USD 14,000 covers
+2.625 months at that rate (2.62 in the text report).
+
+Simulation holds the gap between operating cash flow and operating income
+constant. Use 1–1,200 months (default 24). Month 0 is the first projected month.
+To try a scenario, save this list as `events.yaml` and add `--events-file events.yaml`
+to the simulation command above.
+
+```yaml
+- {type: capital_injection, month: 0, amount: 100000}
+- {type: hire, month: 1, role: operator, monthly_salary: 5000}
+- {type: revenue_start, month: 1, monthly: 500000, growth_rate: 0.02}
+- {type: one_time_expense, month: 2, amount: 15000}
+```
+
+Hiring adds recurring salary immediately. A revenue change replaces that month's
+rate, then grows it by 2% each month in this example. Use one revenue change
+per month. The example ends month 2 with USD 6,370,000 and 48 people.
+The initial headcount comes from `custom.headcount` or the active
+roster including people on leave. Without either, the report shows additional hires.
+
+## Divergence
+
+Each forecast in `financials/forecasts/` needs an actual for the same entity
+and exact period. Currency mismatches fail. Multiple scenarios compare separately.
+The report lists shared metrics and unmatched statements. ACME's monthly actuals
+have no matching forecast periods, so the status is `no_comparable_periods`.
+
+Differences must exceed 15% for revenue, 10% for expenses, closing cash or
+operating cash flow, and 20% for reported headcount. A change from zero is
+flagged with a `null` percentage.
+
+## Dilution
+
+Use a positive pre-money valuation and a nonnegative investment in one currency.
+The report assumes the currency of class par values when available. It counts
+issued holdings in active classes and excludes options, convertibles and unissued
+reserves. The additional pool defaults to zero. Enter 10 for 10% of post-round
+shares, with allowed values from 0 to below 100. Share counts round to whole shares.
+
+Check `overissued_classes` alongside the aggregate `additional_authorization_needed`.
+ACME's [Common A](../../examples/acme/entity/equity/stock-classes/common-a.yaml)
+authorizes 10 million shares. The [stakeholder records](../../examples/acme/entity/equity/stakeholders)
+list 6 million for Alex Chen, 4 million for Sarah Kim and 250,000 for Jordan Park.
+This leaves a 250,000-share discrepancy in the example. The report cannot determine
+which record needs correction.
+
+## Consistency and compliance
+
+Consistency checks each available balance sheet and stock class, active contract
+expiry, metric snapshots and OKR references. It lists skipped checks, including
+payroll reconciliation. Zero checks produce `attention`.
+
+Compliance counts nonempty regular files at expected SOC 2 or GDPR paths.
+A partial match only indicates a related path. File contents, implementation
+and control effectiveness remain unverified.

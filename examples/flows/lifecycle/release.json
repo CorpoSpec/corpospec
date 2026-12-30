@@ -1,0 +1,37 @@
+{
+  "version": "corpospec.lifecycle/v1",
+  "stages": [
+    {
+      "id": "service",
+      "title": "Identify the accountable service owner",
+      "after": [],
+      "checks": [
+        {"schema": "service-catalog-entry", "scope": "all", "tests": [{"test": "links_to", "field": "owner", "target": "person"}, {"test": "present", "field": "criticality"}]}
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Trace the release to product and components",
+      "after": ["service"],
+      "checks": [
+        {"schema": "release-record", "scope": "all", "tests": [{"test": "links_to", "field": "product", "target": "product"}, {"test": "links_to", "field": "sbom_ref", "target": "software-bill-of-materials"}, {"test": "links_to", "field": "release_manager", "target": "person"}, {"test": "present", "field": "git_ref"}]}
+      ]
+    },
+    {
+      "id": "accept",
+      "title": "Require an unconditional security review",
+      "after": ["build"],
+      "checks": [
+        {"schema": "release-record", "scope": "all", "tests": [{"test": "equals", "field": "security_review_status", "value": "passed"}]}
+      ]
+    },
+    {
+      "id": "expand",
+      "title": "Confirm service measurement before wider rollout",
+      "after": ["accept"],
+      "checks": [
+        {"schema": "kpi-definition", "scope": "all", "tests": [{"test": "present", "field": "formula"}, {"test": "present", "field": "target_value"}, {"test": "links_to", "field": "owner", "target": "person"}]}
+      ]
+    }
+  ]
+}

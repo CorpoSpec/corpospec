@@ -1,75 +1,11 @@
-// Fundraising — equity data + financing info (SAFE terms)
+// Fundraising — recorded equity structure
 #import "../theme.typ": *
 
 #let render-fundraising() = {
   let equity = data.at("equity", default: (:))
-  let fin = data.at("financials", default: (:))
-  let models = fin.at("models", default: ())
+  if equity.values().all(value => value == ()) { return }
 
   section-heading("Fundraising")
-
-  // SAFE / financing terms from latest financial model
-  if models.len() > 0 {
-    let latest = models.last()
-    let currency = latest.at("currency", default: entity-currency)
-    let custom = latest.at("custom", default: (:))
-    let financing = custom.at("financing", default: none)
-
-    if financing != none {
-      subsection-heading("Financing")
-
-      if financing.at("founder_equity_contribution", default: none) != none {
-        text(size: 9pt, weight: 500, "Founder Equity: ")
-        text(size: 9pt, fmt-currency(financing.at("founder_equity_contribution", default: 0), currency: currency))
-        v(4pt)
-      }
-
-      let safe = financing.at("pre_seed_safe", default: none)
-      if safe != none {
-        block(
-          width: 100%,
-          inset: 10pt,
-          radius: 4pt,
-          fill: rgb(color-ghost),
-          stroke: (left: 3pt + rgb(color-cyan)),
-          {
-            text(size: 9pt, weight: 600, fill: rgb(color-ink), "Pre-Seed SAFE")
-            v(4pt)
-            grid(
-              columns: (1fr, 1fr, 1fr),
-              column-gutter: 12pt,
-              {
-                text(size: 8pt, fill: rgb(color-graphite), "AMOUNT")
-                linebreak()
-                text(size: 14pt, weight: 700, fmt-currency(safe.at("amount", default: 0), currency: currency))
-              },
-              {
-                text(size: 8pt, fill: rgb(color-graphite), "VALUATION CAP")
-                linebreak()
-                text(size: 14pt, weight: 700, fmt-currency(safe.at("valuation_cap", default: 0), currency: currency))
-              },
-              {
-                text(size: 8pt, fill: rgb(color-graphite), "DISCOUNT")
-                linebreak()
-                text(size: 14pt, weight: 700, str(int(float(safe.at("discount", default: 0)) * 100)) + "%")
-              },
-            )
-            v(4pt)
-            let parts = ()
-            parts.push("Instrument: " + str(safe.at("instrument", default: "")))
-            if safe.at("estimated_dilution", default: none) != none {
-              parts.push("Est. dilution: " + str(calc.round(float(safe.at("estimated_dilution", default: 0)) * 100, digits: 1)) + "%")
-            }
-            if safe.at("expected_close", default: none) != none {
-              parts.push("Expected close: " + str(safe.at("expected_close", default: "")))
-            }
-            text(size: 8pt, fill: rgb(color-graphite), parts.join(" | "))
-          }
-        )
-        v(12pt)
-      }
-    }
-  }
 
   // Equity structure (stock classes + stakeholders)
   let stock-classes = equity.at("stock_classes", default: ())
