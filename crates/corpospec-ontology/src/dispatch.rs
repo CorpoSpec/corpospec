@@ -29,8 +29,20 @@ pub struct Action {
     pub revision: String,
     pub end: String,
     pub evidence: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_settlement"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Settlement"))]
     pub settlement: Option<Settlement>,
+}
+
+// Omitting the condition is explicit. Never interpret a null record as a waiver.
+fn present_settlement<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Option<Settlement>, D::Error> {
+    Settlement::deserialize(input).map(Some)
 }
 
 /// Require a specific, independently reconciled movement before release.
@@ -248,6 +260,16 @@ mod tests {
             assert!(receipt.verify(&other).is_err());
         }
         let mut bad = action;
+        let mut record = serde_json::to_value(&bad).expect("record");
+        record["settlement"] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<Action>(record.clone()).is_err());
+        record.as_object_mut().expect("action").remove("settlement");
+        assert!(
+            serde_json::from_value::<Action>(record)
+                .expect("no condition")
+                .settlement
+                .is_none()
+        );
         bad.id = "../escape".into();
         assert!(bad.validate().is_err());
         bad.id = "ok".into();

@@ -17,6 +17,19 @@ fn exposes_the_four_adapter_contracts() {
     let parsed: Value = serde_json::from_slice(&report.get_output().stdout).expect("json");
     for kind in ["action", "grant", "request", "receipt"] {
         assert_eq!(parsed[kind]["additionalProperties"], false);
+        let schema = if kind == "action" {
+            &parsed[kind]
+        } else {
+            &parsed[kind]["$defs"]["Action"]
+        };
+        assert!(schema["properties"]["settlement"]["$ref"].is_string());
+        assert!(
+            !schema["required"]
+                .as_array()
+                .expect("required fields")
+                .iter()
+                .any(|name| name == "settlement")
+        );
     }
 }
 
