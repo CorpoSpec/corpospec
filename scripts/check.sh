@@ -16,8 +16,8 @@ for crate in corpospec-types corpospec-ontology corpospec-validate; do
   TS_RS_EXPORT_DIR="$exports/$crate" cargo test --locked -p "$crate" --all-features --lib -- export_bindings
   compgen -G "$exports/$crate/*.ts" >/dev/null || { echo "No bindings for $crate" >&2; exit 1; }
 done
-for company in acme creator-acme; do
-  cargo run --locked -p corpospec-validate -- validate . --corpospec-dir "examples/$company"
+for manifest in examples/*/manifest.yaml; do
+  cargo run --locked -p corpospec-validate -- validate . --corpospec-dir "${manifest%/*}"
 done
 cargo run --locked -p corpospec-report -- coverage .
 python3 scripts/test_release.py
