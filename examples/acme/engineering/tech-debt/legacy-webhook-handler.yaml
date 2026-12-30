@@ -23,6 +23,6 @@ resolution_approach: >
   idempotency keys keyed on Stripe event ID, async processing via job
   queue, and dead-letter queue with alerting.
 related_flag: operations/feature-flags/new-billing-engine
-related_vendor: vendors/stripe
+vendor_agreement: legal/contracts/dpa-stripe
 estimated_effort_days: 15
 adr_ref: engineering/adr/0003-billing-engine-redesign

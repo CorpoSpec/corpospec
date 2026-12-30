@@ -36,9 +36,6 @@ variants:
     use_cases:
       - "Active tab indicators"
       - "Selected list rows"
-source_files:
-  - brand/logos/icons-outlined.svg
-  - brand/logos/icons-filled.svg
 color_usage: >
   Outlined variants inherit text colour. Filled variants use the primary
   accent token for active states and `--color-graphite` for passive states.

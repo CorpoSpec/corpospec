@@ -46,4 +46,4 @@ Option 2: async Inngest handler with Stripe event ID idempotency.
 - engineering/tech-debt/legacy-webhook-handler
 - operations/feature-flags/new-billing-engine
 - engineering/adr/0002-event-driven-workflow-execution
-- vendors/stripe
+- legal/contracts/dpa-stripe
