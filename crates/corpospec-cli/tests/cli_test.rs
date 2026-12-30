@@ -172,6 +172,84 @@ fn schema_list_json_output() {
 }
 
 #[test]
+fn schema_paths_json_matches_checked_file_and_registry_order() {
+    let response = corpospec()
+        .args(["schema", "paths", "--format", "json"])
+        .assert()
+        .success();
+    let bytes = &response.get_output().stdout;
+    let checked = std::fs::read(workspace().join("schema-paths.json")).unwrap();
+    assert!(
+        bytes == &checked,
+        "Refresh schema-paths.json as described in CONTRIBUTING.md"
+    );
+    let index: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+    assert_eq!(index["format_version"], 1);
+    assert_eq!(index["version"], concat!("v", env!("CARGO_PKG_VERSION")));
+    let exported: Vec<_> = index["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["slug"].as_str().unwrap(), r["path"].as_str().unwrap()))
+        .collect();
+    let registered: Vec<_> = corpospec_types::published_roots()
+        .flat_map(|root| root.paths.iter().map(|p| (root.slug, p.prefix())))
+        .collect();
+    assert_eq!(exported, registered);
+}
+
+#[test]
+fn schema_paths_match_validator_dispatch() {
+    #[derive(serde::Deserialize)]
+    struct Rule {
+        slug: String,
+        kind: String,
+        path: String,
+    }
+
+    // Reproduce the documented lookup as an external consumer of the JSON.
+    fn resolve<'a>(rules: &'a [Rule], file: &str) -> Option<&'a str> {
+        let stem = file
+            .strip_suffix(".yaml")
+            .or_else(|| file.strip_suffix(".md"))
+            .unwrap_or(file);
+        rules
+            .iter()
+            .filter(|rule| match rule.kind.as_str() {
+                "singleton" => stem == rule.path,
+                "collection" | "prefix" => file.starts_with(&rule.path),
+                kind => panic!("unknown rule kind: {kind}"),
+            })
+            // min_by_key keeps the first rule on a tie.
+            .min_by_key(|rule| std::cmp::Reverse(rule.path.len()))
+            .map(|rule| rule.slug.as_str())
+    }
+
+    let checked = std::fs::read(workspace().join("schema-paths.json")).unwrap();
+    let mut index: serde_json::Value = serde_json::from_slice(&checked).unwrap();
+    let rules: Vec<Rule> = serde_json::from_value(index["rules"].take()).unwrap();
+    for rule in &rules {
+        for suffix in [
+            "",
+            ".yaml",
+            ".md",
+            ".yml",
+            ".yaml.md",
+            "-extra.yaml",
+            "sample.yaml",
+            "nested/review.md",
+        ] {
+            let file = format!("{}{suffix}", rule.path);
+            assert_eq!(
+                resolve(&rules, &file),
+                corpospec_types::root_for_path(&file).map(|root| root.slug),
+                "{file}"
+            );
+        }
+    }
+}
+
+#[test]
 fn runway_text_output() {
     example("runway")
         .assert()

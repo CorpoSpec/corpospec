@@ -29,6 +29,7 @@ corpospec consistency <root>
 corpospec divergence <root>
 corpospec schema generate <root>             # regenerate `schemas/`
 corpospec schema list                        # list registered slugs
+corpospec schema paths --format json         # export ordered file path rules
 corpospec init <path> --company-id <id>
 corpospec tree <root>                        # list files by pillar
 corpospec tui <root>                         # launch interactive TUI

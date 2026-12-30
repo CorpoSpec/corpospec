@@ -251,6 +251,9 @@ enum SchemaCommand {
 
     /// List all schema slugs
     List,
+
+    /// List file path rules for the published schemas in registry order
+    Paths,
 }
 
 fn main() -> ExitCode {
@@ -356,6 +359,7 @@ fn main() -> ExitCode {
         Commands::Schema { command } => match command {
             SchemaCommand::Generate { root } => cmd::schema::run_generate(&root, format),
             SchemaCommand::List => cmd::schema::run_list(format),
+            SchemaCommand::Paths => cmd::schema::run_paths(format),
         },
 
         Commands::Init {
