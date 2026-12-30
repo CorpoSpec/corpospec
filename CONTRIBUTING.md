@@ -60,6 +60,12 @@ when adding a company or migrating an extension. Run `scripts/check.sh`.
 The [website](https://github.com/CorpoSpec/corpospec.com) mirrors the reviewed
 text files with `pnpm examples:sync ../corpospec --write`.
 
+If you change ACME’s launch campaign, feature status or March 2026 accounts,
+check the [README walkthrough](README.md#try-it) and the website’s
+[sales](https://corpospec.com/#sales) and [runway](https://corpospec.com/why/#runway)
+examples against the new records. Keep hypothetical changes separate from
+the company’s recorded results.
+
 ## Changing a schema
 
 Edit the Rust models in `crates/corpospec-types/src/`. Register new roots in
