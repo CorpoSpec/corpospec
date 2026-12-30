@@ -1,4 +1,4 @@
-# CorpoSpec
+# <img src=".github/corpospec-mark.svg" width="32" height="32" alt=""> CorpoSpec
 
 CorpoSpec describes a company with versioned, machine-readable documents.
 This workspace contains the Rust reference implementation, [JSON Schemas](schemas/)
