@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Private invoice review · CorpoSpec</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#163536;background:#f2f6f5;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{width:min(93%,70rem);margin:auto;padding:2rem 0 4rem}
+header,.pair,.source{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem}
+header{padding-bottom:.8rem;border-bottom:1px solid #bfcdca;color:#355451}
+button{color:inherit;background:white;padding:.5rem 1rem;cursor:pointer;font:inherit;border:1px solid #7d9690;border-radius:.5rem}
+h1{font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.13;letter-spacing:-.04em;margin:1.5rem 0 .4rem}
+h2{font-size:1.35rem;margin:0}
+h3{font-size:1.05rem;margin:1.2rem 0 .5rem}
+p,small{color:#405c57;margin:.35rem 0;display:block}
+small{font-size:.875rem}
+p{max-width:90ch}
+strong{color:#066554}
+.warn{color:#913a14;font-weight:650}
+article{background:white;border:1px solid #c8d5d2;border-radius:1rem;margin-top:1.3rem;padding:clamp(.8rem,3vw,1.5rem)}
+.summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem;margin:.9rem 0 1.5rem}
+aside{background:#edf4f2;border-radius:.65rem;overflow:hidden;padding:.6rem 1rem}
+.head{background:#104c46;color:#fff;margin:-.6rem -1rem .7rem;padding:.7rem 1rem}
+.head b{font-size:1.65rem;letter-spacing:-.02em}
+.head small{color:#e4f6ed}
+.head b,.head span{display:block}
+.entry{display:flex;justify-content:space-between;gap:.2rem .75rem;flex-wrap:wrap;font-size:.95rem;margin:.14rem 0}
+.entry.end{border-top:1px solid #c4d6d2;padding-top:.45rem;margin-top:.45rem}
+.source{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.6fr) minmax(0,1.2fr);border-top:1px solid #dfe9e6;padding:.72rem 0;gap:.4rem 1rem}
+.source>*{min-width:0}
+.source div:last-child{text-align:right}
+details{border-top:1px solid #dfe9e6;padding:.25rem 0}
+summary{cursor:pointer;padding:.55rem 0;font-weight:650}
+@media(max-width:700px){main{padding-top:.8rem}.summary,.source{grid-template-columns:1fr}.source{gap:.15rem}.source small{margin:.1rem 0}.source div:last-child{text-align:left}}
+@media print{body{background:white;font-size:10pt}button{display:none}main{width:100%;padding:0}article{padding:.7rem}h2,h3{break-after:avoid}.source,.summary{break-inside:avoid}aside{border:1px solid #c4d6d2}.head,.head small{color:inherit;background:white}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head>
+<body><main>
+<header><span>CorpoSpec &nbsp; / &nbsp; Private review</span><button type="button" id="print">Print report</button></header>
+<div class="pair"><h1>Invoice cash</h1><strong id="verdict"></strong></div>
+<p id="date"></p><p id="basis"></p>
+<section id="books" aria-label="Balances by entity and currency"></section>
+<details><summary>How to read this review</summary>
+<p>Applied amounts come from invoices linked to visible statements. Supported applications must match the complete statement amount and its reciprocal invoice links in the same currency. Charges, credits and refunds on one bank row need separate review.</p>
+<p>A different, missing or indirect counterparty leaves payer attribution open even if amounts agree. A pricing plan describes the current customer record. Alignment checks the issuer, currency and dates only.</p>
+<p>The check requires supported invoice cash, no open balance and no unresolved invoice or payment rows. Reconciled activity outside invoices stays separate. Credits and write-offs require review. Drafts are excluded.</p>
+</details>
+<noscript>Enable JavaScript locally to view this offline report.</noscript>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+const byId=id=>document.getElementById(id);
+const report=JSON.parse(byId('data').textContent);
+function add(parent,tag,text='',cls=''){
+  const node=document.createElement(tag);node.textContent=text;node.className=cls;parent.append(node);return node;
+}
+function amount(value){
+  const [whole,fraction]=value.split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'');
+}
+function entry(parent,label,value,cls=''){
+  const row=add(parent,'div','','entry '+cls);
+  add(row,'span',label);add(row,'b',amount(value));
+}
+function summary(parent,kind,t){
+  const box=add(parent,'aside'),head=add(box,'div','','head');
+  add(head,'span','Open '+kind);add(head,'b',amount(t.outstanding));
+  add(head,'small',t.count+(t.count===1?' invoice':' invoices'));
+  entry(box,'Gross',t.gross);entry(box,'Withheld',t.withheld);entry(box,'Payable',t.payable);
+  entry(box,'Applied',t.applied,'end');entry(box,'Supported',t.supported);
+  entry(box,'Upcoming',t.upcoming,'end');entry(box,'Due today',t.due_today);
+  entry(box,'Overdue',t.overdue,t.overdue==='0'?'':'warn');
+  entry(box,'Booked after due',t.booked_after_due,'end');entry(box,'Valued after due',t.valued_after_due);
+}
+function cash(parent,label,c){
+  const box=add(parent,'aside');
+  entry(box,label,c.total);entry(box,'Supported invoice cash',c.supported);
+  entry(box,'Outside invoices',c.outside);entry(box,'Unresolved',c.unresolved,c.unresolved==='0'?'':'warn');
+}
+const states={
+  matched:'Matched',outside_invoices:'Outside invoices',journal_only:'Journal only',unassigned:'Unassigned',unconfirmed_account:'Account unresolved',
+  not_reconciled:'Not reconciled',incomplete_allocation:'Allocation incomplete',foreign_exchange:'FX unresolved',
+  credit_or_write_off:'Credit or write-off',counterparty_review:'Review counterparty',
+  draft_application:'Payment linked to draft',ambiguous_reference:'Conflicting invoice reference',
+  possible_duplicate:'Possible duplicate',missing_statement:'Statement ID missing'
+};
+byId('print').addEventListener('click',()=>window.print());
+byId('date').textContent='Through '+report.as_of+' · All amounts in the indicated currency';
+byId('basis').textContent=report.basis;
+byId('verdict').textContent=report.passed?'Checks pass':'Review needed';
+if(!report.passed)byId('verdict').className='warn';
+if(!report.books.length)add(byId('books'),'p','No invoice or statement records in scope.');
+for(const b of report.books){
+  const box=add(byId('books'),'article');
+  add(box,'h2','Entity '+b.issuer+' · '+b.currency);
+  const sides=add(box,'div','','summary');
+  summary(sides,'receivables',b.receivables);summary(sides,'payables',b.payables);
+  add(box,'h3','Invoice applications');
+  if(b.drafts||b.credits||b.written_off)add(box,'p','Excluded · '+b.drafts+' drafts · '+b.credits+' credits · '+b.written_off+' written off',b.credits||b.written_off?'warn':'');
+  if(!b.invoices.length)add(box,'p','No ordinary invoices in this group.');
+  for(const i of b.invoices){
+    const row=add(box,'div','','source'),left=add(row,'div'),mid=add(row,'div'),right=add(row,'div');
+    add(left,'b','Invoice '+i.number+' · '+(i.issued?'Issued':'Received'));
+    add(left,'small',i.opened+' · Due '+i.due);
+    if(i.issued)add(left,'small','Customer plan · '+i.plan.replaceAll('_',' '));
+    add(mid,'span','Payable '+amount(i.payable)+' · Applied '+amount(i.applied));
+    if(i.withheld!=='0')add(mid,'small','Gross '+amount(i.gross)+' · Withheld '+amount(i.withheld));
+    for(const a of i.applications)add(mid,'small','Statement '+a.statement+' · '+amount(a.amount)+' '+b.currency);
+    if(i.external_links)add(mid,'small','Undated external links · '+i.external_links,'warn');
+    add(right,'b','Open '+amount(i.outstanding),i.outstanding==='0'?'':'warn');
+    add(right,'small','Supported '+amount(i.supported));
+    if(i.days_past_due)add(right,'small',i.days_past_due+(i.days_past_due===1?' day overdue':' days overdue'),'warn');
+  }
+  add(box,'h3','Bank statements');
+  const flows=add(box,'div','','summary');
+  cash(flows,'Inflows',b.inflows);cash(flows,'Outflows',b.outflows);
+  for(const s of b.statements){
+    const row=add(box,'div','','source');
+    add(row,'b','Statement '+s.number+' · '+amount(s.amount));
+    add(row,'div','Booked '+s.booked+' · Valued '+s.valued);
+    add(row,'div',states[s.state],['matched','outside_invoices','journal_only'].includes(s.state)?'':'warn');
+  }
+}
+</script>
+</body></html>

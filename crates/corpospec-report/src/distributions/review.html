@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Distribution review · CorpoSpec</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f3ef;--page:#fff;--ink:#172e31;--dim:#465d61;--line:#c6d1cf;--well:#eef4f3;--accent:#035d58;--flag:#94420c;--soft:#fff0df}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1c20;--page:#162b30;--ink:#f2f8f6;--dim:#c2d1d1;--line:#436167;--well:#1f3a40;--accent:#83e5d7;--flag:#ffcb98;--soft:#402e20}}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:1rem/1.5 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{width:min(94%,68rem);margin:auto;padding:1.75rem 0 3rem}
+.across{display:flex;flex-flow:row wrap;gap:.45rem 1rem;align-items:center;justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:.8rem;color:var(--dim);font-weight:550}
+button{color:inherit;background:var(--page);border:1px solid var(--dim);border-radius:.35rem;padding:.45rem .8rem;font:inherit;cursor:pointer}
+button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+h1{font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.12;letter-spacing:-.03em;margin:1.6rem 0 .45rem}
+h2,h3,p{margin:.45rem 0}
+h2{font-size:1.35rem}
+h3{font-size:1rem;margin-top:1.25rem}
+p{max-width:92ch;color:var(--dim)}
+small{display:block;color:var(--dim);font-size:.875rem}
+label{cursor:pointer;padding:.4rem 0}
+input{accent-color:var(--accent);width:1.1rem;height:1.1rem;vertical-align:text-bottom}
+article{margin-top:1rem;padding:clamp(.85rem,3vw,1.5rem);border-radius:.75rem;border:1px solid var(--line);background:var(--page)}
+.state{color:var(--accent);background:var(--well);padding:.25rem .7rem;border-radius:.35rem;font-weight:650}
+.warn{color:var(--flag);background:var(--soft)}
+.amounts,.dates,.claim{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem 1rem;margin-top:1rem}
+.amounts>div{background:var(--well);border-radius:.5rem;padding:.8rem}
+.amounts b{display:block;font-size:clamp(1.25rem,3vw,1.9rem);color:var(--accent)}
+.dates>div{border-top:3px solid var(--line);padding-top:.45rem}
+.dates span,.claim span{display:block}
+.claim{border-top:1px solid var(--line);padding-top:.65rem;margin-top:.65rem}
+.claim strong{color:var(--accent)}
+.claim .attention{color:var(--flag)}
+.hint{margin-top:.95rem;padding:.7rem 1rem;border-inline-start:3px solid var(--flag)}
+details{margin-top:1.25rem;padding-top:.7rem;border-top:1px solid var(--line)}
+summary{cursor:pointer;font-weight:650}
+@media(max-width:680px){main{padding-top:.7rem}.amounts,.dates,.claim{grid-template-columns:1fr;gap:.45rem}.dates>div{border-top-width:1px}.dates b{margin-right:.5rem}.dates span{display:inline}.amounts>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.2rem 1rem}}
+@media print{:root{color-scheme:light;--bg:#fff;--page:#fff;--ink:#15292b;--dim:#33494c;--line:#a3b4b1;--well:#fff;--accent:#174f49;--flag:#763409;--soft:#fff}body{font-size:10pt}button,label,details{display:none}main{width:100%;padding:0}article[hidden]{display:block}.dates,.claim,.amounts{grid-template-columns:repeat(3,minmax(0,1fr));break-inside:avoid}h2,h3{break-after:avoid}.amounts>div{border:1px solid var(--line)}.amounts b{font-size:15pt}.state{padding:0}}
+</style></head>
+<body><main>
+<header class="across"><span>CorpoSpec &nbsp; / &nbsp; Private review</span><button id="print" type="button">Print all</button></header>
+<div class="across"><h1>Distributions</h1><span id="verdict"></span></div>
+<p id="scope"></p><p id="basis"></p>
+<div class="across"><b id="count" aria-live="polite"></b><label><input id="filter" type="checkbox"> Only distributions needing review</label></div>
+<section aria-label="Distribution records" id="rows"></section>
+<details><summary>How to read this review</summary>
+<p>The decision, record date and payment answer different questions. One approved agenda item records a vote. Check the original resolution for its scope. Independent approval requires signed statements covering the exact allocation.</p>
+<p>The ownership comparison uses outstanding basic units on the record date. Treasury units are excluded. A backdated change requires a refreshed cap table. A same-day register can flag disagreement with the table or its acquisition records.</p>
+<p>Dated net includes payment claims visible through the cutoff. Confirmed net counts only positive receipts supported by independent signed statements. An unknown date or an unsupported payment stays open for review. Numbers identify rows in this report only.</p>
+</details><noscript>Enable JavaScript locally to view this offline report.</noscript>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+const byId=id=>document.getElementById(id);
+const report=JSON.parse(byId('data').textContent);
+function add(parent,tag,text='',cls=''){
+  const node=document.createElement(tag);node.textContent=text;node.className=cls;parent.append(node);return node;
+}
+function amount(value){
+  const [whole,fraction]=value.split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'');
+}
+function verdict(node,pass){
+  node.className=pass?'state':'state warn';node.textContent=pass?'Checks pass':'Review required';
+}
+function metric(parent,name,value){
+  const box=add(parent,'div');add(box,'small',name);add(box,'b',amount(value));
+}
+function milestone(parent,title,date,value){
+  const box=add(parent,'div');add(box,'small',title);add(box,'b',date);add(box,'span',value);
+}
+const names={
+  recorded:'Approved item recorded',agenda_review:'Review agenda scope',shared_resolution:'Shared resolution',
+  no_approval_claim:'No approval claimed',before_record_date:'Record date ahead',
+  no_snapshot:'No record-date snapshot',register_only:'Register only',matched_basic:'Basic positions match',
+  conflict:'Positions differ',unresolved:'Unresolved ownership',outside_scope:'Outside review',
+  no_dated_claim:'No dated payment',none_linked:'No filing linked',review_scope:'Check filing scope',
+  reported:'Filing reported',not_filed_by_cutoff:'No filing date in scope'
+};
+const label=value=>names[value]||value.replaceAll('_',' ');
+byId('print').addEventListener('click',()=>window.print());
+verdict(byId('verdict'),report.passed);
+byId('scope').textContent='Through '+report.as_of+' · '+(report.quorum?report.quorum+' confirmations required per event':'No trust policy supplied')+(report.unexpected?' · '+report.unexpected+' unexpected events':'');
+byId('basis').textContent=report.basis;
+const articles=[];
+for(const d of report.distributions){
+  const box=add(byId('rows'),'article');articles.push(box);
+  const title=add(box,'div','','across');
+  add(title,'h2','Issuer '+d.issuer+' · Distribution '+d.number+' · '+d.currency);
+  verdict(add(title,'span'),d.passed);
+  add(box,'small',label(d.kind)+' · '+label(d.scope)+' · FY '+d.source_fiscal_year+' · Current status '+label(d.status_now));
+  const values=add(box,'div','','amounts');
+  metric(values,'Allocation net',d.total.net);
+  metric(values,'Dated net',d.dated_net);
+  metric(values,'Confirmed net',d.confirmed_net);
+  add(box,'p',amount(d.total.units)+' units × '+amount(d.per_unit)+' = '+amount(d.total.gross)+' gross · Withheld '+amount(d.total.withholding));
+  const dates=add(box,'div','','dates');
+  milestone(dates,'Declaration',d.declared_on,label(d.vote)+(d.vote_date?' · '+d.vote_date:''));
+  milestone(dates,'Record date',d.record_date,label(d.ownership));
+  const active=d.recipients.filter(r=>r.timing!=='outside_scope');
+  const dated=active.filter(r=>r.paid_on).length;
+  milestone(dates,'Payment scheduled',d.payment_date,active.length?dated+' of '+active.length+' dated payments':'Outside payment review');
+  add(box,'p','Independent approval · '+label(d.approval_confirmation)+' · '+label(d.filing));
+  if(d.unlisted_holders)add(box,'p','Basic holders absent from allocation · '+d.unlisted_holders,'hint warn');
+  if(d.above_current_limit)add(box,'p','Current authorization less reserves is below the declared units. Check the historical basis.','hint warn');
+  if(d.reserve_claim!==null)add(box,'small','Reserve compliance claim · '+(d.reserve_claim?'yes':'no'));
+  add(box,'h3','Recipient claims');
+  for(const line of d.recipients){
+    const row=add(box,'div','','claim'),left=add(row,'div'),mid=add(row,'div'),right=add(row,'div');
+    add(left,'b','Recipient '+line.number+' · '+amount(line.amounts.units)+' units');
+    add(left,'small','Record-date basic · '+(line.basic_units===null?'unknown':amount(line.basic_units)));
+    add(left,'small','Current units · '+label(line.current_units));
+    add(mid,'b','Net '+amount(line.amounts.net));
+    add(mid,'small','Gross '+amount(line.amounts.gross)+' · Withheld '+amount(line.amounts.withholding));
+    const attention=['overdue','paid_late','undated_claim'].includes(line.timing);
+    add(right,'strong',label(line.timing)+(line.paid_on?' · '+line.paid_on:''),attention?'attention':'');
+    add(right,'small','Receipt · '+label(line.confirmation),line.confirmation==='contradicted'?'attention':'');
+  }
+}
+function filter(){
+  let count=0;
+  articles.forEach((box,i)=>{box.hidden=byId('filter').checked&&report.distributions[i].passed;if(!box.hidden)count++;});
+  byId('count').textContent=articles.length?count+' of '+articles.length+' shown':'No declarations in scope';
+}
+byId('filter').addEventListener('change',filter);filter();
+</script></body></html>

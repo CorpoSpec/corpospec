@@ -18,6 +18,7 @@ pub mod cross_references;
 mod delivery;
 mod demand;
 pub mod disclosure;
+pub mod distributions;
 pub mod domain_consistency;
 pub mod foundation;
 pub mod ledger;
@@ -36,6 +37,7 @@ pub mod workforce_entry;
 pub mod yaml_syntax;
 
 pub use bdr_completeness::layer5_bdr_completeness;
+pub use commerce::collections;
 pub use commerce::metric_observation_coverage;
 pub use commerce::stock;
 pub use company_completeness::layer7_company_completeness;

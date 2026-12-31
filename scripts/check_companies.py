@@ -301,6 +301,52 @@ class Matrix:
                 require(case["closed_on"] is None and case["claim"] is None,
                         "The report disclosed a later outcome")
 
+    def distributions(self, scope):
+        args = [*scope, "--as-of", "2026-10-21"]
+        html = self.temp / f"{self.context}-distributions.html"
+        result = self.cli("report", "distributions", *args, "--html", html)
+        other = json.loads(self.run("corpospec-report", "distributions", *args, "--json"))
+        require(result == other == explorer(html) and not result["passed"],
+                "Unconfirmed declarations must stay open in every interface")
+        if self.context != "roastery":
+            require(not result["distributions"], "Distribution attributed to the wrong company")
+            return 0
+        row, = result["distributions"]
+        recipient, = row["recipients"]
+        require(row["currency"] == "USD" and row["per_unit"] == "20"
+                and row["total"] == {"units": "100", "gross": "2000", "withholding": "0", "net": "2000"}
+                and row["vote"] == "recorded" and row["approval_confirmation"] == "unconfirmed"
+                and row["ownership"] == "no_snapshot" and recipient["current_units"] == "matches"
+                and recipient["timing"] == "overdue" and row["dated_net"] == row["confirmed_net"] == "0",
+                "Current holdings or a recorded vote incorrectly established payment or entitlement")
+        return 1
+
+    def collections(self, scope):
+        # Independent invoice totals at the fixed cutoff. No payroll or
+        # grant transfers count towards ordinary customer/supplier cash.
+        expected = {
+            "acme": ("EUR", "3000", "0", "0"),
+            "creator-acme": ("USD", "18500", "0", "0"),
+            "fieldwork": ("USD", "0", "54000", "0"),
+            "forge": ("USD", "29520", "6600", "0"),
+            "relay": ("USD", "1710", "0", "0"),
+            "roastery": ("USD", "7680", "8550", "0"),
+            "studio": ("USD", "24000", "7200", "38400"),
+            "swim": ("EUR", "1320", "0", "0"),
+        }
+        args = [*scope, "--as-of", REVIEW_DATE]
+        result = self.cli("report", "collections", *args)
+        other = json.loads(self.run("corpospec-report", "collections", *args, "--json"))
+        require(result == other and len(result["books"]) == 1, "Collections disagree on invoice scope")
+        book = result["books"][0]
+        ar, ap = book["receivables"], book["payables"]
+        require((book["currency"], ar["supported"], ap["supported"], ar["outstanding"]) == expected[self.context]
+                and ap["outstanding"] == "0" and result["passed"] == (self.context != "studio")
+                and book["inflows"]["supported"] == ar["supported"]
+                and book["outflows"]["supported"] == ap["supported"],
+                "Unexpected cash support or open balance")
+        return {"currency": book["currency"], "receipts": ar["supported"], "payments": ap["supported"]}
+
     def sessions(self, scope):
         args = [*scope, "--as-of", "2026-05-18"]
         report = self.cli("report", "sessions", *args)
@@ -455,6 +501,8 @@ class Matrix:
             "connections": self.connections(scope, fields["records"]),
             "stock_positions": self.stock(scope),
             "delivered_sessions": self.sessions(scope),
+            "distributions": self.distributions(scope),
+            "invoice_cash": self.collections(scope),
             "location_tco2e": self.disclosure(scope),
             "scope_checks": sum(len(p["checks"]) for p in audit["pillars"].values()),
             "unmapped": fields["unmapped"], "validation_insights": insights,

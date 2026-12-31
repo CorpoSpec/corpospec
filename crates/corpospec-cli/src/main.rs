@@ -244,8 +244,12 @@ enum Commands {
 enum ReportCommand {
     /// Compare local measurements with trusted signed observations (private)
     Confirmations(corpospec_report::confirmations::Options),
+    /// Age invoices and check reciprocal cash applications by owner and currency (private)
+    Collections(corpospec_report::collections::Options),
     /// Review disclosed emissions and compare an optional additive impact metric (private)
     Disclosure(corpospec_report::disclosure::Options),
+    /// Review declared distributions, shareholder units and payment evidence (private)
+    Distributions(corpospec_report::distributions::Options),
     /// Inspect field summaries, presence and withheld data by record type (private)
     Register(corpospec_report::register::Options),
     /// Replay dated entity changes and review outstanding handoffs (private)
@@ -400,7 +404,9 @@ fn main() -> ExitCode {
             ),
             ReportCommand::TrialBalance(options) => cmd::report::trial_balance(&options, format),
             ReportCommand::Confirmations(options) => cmd::report::confirmations(&options, format),
+            ReportCommand::Collections(options) => cmd::report::collections(&options, format),
             ReportCommand::Disclosure(options) => cmd::report::disclosure(&options, format),
+            ReportCommand::Distributions(options) => cmd::report::distributions(&options, format),
             ReportCommand::Register(options) => cmd::report::register(&options, format),
             ReportCommand::Transition(options) => cmd::report::transition(&options, format),
             ReportCommand::Links(options) => cmd::report::links(&options, format),

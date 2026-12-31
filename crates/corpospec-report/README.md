@@ -115,6 +115,15 @@ corpospec-report subscriptions . --corpospec-dir examples/acme --from 2026-03-01
 [Subscription history](SUBSCRIPTIONS.md) separates closing commitments
 by currency, dated access, activity readings and billed intervals.
 
+## Check invoice collections and payments
+
+[Review invoice cash](COLLECTIONS.md) by entity and currency. ACME's three
+receipts have a February 27 value date and a March 2 booking date.
+
+```sh
+corpospec-report collections . --corpospec-dir examples/acme --as-of 2026-03-02 --check --json
+```
+
 ## Review a disclosure
 
 [Fieldwork’s draft](DISCLOSURE.md) covers 1.20 tonnes CO2e from three activities.

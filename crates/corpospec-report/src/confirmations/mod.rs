@@ -86,7 +86,7 @@ pub struct Report {
     pub passed: bool,
 }
 
-fn read<T: DeserializeOwned + JsonSchema>(path: &Path) -> Result<T> {
+pub(crate) fn read<T: DeserializeOwned + JsonSchema>(path: &Path) -> Result<T> {
     const LIMIT: u64 = 16 * 1024 * 1024;
     ensure!(
         path.symlink_metadata()?.is_file(),
@@ -108,7 +108,7 @@ fn read<T: DeserializeOwned + JsonSchema>(path: &Path) -> Result<T> {
     Ok(decoded)
 }
 
-fn export(path: &Path, expected: &Expected) -> Result<()> {
+pub(crate) fn export(path: &Path, expected: &Expected) -> Result<()> {
     let dir = path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())

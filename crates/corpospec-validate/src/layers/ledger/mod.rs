@@ -26,7 +26,7 @@ fn list<'a>(v: &'a Value, k: &str) -> &'a [Value] {
     v[k].as_array().map(Vec::as_slice).unwrap_or_default()
 }
 fn valid_key(k: &str) -> bool {
-    !k.is_empty() && k.trim() == k && !k.chars().any(char::is_control)
+    k.trim() == k && super::stock::visible_label(k)
 }
 fn active(v: &Value, start: &str, end: &str, date: &str) -> bool {
     text(v, start) <= date && v[end].as_str().is_none_or(|d| date <= d)

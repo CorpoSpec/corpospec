@@ -143,8 +143,38 @@ pub fn confirmations(
     Ok(())
 }
 
+pub fn collections(
+    options: &corpospec_report::collections::Options,
+    format: OutputFormat,
+) -> Result<()> {
+    let report = options.run()?;
+    match format {
+        OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
+        _ => crate::output::render(&report, format)?,
+    }
+    if options.check {
+        report.enforce()?;
+    }
+    Ok(())
+}
+
 pub fn disclosure(
     options: &corpospec_report::disclosure::Options,
+    format: OutputFormat,
+) -> Result<()> {
+    let report = options.run()?;
+    match format {
+        OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
+        _ => crate::output::render(&report, format)?,
+    }
+    if options.check {
+        report.enforce()?;
+    }
+    Ok(())
+}
+
+pub fn distributions(
+    options: &corpospec_report::distributions::Options,
     format: OutputFormat,
 ) -> Result<()> {
     let report = options.run()?;
