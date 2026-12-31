@@ -313,6 +313,56 @@ fn rejected_payroll_evidence_depends_on_actual_documents_not_a_filename_guess() 
 }
 
 #[test]
+fn contract_funding_and_task_receipts_are_distinct_across_the_checkout() {
+    let data = Data::acme();
+    let signed = data.0[&format!("{CONTRACT}.yaml")]["signed_documents"][0].clone();
+    for (entry, field, reason) in [
+        (ENTRY, "/funding_ref", "funding evidence"),
+        (DIRECT, "/tasks/0/evidence_ref", "private receipt"),
+    ] {
+        let mut bad = data.clone();
+        bad.set(entry, field, signed.clone());
+        bad.reject(reason);
+    }
+
+    // A second document on a different contract is still a contract receipt.
+    for (field, reason) in [
+        ("funding_ref", "funding evidence"),
+        ("tasks/1/evidence_ref", "private receipt"),
+    ] {
+        let mut bad = data.clone();
+        let proof = data.0[&format!("{DIRECT}.yaml")]
+            .pointer(&format!("/{field}"))
+            .unwrap();
+        bad.set(CONTRACT, "/signed_documents", json!([signed, proof]));
+        bad.reject(reason);
+    }
+}
+
+#[test]
+fn one_checklist_can_document_different_outcomes_with_distinct_line_references() {
+    let mut data = Data::acme();
+    let first = json!("evidence/induction/checklist/line-1");
+    data.set(ENTRY, "/tasks/0/evidence_ref", first.clone());
+    data.set(
+        ENTRY,
+        "/tasks/1/evidence_ref",
+        json!("evidence/induction/checklist/line-2"),
+    );
+    assert!(data.on("2026-04-15", None).passed);
+    for entry in [ENTRY, DIRECT] {
+        let mut bad = data.clone();
+        bad.set(entry, "/tasks/1/evidence_ref", first.clone());
+        bad.reject("private receipt");
+    }
+    // Completing a voluntary task is a separate outcome, even though
+    // skipping that task would have no effect on the readiness count.
+    data.set(PLAN, "/tasks/1/mandatory", json!(false));
+    data.set(ENTRY, "/tasks/1/evidence_ref", first);
+    data.reject("private receipt");
+}
+
+#[test]
 fn skipping_a_required_task_and_removing_a_requisition_never_confers_readiness() {
     let mut data = Data::acme();
     data.set(ENTRY, "/tasks/0/status", json!("skipped"));
@@ -356,6 +406,14 @@ fn multiple_seats_share_approval_but_cannot_reuse_a_position_or_signed_contract(
     let mut second = data.0[&format!("{ENTRY}.yaml")].clone();
     second["id"] = json!("people/hiring/entries/second");
     second["requisition"] = json!("people/hiring/reqs/current");
+    for (i, task) in second["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        task["evidence_ref"] = json!(format!("evidence/induction/seat-two/task-{i}"));
+    }
     data.0
         .insert("people/hiring/entries/second.yaml".into(), second);
     data.reject("requisition seat once");
@@ -366,6 +424,9 @@ fn multiple_seats_share_approval_but_cannot_reuse_a_position_or_signed_contract(
         let key = format!("{path}-two");
         copy["id"] = json!(key);
         copy["person"] = json!("people/team/taylor-brooks");
+        if path == CONTRACT {
+            copy["signed_documents"] = json!(["evidence/employment/seat-two.pdf"]);
+        }
         data.0.insert(format!("{key}.yaml"), copy);
         data.set(
             "people/hiring/entries/second",

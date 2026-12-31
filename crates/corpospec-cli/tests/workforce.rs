@@ -139,6 +139,18 @@ fn omissions_and_wrong_evidence_cannot_turn_a_paid_employee_into_a_ready_employe
             "evidence/induction/platform-restore",
             "evidence/payroll/2026-03-platform.pdf",
         ),
+        (
+            "evidence/induction/platform-restore",
+            "evidence/employment/platform-operations-2026.pdf",
+        ),
+        (
+            "evidence/induction/platform-restore",
+            "evidence/induction/platform-sandbox",
+        ),
+        (
+            "evidence/headcount/us-platform-2025",
+            "evidence/employment/berlin-pilot-2026.pdf",
+        ),
         ("2026-01-25", "2026-03-25"),
         (
             "evidence/induction/platform-restore",

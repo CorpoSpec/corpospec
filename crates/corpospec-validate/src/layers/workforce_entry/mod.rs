@@ -78,6 +78,7 @@ struct Directory<'a> {
     keys: HashMap<&'a str, Option<Record<'a>>>,
     ends: HashMap<&'a str, NaiveDate>,
     pay_statements: HashSet<&'a str>,
+    signed_documents: HashSet<&'a str>,
     funding: HashSet<&'a str>,
 }
 
@@ -87,6 +88,7 @@ impl<'a> Directory<'a> {
             keys: HashMap::new(),
             ends: HashMap::new(),
             pay_statements: HashSet::new(),
+            signed_documents: HashSet::new(),
             funding: HashSet::new(),
         };
         for r in records {
@@ -99,6 +101,17 @@ impl<'a> Directory<'a> {
                     [path, name, r.value["document"].as_str()]
                         .into_iter()
                         .flatten(),
+                );
+            }
+            // Index all documents before matching any entry. A receipt can
+            // otherwise be borrowed from another employer or a later hire.
+            if r.slug == "employment-contract" {
+                data.signed_documents.extend(
+                    r.value["signed_documents"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str),
                 );
             }
             if r.slug == "workforce-entry" {
@@ -121,6 +134,13 @@ impl<'a> Directory<'a> {
             )?;
         }
         Ok(data)
+    }
+
+    fn separate_receipt(&self, key: &str) -> bool {
+        evidence(key)
+            && !self.keys.contains_key(key)
+            && !self.pay_statements.contains(key)
+            && !self.signed_documents.contains(key)
     }
 
     fn get(&self, key: &str, slug: &str) -> Check<&'a Value> {
@@ -194,6 +214,7 @@ struct Claims<'a> {
     funding: HashSet<(&'a str, &'a str, u64)>,
     contracts: HashSet<&'a str>,
     assignments: HashSet<&'a str>,
+    completions: HashSet<&'a str>,
 }
 
 impl<'a> Directory<'a> {
@@ -212,10 +233,7 @@ impl<'a> Directory<'a> {
         let source = text(v, "funding_ref")?;
         let authorized = day(v, "approved_on")?;
         need(
-            authorized <= signed
-                && evidence(source)
-                && !self.keys.contains_key(source)
-                && !self.pay_statements.contains(source),
+            authorized <= signed && self.separate_receipt(source),
             "approve the position by signature and cite separate funding evidence",
         )?;
         self.actor(v, "approved_by", authorized)?;
@@ -327,7 +345,7 @@ impl<'a> Directory<'a> {
             signed,
             last: last.min(end),
         };
-        let tasks = self.tasks(v, plan, &term, budget)?;
+        let tasks = self.tasks(v, plan, &term, claims, budget)?;
         Ok(Appointment {
             key,
             entity,
@@ -376,6 +394,7 @@ impl<'a> Directory<'a> {
         v: &'a Value,
         plan: &'a Value,
         term: &Term,
+        claims: &mut Claims<'a>,
         budget: &mut usize,
     ) -> Check<Vec<Milestone<'a>>> {
         let templates = plan["tasks"]
@@ -417,16 +436,17 @@ impl<'a> Directory<'a> {
                     done == row["completed_at"].is_string(),
                     "only completed tasks have a completion date",
                 )?;
-                if done {
-                    let when = day(row, "completed_at")?;
+                if done || !row["evidence_ref"].is_null() {
                     let proof = text(row, "evidence_ref").unwrap_or_default();
                     need(
-                        evidence(proof)
-                            && !self.keys.contains_key(proof)
-                            && !self.pay_statements.contains(proof)
-                            && !self.funding.contains(proof),
-                        "cite a separate private receipt for each completed onboarding task",
+                        self.separate_receipt(proof)
+                            && !self.funding.contains(proof)
+                            && (!done || claims.completions.insert(proof)),
+                        "use a separate private receipt for task evidence and a distinct reference for each completion",
                     )?;
+                }
+                if done {
+                    let when = day(row, "completed_at")?;
                     need(
                         term.signed <= when && when <= term.last,
                         "complete tasks between signature and the last assignment day",

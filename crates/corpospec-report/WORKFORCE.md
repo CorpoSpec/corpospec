@@ -71,12 +71,23 @@ to inspect the fields.
    determine readiness.
 5. Classify the personal data in the appointment with `pii_class`. The
    links to individual workers and approvers exclude `none`. Use short,
-   opaque `evidence/…` references for funding and completion receipts.
-   Keep the actual evidence in a restricted system. A recorded payslip
-   or its document cannot replace a receipt. A funding authorization
-   cannot double as a completion receipt. These checks compare exact
-   references. They cannot authenticate the document, the approving
-   authority, available funds or staff competence.
+   opaque `evidence/…` references for funding and task receipts.
+   Keep the actual evidence in a restricted system.
+
+### One reference per completed task
+
+Each recorded completion needs its own reference across all appointments,
+including optional tasks. A signed checklist may cover multiple tasks.
+Identify the individual rows in the evidence register, for example
+`evidence/hire-27/checklist/sandbox` and `evidence/hire-27/checklist/restore`.
+Use a distinct reference for each person who completed the same exercise.
+
+Keep the contract's `signed_documents`, seat funding, pay statements and
+task receipts separate. A multi-seat funding approval can still cover
+several numbered seats. Validation compares exact references throughout
+the checkout, even outside the review date and employer filter. The software
+never opens the checklist. It cannot detect two names for one receipt,
+authenticate signatures, confirm available funds or establish staff competence.
 
 ## Read the result
 
