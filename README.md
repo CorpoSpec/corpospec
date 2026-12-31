@@ -186,6 +186,21 @@ corpospec report confirmations . --corpospec-dir examples/acme --subscriptions \
   --as-of 2026-04-01 --policy "$dir/policy.json" --evidence "$dir/evidence.json" --check
 ```
 
+## Did every row arrive?
+
+ACME expects three customer usage readings. A successful request can
+still miss one customer. Compare every attempt with the [import manifest](examples/flows/imports/)
+and count each accepted source key once, including rows recovered on retry.
+
+```sh
+corpospec report imports . --corpospec-dir examples/acme \
+  --manifest examples/flows/imports/acme.json --check --html imports.html
+```
+
+The check compares local records with an explicit expectation. Obtain the
+source population separately and review changes to the mapping before
+using this result to support billing.
+
 ## Review a field project
 
 [Fieldwork’s disclosure](crates/corpospec-report/DISCLOSURE.md) links a

@@ -242,6 +242,8 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum ReportCommand {
+    /// Compare import attempts with an expected set of source rows (private)
+    Imports(corpospec_report::imports::Options),
     /// Compare local measurements with trusted signed observations (private)
     Confirmations(corpospec_report::confirmations::Options),
     /// Review disclosed emissions and compare an optional additive impact metric (private)
@@ -399,6 +401,7 @@ fn main() -> ExitCode {
                 format,
             ),
             ReportCommand::TrialBalance(options) => cmd::report::trial_balance(&options, format),
+            ReportCommand::Imports(options) => cmd::report::imports(&options, format),
             ReportCommand::Confirmations(options) => cmd::report::confirmations(&options, format),
             ReportCommand::Disclosure(options) => cmd::report::disclosure(&options, format),
             ReportCommand::Register(options) => cmd::report::register(&options, format),

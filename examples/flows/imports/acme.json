@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "binding": "integrations/bindings/berlin-pilot",
+  "binding_hash": "sha256:f260f7fc59e4cde0fae3333da27be4338a2eda2dc2f800fd532de9a16139254d",
+  "integration_hash": "sha256:0377519705ca3e126cb6d58982eea73def64d469fc642b5049f00faae1aa0dc7",
+  "from": "2026-03-01",
+  "as_of": "2026-03-31",
+  "expected": [
+    {
+      "key": [
+        "commercial/customers/havel-druck",
+        "2026-03-31"
+      ],
+      "record": "metrics/observations/havel-druck-march",
+      "content_hash": "sha256:0450ad12534c95dc83692e3565febca7f639b7776aebdce1ff008932d0432e77"
+    },
+    {
+      "key": [
+        "commercial/customers/mur-atelier",
+        "2026-03-31"
+      ],
+      "record": "metrics/observations/mur-atelier-march",
+      "content_hash": "sha256:0d95c71db96cd314b7933b70aa2a608c9aa95f1bf319c4a6eab53b2841cc5fd8"
+    },
+    {
+      "key": [
+        "commercial/customers/sihl-form",
+        "2026-03-31"
+      ],
+      "record": "metrics/observations/sihl-form-march",
+      "content_hash": "sha256:5282b39d67e23abfdef5a8cf5ee6f087368e946f81a8388a13f3384d8f23524a"
+    }
+  ],
+  "attempts": [
+    {
+      "run_key": "havel-druck-2026-03-31",
+      "receipt_hash": "sha256:9a5154239fb3407a4c9a0684246b5319dd793a76580de7d8f36e17b24b5468ff",
+      "accepted": [
+        [
+          "commercial/customers/havel-druck",
+          "2026-03-31"
+        ]
+      ],
+      "rejected": []
+    },
+    {
+      "run_key": "mur-atelier-2026-03-31",
+      "receipt_hash": "sha256:d3d617bc044c98e9ad6f69aa19f9a95dd4e521b55cad74b9056ee18118da16fd",
+      "accepted": [
+        [
+          "commercial/customers/mur-atelier",
+          "2026-03-31"
+        ]
+      ],
+      "rejected": []
+    },
+    {
+      "run_key": "sihl-form-2026-03-31",
+      "receipt_hash": "sha256:6645692256173da374b7a870c6d9015ddbc540f9c6143265842694501d07480f",
+      "accepted": [
+        [
+          "commercial/customers/sihl-form",
+          "2026-03-31"
+        ]
+      ],
+      "rejected": []
+    }
+  ]
+}

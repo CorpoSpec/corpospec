@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "binding": "integrations/bindings/subscribers",
+  "binding_hash": "sha256:9140649cae15b6207e25c4a3dca6153101423e0d671bb41fef0071a95ad577b3",
+  "integration_hash": "sha256:00c39b641f97334e3d446c740876d6d1f8563c4801b6450a3c69e02b2ce03eec",
+  "from": "2026-10-31",
+  "as_of": "2026-10-31",
+  "expected": [
+    {
+      "key": [
+        "UCcreatorAcmeMain00000A"
+      ],
+      "record": "metrics/observations/subscribers-october",
+      "content_hash": "sha256:3325330133971e92904b46e10f8cb5a9671abce8d33de19316b37970bd6b545c"
+    }
+  ],
+  "attempts": [
+    {
+      "run_key": "channel-2026-10-31",
+      "receipt_hash": "sha256:6b947258a18fe77a4b3650d915146e9c663c91c24208c9f99b93bf6283918d76",
+      "accepted": [
+        [
+          "UCcreatorAcmeMain00000A"
+        ]
+      ],
+      "rejected": []
+    }
+  ]
+}
