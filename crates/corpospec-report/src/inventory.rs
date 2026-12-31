@@ -220,7 +220,7 @@ impl Snapshot {
     // Both a file stem and a declared ID can name a metric, its owner or
     // its evidence. Include local names in collision checks even though
     // only registered records can supply coverage.
-    fn metric_aliases(&self) -> Result<BTreeMap<&str, &str>> {
+    pub(crate) fn metric_aliases(&self) -> Result<BTreeMap<&str, &str>> {
         let mut names = BTreeSet::new();
         let mut metrics = BTreeMap::new();
         let ambiguous =

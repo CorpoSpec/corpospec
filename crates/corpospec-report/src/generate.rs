@@ -131,9 +131,17 @@ pub fn run_generate(
             .iter()
             .any(|id| matches!(id, SectionId::KeyMetrics | SectionId::Metrics))
         {
-            let readings =
-                loader::metric_readings(&corpospec_dir, &data.metrics, config.period.as_deref())?;
-            obj.insert("metric_readings".into(), serde_json::to_value(readings)?);
+            let readings = loader::metric_readings(
+                &corpospec_dir,
+                &data.metrics,
+                &data.entities,
+                config.period.as_deref(),
+            )?;
+            obj.insert(
+                "metric_readings".into(),
+                serde_json::to_value(&readings.snapshots)?,
+            );
+            obj.insert("metric_intervals".into(), serde_json::to_value(readings)?);
         }
     }
 
@@ -422,6 +430,9 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod observation_tests;
 
 #[cfg(test)]
 mod tests {
