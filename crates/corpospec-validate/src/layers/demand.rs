@@ -93,7 +93,9 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
     }
 }
 
-fn cohort(v: &Value) -> Result<(), String> {
+/// Check the date, offsets, counts and published rates of a cohort.
+/// Check schema conformance and product references separately.
+pub fn cohort(v: &Value) -> Result<(), String> {
     if date(&v["period"]).is_none() {
         return Err("period must be a calendar date in YYYY-MM-DD format.".into());
     }

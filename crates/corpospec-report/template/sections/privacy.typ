@@ -11,12 +11,12 @@
   let processing-records = privacy.at("processing_records", default: ())
   let dpias = privacy.at("dpias", default: ())
   let subject-requests = privacy.at("subject_requests", default: ())
-  let consents = privacy.at("consents", default: ())
+  let consents = privacy.at("consent_count", default: 0)
   let dpas = privacy.at("dpas", default: ())
   let subprocessors = privacy.at("subprocessors", default: ())
   let retention-schedules = privacy.at("retention_schedules", default: ())
 
-  let total = processing-records.len() + dpias.len() + subject-requests.len() + consents.len() + dpas.len() + subprocessors.len() + retention-schedules.len()
+  let total = processing-records.len() + dpias.len() + subject-requests.len() + consents + dpas.len() + subprocessors.len() + retention-schedules.len()
   if total == 0 { return }
 
   section-heading("Privacy & Data Protection")
@@ -49,17 +49,15 @@
     v(12pt)
     subsection-heading("Data Protection Impact Assessments")
     for d in dpias {
-      anchor(d.at("id", default: ""))
       block(width: 100%, inset: 10pt, radius: 4pt, stroke: 0.5pt + rgb(color-mist), below: 8pt, {
+        let activity = d.at("activity")
         grid(columns: (1fr, auto),
-          text(size: 10pt, weight: 600, d.at("title", default: d.at("id", default: ""))),
-          status-badge(d.at("status", default: "")))
+          text(size: 10pt, weight: 600, if activity == none { "Processing assessment" } else { activity }),
+          status-badge(d.at("status", default: "").replace("_", " ")))
         v(4pt)
-        pathref(d.at("processing_record"))
-        v(4pt)
-        text(size: 9pt, d.at("processing_description"))
-        v(4pt)
-        text(size: 8pt, fill: rgb(color-graphite), str(d.identified_risks.len()) + " identified risks  /  reviewed " + d.last_reviewed)
+        text(size: 9pt, fill: rgb(color-graphite),
+          str(d.risks) + " identified risks  /  reviewed " + d.last_reviewed
+          + "  /  next review " + d.next_review_due)
       })
     }
   }
@@ -68,24 +66,24 @@
     v(12pt)
     subsection-heading("Data-Subject Requests")
     table(
-      columns: (auto, auto, auto, auto, auto),
+      columns: (1fr, auto, auto, auto, auto),
       inset: 8pt,
       stroke: 0.5pt + rgb(color-mist),
       fill: (_, y) => if y == 0 { rgb(color-ghost) } else { none },
       table.header(
-        text(weight: 600, size: 8pt, "ID"),
         text(weight: 600, size: 8pt, "TYPE"),
         text(weight: 600, size: 8pt, "RECEIVED"),
         text(weight: 600, size: 8pt, "DEADLINE"),
+        text(weight: 600, size: 8pt, "RESPONDED"),
         text(weight: 600, size: 8pt, "STATUS"),
       ),
       ..for sr in subject-requests {
         (
-          text(size: 8pt, font: font-mono, sr.at("id", default: "")),
-          text(size: 8pt, sr.at("kind", default: "")),
+          text(size: 8pt, sr.kind.replace("art_", "Art. ").replace("_adm", " automated decisions").replace("_", " ")),
           text(size: 8pt, sr.at("received_at", default: "")),
           text(size: 8pt, sr.at("deadline", default: "")),
-          status-badge(sr.at("status", default: "")),
+          text(size: 8pt, if sr.responded_on == none { "—" } else { sr.responded_on }),
+          status-badge(sr.at("status", default: "").replace("_", " ")),
         )
       }
     )
@@ -110,7 +108,7 @@
           text(size: 9pt, sp.at("name", default: "")),
           text(size: 8pt, sp.at("purpose", default: "")),
           text(size: 8pt, sp.at("jurisdiction", default: "")),
-          text(size: 8pt, sp.at("transfer_mechanism", default: "")),
+          text(size: 8pt, sp.at("transfer_mechanism", default: "").replace("none_applicable", "Not applicable").replace("_", " ")),
         )
       }
     )
@@ -120,10 +118,9 @@
     v(12pt)
     subsection-heading("Data Processing Agreements")
     for dpa in dpas {
-      anchor(dpa.at("id", default: ""))
       block(width: 100%, inset: 10pt, radius: 4pt, stroke: 0.5pt + rgb(color-mist), below: 8pt, {
         grid(columns: (1fr, auto),
-          text(size: 10pt, weight: 600, dpa.at("processor_name", default: dpa.at("id", default: ""))),
+          text(size: 10pt, weight: 600, dpa.at("processor_name")),
           status-badge(dpa.at("status", default: "")))
         if dpa.at("subject_matter", default: none) != none {
           v(2pt)
@@ -141,25 +138,25 @@
     v(12pt)
     subsection-heading("Retention Schedules")
     for rs in retention-schedules {
-      anchor(rs.at("id", default: ""))
       block(width: 100%, inset: 10pt, radius: 4pt, stroke: 0.5pt + rgb(color-mist), below: 8pt, {
-        text(size: 10pt, weight: 600, rs.at("name", default: rs.at("id", default: "")))
+        text(size: 10pt, weight: 600, rs.at("name"))
         if rs.at("data_category", default: none) != none {
           linebreak()
           text(size: 8pt, fill: rgb(color-graphite), "Category: " + str(rs.at("data_category", default: "")))
         }
         v(4pt)
-        text(size: 9pt, str(rs.at("retention_months")) + " months  /  " + rs.trigger + "  /  " + rs.disposition)
+        text(size: 9pt, str(rs.at("retention_months")) + " months  /  " + rs.trigger.replace("_", " ")
+          + "  /  " + rs.disposition.replace("_", " "))
         v(4pt)
         text(size: 8pt, fill: rgb(color-graphite), rs.at("citation"))
       })
     }
   }
 
-  if consents.len() > 0 {
+  if consents > 0 {
     v(12pt)
     subsection-heading("Standalone Consent Records")
     text(size: 9pt, fill: rgb(color-graphite),
-      "Total recorded consents: " + str(consents.len()))
+      "Records across all states: " + str(consents) + ". This count includes declined, withdrawn and expired decisions.")
   }
 }

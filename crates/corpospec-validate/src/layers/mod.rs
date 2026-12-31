@@ -40,6 +40,7 @@ pub use commerce::metric_observation_coverage;
 pub use commerce::stock;
 pub use company_completeness::layer7_company_completeness;
 pub use cross_references::layer3_cross_references;
+pub use demand::cohort as validate_cohort;
 pub use domain_consistency::layer4_domain_consistency;
 pub use scalar_style::layer6_scalar_style;
 pub use schema_validation::layer2_schema_validation;

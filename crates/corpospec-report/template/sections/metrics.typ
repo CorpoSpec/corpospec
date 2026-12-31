@@ -3,23 +3,21 @@
 
 #let render-metrics() = {
   let metrics = data.at("metrics", default: ())
-  if metrics.len() == 0 { return }
+  let cohorts = data.at("cohorts", default: ())
+  if metrics.len() == 0 and cohorts.len() == 0 { return }
 
   section-heading("Metrics & KPIs")
 
-  metric-table()
-
-  // Detailed metric definitions
-  subsection-heading("Metric Definitions")
+  if metrics.len() > 0 { metric-table() }
 
   // Cohort retention analysis
-  let cohorts = data.at("cohorts", default: ())
   if cohorts.len() > 0 {
     subsection-heading("Cohort Retention")
+    text(size: 9pt, fill: rgb(color-graphite),
+      "Rates use the original group size. Month offsets start on the acquisition date. Missing offsets have no observation.")
+    v(6pt)
 
     for cohort in cohorts {
-      anchor(cohort.at("id", default: ""))
-
       block(
         width: 100%,
         inset: 10pt,
@@ -29,7 +27,7 @@
         {
           text(size: 10pt, weight: 600, cohort.at("name", default: ""))
           h(8pt)
-          text(size: 9pt, fill: rgb(color-graphite), "Period: " + str(cohort.at("period", default: "")))
+          text(size: 9pt, fill: rgb(color-graphite), "Acquired " + str(cohort.at("period")))
           h(8pt)
           text(size: 9pt, fill: rgb(color-graphite), "Size: " + str(cohort.at("size", default: 0)))
 
@@ -37,12 +35,13 @@
           if retention.len() > 0 {
             v(6pt)
             table(
-              columns: (auto, auto, auto),
+              columns: (1fr, 1fr, 1fr),
+              align: (left, right, right),
               inset: 4pt,
               stroke: 0.5pt + rgb(color-mist),
               fill: (_, y) => if y == 0 { rgb(color-ghost) } else { none },
               table.header(
-                text(weight: 600, size: 7pt, "OFFSET"),
+                text(weight: 600, size: 7pt, "MONTH OFFSET"),
                 text(weight: 600, size: 7pt, "RETAINED"),
                 text(weight: 600, size: 7pt, "RATE"),
               ),
@@ -50,7 +49,7 @@
                 (
                   text(size: 8pt, str(p.at("period_offset", default: 0))),
                   text(size: 8pt, str(p.at("retained", default: 0))),
-                  text(size: 8pt, str(calc.round(p.at("retention_rate", default: 0.0) * 100, digits: 1)) + "%"),
+                  text(size: 8pt, str(calc.round(p.at("retention_rate") * 100, digits: 7)) + "%"),
                 )
               }
             )
@@ -61,6 +60,7 @@
     v(8pt)
   }
 
+  if metrics.len() > 0 { subsection-heading("Metric Definitions") }
   for metric in metrics {
     anchor(metric.at("id", default: ""))
 

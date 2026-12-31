@@ -1,4 +1,6 @@
 //! Check the actual bundled PDF, not merely the presence of a Typst accessor.
+mod privacy;
+
 use super::{copy_dir_recursive, run_generate};
 use crate::{config::build_config, testenv::examples_root};
 use std::{

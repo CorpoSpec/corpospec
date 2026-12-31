@@ -115,7 +115,7 @@ fn index_fields(
 
 const MAX_DOCUMENT: u64 = 4 * 1024 * 1024;
 
-fn discover(root: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<()> {
+pub(crate) fn discover(root: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<()> {
     ensure!(depth <= 48, "Company directory nesting exceeds 48 levels.");
     for entry in fs::read_dir(root).context("Cannot read the company directory.")? {
         let entry = entry?;

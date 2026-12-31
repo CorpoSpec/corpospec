@@ -119,7 +119,7 @@ pub fn run_generate(
 
     // Serialize company data and inject report_config
     separate_operating_links(&mut data);
-    let mut data_value = serde_json::to_value(&data)?;
+    let mut data_value = loader::template_data(&mut data, &corpospec_dir, config)?;
     let config_value = serde_json::to_value(config)?;
     if let Some(obj) = data_value.as_object_mut() {
         obj.insert("report_config".to_string(), config_value);
