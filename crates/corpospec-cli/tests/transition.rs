@@ -227,3 +227,82 @@ fn invalid_cutoffs_broken_history_and_tampered_content_fail_closed() {
     .unwrap();
     run().assert().failure();
 }
+
+#[test]
+fn current_contract_status_cannot_hide_work_at_an_earlier_close() {
+    let dir = studio();
+    let root = dir.path();
+    edit(
+        root.join("financials/subledger/invoices-issued/mill-design.yaml"),
+        |v| v["status"] = json!("draft"),
+    );
+    edit(
+        root.join("legal/agreements/obligations/tender-set.yaml"),
+        |v| {
+            v["closed_on"] = json!("2026-03-26");
+            v["status"] = json!("satisfied");
+            v["evidence"] = json!(["governance/decisions/0001-fixed-fee"]);
+        },
+    );
+    let paths =
+        ["mill-house", "sightline"].map(|file| root.join(format!("legal/contracts/{file}.yaml")));
+    edit(paths[0].clone(), |v| v["status"] = json!("expired"));
+    edit(paths[1].clone(), |v| {
+        v["status"] = json!("terminated");
+        v.as_object_mut().unwrap().remove("expiration_date");
+    });
+    let earlier = checked(&mut command(root, "2026-03-31"), false);
+    let work = earlier["work"].as_array().unwrap();
+    assert_eq!(work.len(), 2);
+    assert!(work.iter().all(
+        |r| r["schema"] == "contract" && r["reason"].as_str().unwrap().contains("unconfirmed")
+    ));
+    // An expiration date covers the whole final day.
+    for path in &paths {
+        edit(path.clone(), |v| v["expiration_date"] = json!("2026-03-31"));
+    }
+    assert_eq!(
+        checked(&mut command(root, "2026-03-31"), false)["work"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let later = checked(&mut command(root, "2026-04-01"), true);
+    assert!(later["work"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn an_unavailable_or_draft_document_cannot_clear_a_handoff() {
+    let dir = studio();
+    let root = dir.path();
+    edit(
+        root.join("legal/agreements/obligations/tender-set.yaml"),
+        |v| {
+            v["closed_on"] = json!("2026-03-26");
+            v["status"] = json!("satisfied");
+            v["evidence"] = json!(["financials/subledger/invoices-issued/mill-design"]);
+        },
+    );
+    let bill = root.join("financials/subledger/invoices-issued/mill-design.yaml");
+    for (status, when, flag) in [
+        ("issued", "2026-04-02", true),
+        ("draft", "2026-03-26", true),
+        ("issued", "2026-03-26", false),
+    ] {
+        edit(bill.clone(), |v| {
+            v["status"] = json!(status);
+            v["issued_at"] = json!(when);
+            v["due_at"] = json!("2026-04-30");
+        });
+        let result = checked(&mut command(root, "2026-03-31"), false);
+        assert_eq!(
+            result["work"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["reason"] == "Closure evidence unavailable at cutoff"),
+            flag
+        );
+    }
+}

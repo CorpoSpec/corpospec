@@ -76,10 +76,16 @@ historical availability cannot be reconstructed.
 
 - Agreement obligations carry an entity and dates. The review flags those
   effective by the cutoff without a closure on or before that day.
+  A recorded closure needs at least one dated source by that cutoff.
+  Draft invoices, unaccepted decisions and rejected evidence do not qualify.
+  Availability of a source alone cannot establish substantive performance.
+  Review future commitments separately.
 - Active or disputed contracts may be linked through such an obligation or
   the explicit counterparty. Contracts have no owner field. Unassigned
   candidates appear once, even in a filtered review. Check renewals past a
   stated expiry and confirm responsibility before any handoff.
+  A current expired or terminated label does not close an earlier review.
+  With no dated end or an end on or after the cutoff, timing remains open.
 - The list includes issued and received invoices marked open and unsettled
   timing questions. A paid flag alone cannot establish when payment
   occurred. The current record needs distinct, reciprocal, reconciled

@@ -19,6 +19,41 @@ fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str().context("Missing transition source field.")
 }
 
+// Handoff requires a usable local record by the cutoff. Dating an item
+// establishes availability only, never acceptance of the deliverable.
+fn dated_support(register: &Register<'_>, key: &str, through: &str) -> bool {
+    for (slug, stamp) in [
+        ("invoice-issued", "issued_at"),
+        ("invoice-received", "received_at"),
+        ("audit-evidence", "collected_on"),
+        ("regulatory-filing", "filed_on"),
+        ("bdr", "date"),
+        ("resolution", "date"),
+    ] {
+        let Some(doc) = register.lookup(key, slug) else {
+            continue;
+        };
+        let usable = match slug {
+            "bdr" => doc["status"] == "accepted",
+            "regulatory-filing" => matches!(
+                doc["status"].as_str(),
+                Some("submitted" | "acknowledged" | "approved" | "late")
+            ),
+            "audit-evidence" => doc["review_status"] != "rejected",
+            "invoice-issued" | "invoice-received" => doc["status"] != "draft",
+            _ => true,
+        };
+        return usable
+            && doc[stamp].as_str().is_some_and(|d| {
+                d <= through
+                    && d.len() == 10
+                    && d.parse::<chrono::NaiveDate>()
+                        .is_ok_and(|v| v.to_string() == d)
+            });
+    }
+    false
+}
+
 pub(super) fn outstanding(
     snapshot: &Snapshot,
     register: &Register<'_>,
@@ -87,20 +122,35 @@ pub(super) fn outstanding(
             .identity(field(item, "agreement")?, "contract")
             .context("Unknown agreement in transition evidence.")?;
         parties.entry(agreement).or_default().insert(entity);
-        if ended.contains(entity) && item["closed_on"].as_str().is_none_or(|d| d > through) {
-            add(
-                item,
-                "agreement-obligation",
-                day,
-                Some(entity),
-                "No obligation closure by cutoff",
-            )?;
+        if ended.contains(entity) {
+            let reason = if item["closed_on"].as_str().is_none_or(|d| d > through) {
+                "No obligation closure by cutoff"
+            } else if item["evidence"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|key| {
+                    key.as_str()
+                        .is_some_and(|id| dated_support(register, id, through))
+                })
+            {
+                continue;
+            } else {
+                "Closure evidence unavailable at cutoff"
+            };
+            add(item, "agreement-obligation", day, Some(entity), reason)?;
         }
     }
     for contract in rows("contract") {
         let day = field(contract, "effective_date")?;
-        let active = matches!(field(contract, "status")?, "active" | "disputed");
-        if day > through || !active {
+        let status = field(contract, "status")?;
+        let closed = matches!(status, "expired" | "terminated");
+        let past_expiry = contract["expiration_date"]
+            .as_str()
+            .is_some_and(|d| d < through);
+        // Current closed labels have no effective date. Do not treat them
+        // as a historical discharge before a documented inclusive end.
+        if day > through || status == "draft" || (closed && past_expiry) {
             continue;
         }
         let id = field(contract, "id")?;
@@ -108,12 +158,11 @@ pub(super) fn outstanding(
         let counterparty = register
             .identity(field(contract, "counterparty")?, "entity")
             .filter(|entity| ended.contains(entity));
-        let reason = if contract["status"] == "disputed" {
+        let reason = if closed {
+            "Contract end timing unconfirmed at cutoff"
+        } else if status == "disputed" {
             "Disputed contract in the checkout"
-        } else if contract["expiration_date"]
-            .as_str()
-            .is_some_and(|d| d < through)
-        {
+        } else if past_expiry {
             "Active contract past stated expiry. Review renewal"
         } else {
             "Active contract in the checkout"
@@ -128,7 +177,7 @@ pub(super) fn outstanding(
                 "contract",
                 day,
                 Some(other),
-                "Ended entity is the counterparty on a current contract",
+                "Ended entity is the counterparty. Confirm contract status",
             )?;
         }
         if linked.is_empty() && counterparty.is_none() {
