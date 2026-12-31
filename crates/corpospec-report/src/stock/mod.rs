@@ -177,7 +177,7 @@ fn date(s: &str) -> std::result::Result<NaiveDate, &'static str> {
         .ok_or("Expected a calendar date in YYYY-MM-DD format")
 }
 
-fn decimal(n: i128) -> String {
+pub(crate) fn decimal(n: i128) -> String {
     let value = n.unsigned_abs();
     let factor = SCALE as u128;
     let sign = if n < 0 { "-" } else { "" };

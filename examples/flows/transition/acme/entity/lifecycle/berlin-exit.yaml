@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+# Synthetic handoff exercise. Apply only to an isolated copy.
+id: entity/lifecycle/berlin-exit
+entity: entity/acme-eu-gmbh
+event: deregistration
+effective_date: "2026-03-23"
+recorded_date: "2026-03-23"
+content_hash: sha256:3817fbc9aa435cf8c29c8697e71b88be68caaba30c6a978437ac51fecec2b450

@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+# Synthetic handoff exercise. Apply only to an isolated copy.
+id: entity/lifecycle/fieldwork-entry
+entity: entity/fieldwork
+event: registry_entry
+effective_date: "2021-08-02"
+recorded_date: "2021-08-02"
+content_hash: sha256:fa3cac8f24b121474cd9e8743cf3729eb335c853ac7122532cb51f721fff9d20

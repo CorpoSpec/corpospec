@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+# Synthetic handoff exercise. Apply only to an isolated copy.
+id: entity/lifecycle/forge-entry
+entity: entity/company
+event: registry_entry
+effective_date: "2019-04-08"
+recorded_date: "2019-04-08"
+content_hash: sha256:90d1798f281d5e51c809e23476c3e5fc549691f692a409e652aee56d951be8db

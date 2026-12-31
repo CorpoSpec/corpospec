@@ -13,6 +13,15 @@ pub struct Review {
     pub date: String,
     pub entity: Option<String>,
     pub reason: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quantity: Option<Quantity>,
+}
+
+/// Exact decimal strings preserve inventory precision in browser clients.
+#[derive(Debug, Serialize)]
+pub struct Quantity {
+    pub value: String,
+    pub unit: String,
 }
 
 fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
@@ -87,16 +96,19 @@ pub(super) fn outstanding(
     register: &Register<'_>,
     entities: &[Entity],
     through: &str,
-) -> Result<Vec<Review>> {
+) -> Result<(Vec<Review>, Vec<Review>)> {
     let ended = entities
         .iter()
         .filter(|e| e.terminal_on.is_some())
         .map(|e| e.entity.as_str())
         .collect::<BTreeSet<_>>();
     if ended.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let mut work = Vec::new();
+    let mut parties = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut manual =
+        super::operational::append(snapshot, register, &ended, through, &mut work, &mut parties)?;
     let rows = |s| snapshot.documents.get(s).into_iter().flatten();
     let owner = |v: &Value| {
         register
@@ -114,6 +126,7 @@ pub(super) fn outstanding(
                 date: day.into(),
                 entity: entity.map(str::to_owned),
                 reason,
+                quantity: None,
             });
             Ok(())
         };
@@ -144,7 +157,6 @@ pub(super) fn outstanding(
             add(invoice, schema, start, Some(entity), reason)?;
         }
     }
-    let mut parties = BTreeMap::<_, BTreeSet<_>>::new();
     for item in rows("agreement-obligation") {
         let day = field(item, "effective_from")?;
         if day > through {
@@ -221,6 +233,10 @@ pub(super) fn outstanding(
             }
         }
     }
-    work.sort_unstable_by(|a, b| (&a.date, &a.id, &a.entity).cmp(&(&b.date, &b.id, &b.entity)));
-    Ok(work)
+    for queue in [&mut work, &mut manual] {
+        queue.sort_unstable_by(|a, b| {
+            (&a.date, &a.id, &a.entity, a.reason).cmp(&(&b.date, &b.id, &b.entity, b.reason))
+        });
+    }
+    Ok((work, manual))
 }

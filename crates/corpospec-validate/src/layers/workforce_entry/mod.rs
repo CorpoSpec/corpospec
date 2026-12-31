@@ -8,7 +8,9 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 mod review;
-pub use review::{Entry, Readiness, Report, Task, Timing, review};
+pub use review::{
+    ContractScope, Entry, Readiness, Report, Task, Timing, review, review_with_contracts,
+};
 
 #[cfg(test)]
 mod tests;
@@ -176,11 +178,16 @@ impl<'a> Directory<'a> {
         self.ref_id(v, "entity", "entity")
     }
 
-    fn last_day(&self, contract: &Value) -> Check<NaiveDate> {
+    fn stated_end(&self, contract: &Value) -> Check<NaiveDate> {
         let mut last = through(contract, "end_date")?;
         if let Some(end) = self.ends.get(id(contract)?) {
             last = last.min(*end);
         }
+        Ok(last)
+    }
+
+    fn last_day(&self, contract: &Value) -> Check<NaiveDate> {
+        let mut last = self.stated_end(contract)?;
         if !contract["superseded_by"].is_null() {
             let next = self.link(contract, "superseded_by", "employment-contract")?;
             if next["status"] != "draft" {

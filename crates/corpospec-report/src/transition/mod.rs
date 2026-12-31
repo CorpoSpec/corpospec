@@ -1,5 +1,6 @@
 //! Private review of effective entity changes and unresolved work.
 //! Never substitute the checkout's undated scalar status for a missing event.
+mod operational;
 mod work;
 
 use crate::inventory::Snapshot;
@@ -17,7 +18,7 @@ use std::{
     fmt::Write as _,
     path::{Path, PathBuf},
 };
-pub use work::Review;
+pub use work::{Quantity, Review};
 
 #[derive(clap::Args)]
 pub struct Options {
@@ -46,9 +47,11 @@ pub struct Options {
 pub struct Report {
     pub as_of: String,
     pub known_on: String,
+    pub work_through: String,
     pub basis: &'static str,
     pub entities: Vec<Entity>,
     pub work: Vec<Review>,
+    pub manual_review: Vec<Review>,
     pub passed: bool,
 }
 
@@ -88,6 +91,16 @@ fn guard(path: &str) -> Result<()> {
         "financials/subledger/invoices-issued/",
         "financials/subledger/invoices-received/",
         "financials/subledger/bank-transactions/",
+        "commercial/subscriptions/",
+        "operations/service-series/",
+        "operations/returns/",
+        "operations/stock-movements/",
+        "governance/board/",
+        "governance/delegations/",
+        "people/hiring/entries/",
+        "people/contracts/",
+        "people/assignments/",
+        "people/terminations/",
     ]
     .iter()
     .any(|prefix| lower.starts_with(prefix))
@@ -162,15 +175,19 @@ impl Report {
             entities.push(item);
         }
         entities.sort_unstable_by(|a, b| a.entity.cmp(&b.entity));
-        let work = work::outstanding(&snapshot, &register, &entities, as_of.min(known_on))?;
+        let through = as_of.min(known_on);
+        let (work, manual_review) = work::outstanding(&snapshot, &register, &entities, through)?;
         let passed = !entities.is_empty()
             && entities.iter().all(|e| e.history == "anchored")
-            && work.is_empty();
+            && work.is_empty()
+            && manual_review.is_empty();
         Ok(Self {
             as_of: as_of.into(),
             known_on: known_on.into(),
+            work_through: through.into(),
             entities,
             work,
+            manual_review,
             passed,
             basis: "Lifecycle events use both cutoffs. Work uses current checkout records dated through the earlier cutoff. Contract and invoice statuses have no recording dates. Review future commitments, ownership and settlement separately. This review cannot confirm authority, counterparty acceptance or a transfer.",
         })
@@ -225,16 +242,26 @@ impl Report {
                 }
             }
         }
-        let _ = writeln!(out, "\nHandoff review   {} records", self.work.len());
-        for row in &self.work {
-            let _ = writeln!(
-                out,
-                "  {}   {}   {}   {}",
-                row.date,
-                row.entity.as_deref().unwrap_or("Owner unassigned"),
-                row.id,
-                row.reason
-            );
+        let _ = writeln!(out, "\nWork through {}", self.work_through);
+        for (heading, queue) in [
+            ("Handoff review", &self.work),
+            ("Manual verification", &self.manual_review),
+        ] {
+            let _ = writeln!(out, "\n{heading}   {}", queue.len());
+            for row in queue {
+                let _ = write!(
+                    out,
+                    "  {}   {}   {}   {}",
+                    row.date,
+                    row.entity.as_deref().unwrap_or("Owner unassigned"),
+                    row.id,
+                    row.reason
+                );
+                if let Some(q) = &row.quantity {
+                    let _ = write!(out, "   {} × {}", q.value, q.unit);
+                }
+                out.push('\n');
+            }
         }
         out
     }

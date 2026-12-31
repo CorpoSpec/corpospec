@@ -8,6 +8,9 @@ use std::{
 };
 use tempfile::{TempDir, tempdir};
 
+#[path = "transition/operational.rs"]
+mod operational;
+
 const EXIT: &str = "entity/lifecycle/studio-exit.yaml";
 const CORRECTION: &str = "entity/lifecycle/studio-correction.yaml";
 
@@ -32,9 +35,13 @@ fn copy(source: &Path, dest: &Path) {
 }
 
 fn studio() -> TempDir {
+    overlay("studio")
+}
+
+fn overlay(name: &str) -> TempDir {
     let temp = tempdir().unwrap();
-    copy(&examples().join("studio"), temp.path());
-    copy(&examples().join("flows/transition/studio"), temp.path());
+    copy(&examples().join(name), temp.path());
+    copy(&examples().join("flows/transition").join(name), temp.path());
     temp
 }
 

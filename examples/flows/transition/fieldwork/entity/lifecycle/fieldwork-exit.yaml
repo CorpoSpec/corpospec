@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+# Synthetic handoff exercise. Apply only to an isolated copy.
+id: entity/lifecycle/fieldwork-exit
+entity: entity/fieldwork
+event: deregistration
+effective_date: "2026-03-15"
+recorded_date: "2026-03-15"
+content_hash: sha256:f1ba8a21ff370baf523dd2c5af84c5fdd5d078a0e915a6ce3178742b15e41690

@@ -142,6 +142,41 @@ fn active_scope_and_mandatory_tasks_use_inclusive_calendar_days() {
 }
 
 #[test]
+fn signed_handoffs_respect_start_end_and_successor_dates_without_double_counting() {
+    let mut data = Data::acme();
+    let renewal = "people/contracts/replacement";
+    let mut next = data.0[&format!("{CONTRACT}.yaml")].clone();
+    next["id"] = json!(renewal);
+    next["signed_date"] = json!("2026-06-14");
+    next["start_date"] = json!("2026-07-01");
+    next["status"] = json!("signed");
+    next.as_object_mut().unwrap().remove("probation_end");
+    data.0.insert(format!("{renewal}.yaml"), next);
+    let original = data.0.get_mut(&format!("{CONTRACT}.yaml")).unwrap();
+    original["status"] = json!("superseded");
+    original["superseded_by"] = json!(renewal);
+    let on = |day| {
+        review_with_contracts(
+            data.0.iter().map(|(p, v)| (p.as_str(), v)),
+            day,
+            Some("entity/company"),
+        )
+        .unwrap()
+    };
+    assert!(on("2026-01-07").1.signed.is_empty());
+    assert_eq!(on("2026-01-08").1.signed, [CONTRACT]);
+    assert_eq!(on("2026-06-13").1.signed, [CONTRACT]);
+    let (scheduled, signed) = on("2026-06-14");
+    assert_eq!(signed.signed, [CONTRACT, renewal]);
+    assert_eq!(scheduled.unlinked_contracts, 0);
+    let (after, signed) = on("2026-07-01");
+    assert_eq!(signed.signed, [renewal]);
+    assert!(signed.unconfirmed_ends.is_empty());
+    assert_eq!(after.unlinked_contracts, 1);
+    assert_eq!(after.entries[0].state, Readiness::Ended);
+}
+
+#[test]
 fn a_paid_statement_does_not_close_a_hire_or_missing_task() {
     let mut data = Data::acme();
     assert!(data.0.contains_key(&format!("{PAYSLIP}.yaml")));

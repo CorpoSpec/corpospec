@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+# Synthetic handoff exercise. Apply only to an isolated copy.
+id: entity/lifecycle/swim-exit
+entity: entity/company
+event: deregistration
+effective_date: "2026-04-17"
+recorded_date: "2026-04-17"
+content_hash: sha256:113feaac38688b3e7ef55fa6f71534b314327b8068ffe4adfc9d5c65a93afe6b

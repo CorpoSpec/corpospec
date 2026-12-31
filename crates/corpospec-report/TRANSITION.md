@@ -30,6 +30,29 @@ set, the March 24 design invoice and one contract whose local owner needs
 confirmation. The correction removes the reason for an exit review.
 The work itself may still be open.
 
+## Exercise an early exit
+
+The other [overlays](../../examples/flows/transition) add hypothetical
+registry entries and exits to the corresponding companies. The original
+operations continue. Compare dates on a disposable copy to see which
+records still need attention. For example, at Forge a physical return
+closes while the requested customer credit still needs confirmation.
+
+```sh
+d=$(mktemp -d)
+cp -R examples/forge "$d/company"
+cp -R examples/flows/transition/forge/. "$d/company/"
+corpospec report transition "$d" --corpospec-dir company --as-of 2026-06-11
+corpospec-report transition "$d" --corpospec-dir company --as-of 2026-06-12 --json --html "$d/forge.html"
+```
+
+| Overlay | What changes during 2026 |
+|---|---|
+| [Forge](../../examples/flows/transition/forge) | Five pieces await receipt on June 8. Five await disposition on June 10, one on June 11. June 12 leaves only a manual credit review. |
+| [Swim](../../examples/flows/transition/swim) | Six visits lack recorded delivery on May 9. The replacement clears the queue on May 16. Two personal absences do not reinstate visits. |
+| [ACME](../../examples/flows/transition/acme) | Three subscriptions carry access on March 31. On April 1 one continues, one pauses and one ends. The Berlin appointment appears on signature, March 24, and remains through September 30. Select `--entity entity/company-eu-gmbh` for Berlin. |
+| [Fieldwork](../../examples/flows/transition/fieldwork) | A disbursement delegation is in term at exit. The March 31 board list becomes available for manual review that day. |
+
 ## Interpret the history
 
 - Both date cutoffs include the named day. `--as-of` selects effective events.
@@ -64,8 +87,35 @@ The work itself may still be open.
 Use `--entity` with an ID or a local path without its extension to select
 one entity. With `--check`, the report exits unsuccessfully after printing
 unless at least one entity was selected, each selected history is anchored
-and no handoff items remain. Use `--format json` or `--format yaml` on
+and both `work` and `manual_review` are empty. Use `--format json` or `--format yaml` on
 the unified CLI. The standalone command supports `--json`.
+
+## Read the two queues
+
+`work_through` is the earlier of the two cutoffs. The review shows
+outstanding items on that day, including those issued since an exit. It
+does not catalogue every action that occurred after termination. A later
+review can clear work when a dated end or completion becomes visible.
+Only the selected terminal entities trigger a queue.
+
+- `work` lists dated commitments, open records and gaps in their evidence.
+  Quantities appear as exact decimal strings with their own units. Each
+  row carries a source date, such as a booking or signature. Multiple
+  quantities can belong to one case. Do not total across rows or units.
+- `manual_review` lists requests and potential responsibilities that need
+  separate confirmation. Its rows carry no quantities. They block an
+  all-clear without asserting a financial liability or a person's authority.
+
+The review uses the existing operational ledgers on the full checkout.
+
+| Record | Inclusion and end of review |
+|---|---|
+| [Subscription](SUBSCRIPTIONS.md) | Trial and active rights appear from their effective and recording dates. A pause moves the record to manual review. Expiry, cancellation or termination ends the access check. The underlying agreement may still need review. The handoff uses both dates through `work_through`, even for later recordings. |
+| [Service series](SESSIONS.md) | The booking date identifies the group. Count visits still lacking recorded delivery, including cancelled slots awaiting replacement. Actual attendance and payment are separate. |
+| [Customer return](../../examples/forge/operations/returns/cedar-bend.yaml) | While open, show the authorized balance awaiting receipt separately from received units awaiting disposition. A fully handled case without a dated close stays open. A credit, refund, repair or replacement request goes to manual review from its request date. This format has no outcome record for that request. Even after physical closure, the review cannot clear it automatically. Confirm the outcome externally. |
+| [Workforce](WORKFORCE.md) | A signed appointment appears even before work starts. Contract and assignment endpoints and termination days are inclusive. A successor takes over on its start day. If only a successor ends the old contract and the new signature is not yet visible, the old contract stays in manual review. An entry covers its initial assignment and current contract once. Standalone signed contracts and current assignments remain visible. A role on a directory page alone establishes no appointment. |
+| Delegation | Both term endpoints are inclusive. The revocation date is the first day without the delegation. |
+| Board | A dated list appears no earlier than its snapshot. A term with a recorded appointment and no earlier end triggers one manual row per board. Undated lists use the latest qualifying appointment day. Free text cannot establish departure. Indefinite appointments need external confirmation until a structured end is available. |
 
 ## Limits of the handoff review
 
@@ -86,8 +136,9 @@ historical availability cannot be reconstructed.
   resolution's `related_contracts` identifies that agreement alone. A rejected,
   deferred or withdrawn item for the same agreement leaves the resolution
   inconclusive. An approval for another contract cannot clear this one.
-- Active or disputed contracts may be linked through such an obligation or
-  the explicit counterparty. Contracts have no owner field. Unassigned
+- Active or disputed contracts may be linked through such an obligation,
+  a visible subscription's billing entity or the explicit counterparty.
+  Contracts have no owner field. Unassigned
   candidates appear once, even in a filtered review. Check renewals past a
   stated expiry and confirm responsibility before any handoff.
   A current expired or terminated label does not close an earlier review.
@@ -104,8 +155,8 @@ historical availability cannot be reconstructed.
   review even when the invoice is marked paid. FX, credit notes, write-offs
   and incomplete evidence also remain for review.
 
-Keep all output private. It includes IDs and dates. Review employment,
-assets, tax, licenses, data retention and other responsibilities separately.
+Keep all output private. Use neutral IDs and stock unit labels. Review pay,
+severance, assets, tax, licenses, data retention and other responsibilities separately.
 An empty queue cannot establish discharge, legal authority, counterparty
 acceptance, completeness of the record set or execution of a transfer.
 

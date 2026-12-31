@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+# Synthetic handoff exercise. Apply only to an isolated copy.
+id: entity/lifecycle/forge-exit
+entity: entity/company
+event: deregistration
+effective_date: "2026-06-08"
+recorded_date: "2026-06-08"
+content_hash: sha256:cf52db25bd9b8d91732daf7bafe99669bcf82924a8ebc8b3922849daa6255492
