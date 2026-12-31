@@ -150,6 +150,23 @@ def run(review):
         holds = [] if date < PLACED else [{"placed_on": PLACED, "released_on": RELEASED if date >= RELEASED else None}]
         require(result["actions"][0]["holds"] == holds, f"Incorrect visible holds on {date}")
     closed = review.snapshot(complete, DONE, "completed", 4, 1, DONE)["actions"][0]
+    require(closed["intervals"] == [
+        {"start": DUE, "end": RELEASED, "held": True, "days": 3},
+        {"start": RELEASED, "end": DONE, "held": False, "days": 1},
+    ], "Incorrect hold and gap intervals")
+    exports = []
+    for i, cmd in enumerate((("corpospec", "report", "retention"), ("corpospec-report", "retention"))):
+        path = review.tmp / f"timeline-{i}.html"
+        args = (*cmd, review.tmp, "--corpospec-dir", complete.name, "--as-of", DONE, "--html", path)
+        review.invoke(*args, "--check", status=1)
+        original_html = path.read_text(encoding="utf-8")
+        require(not any(marker in original_html for marker in SECRET_MARKERS), "Unexpected private HTML detail")
+        payload = original_html.split('id="data">', 1)[1].split("</script>", 1)[0]
+        require(json.loads(payload)["actions"] == [closed], "Unexpected HTML timeline")
+        review.invoke(*args, status=1)
+        require(path.read_text(encoding="utf-8") == original_html, "Report overwritten")
+        exports.append(original_html)
+    require(exports[0] == exports[1], "Different HTML from the two CLIs")
     review.snapshot(complete, "2028-04-10", "completed", 4, 1, DONE)
     review.snapshot(released, DONE, "due", 4, 1)
     review.snapshot(base, DUE, "due")

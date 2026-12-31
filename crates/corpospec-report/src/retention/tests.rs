@@ -88,6 +88,18 @@ fn late_or_overlapping_holds_do_not_reset_the_clock() {
     let t = projected(&a, "2027-04-20");
     assert_eq!(t.state, State::Held);
     assert_eq!((t.days_after_due, t.unheld_days), (10, 2));
+    assert_eq!(
+        t.intervals
+            .iter()
+            .map(|r| (r.held, r.days))
+            .collect::<Vec<_>>(),
+        [(false, 1), (true, 3), (false, 1), (true, 5)]
+    );
+    assert!(
+        t.intervals
+            .windows(2)
+            .all(|pair| pair[0].end == pair[1].start)
+    );
     assert!(!t.passed());
     a.holds.reverse();
     assert_eq!(t, projected(&a, "2027-04-20"));

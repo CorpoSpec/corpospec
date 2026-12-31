@@ -91,6 +91,12 @@ to apply the stronger test to one company. It verifies that every record
 has a neighbour. It does not imply a single connected graph or establish
 whether two sources were independently collected.
 
+Historical decisions can cite a former filename under `related`. Validation
+warns about the missing background citation. The stock, measures and
+retention reports follow that policy. Run `corpospec report links --check`
+to block on it. Supersession links, wrong types and ambiguous identities
+remain errors. No report infers an identity from a decision number.
+
 ## What connects the pillars?
 
 - Each manifest names the local scope review with `operating_model`.

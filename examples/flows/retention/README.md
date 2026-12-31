@@ -50,8 +50,14 @@ sandbox=$(mktemp -d)
 cp -R examples/swim "$sandbox/swim"
 cp examples/flows/retention/withdrawal-evidence.yaml "$sandbox/swim/privacy/retention-actions/withdrawal-evidence.yaml"
 "$bin/corpospec" report retention "$sandbox" --corpospec-dir swim --as-of 2027-04-12 --format json --check
-"$bin/corpospec-report" retention "$sandbox" --corpospec-dir swim --as-of 2027-04-14 --json
+"$bin/corpospec-report" retention "$sandbox" --corpospec-dir swim --as-of 2027-04-14 --json --html review.html
 ```
+
+Open `review.html` offline to review the elapsed intervals, filter actions or
+print a copy with the source record identifiers. Printing includes all actions
+in the export, including those hidden by search. Use a new filename for each
+review. Keep the report private. A failed operational check still writes the
+review so that the reason is visible.
 
 ## Interpretation
 

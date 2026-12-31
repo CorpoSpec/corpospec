@@ -11,8 +11,8 @@ pub mod loader;
 pub mod measures;
 pub mod pillars;
 mod private_html;
-pub mod stock;
 pub mod retention;
+pub mod stock;
 pub mod trial_balance;
 
 #[cfg(test)]

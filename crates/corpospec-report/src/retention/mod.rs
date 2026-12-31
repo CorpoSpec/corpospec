@@ -33,6 +33,9 @@ pub struct Options {
     /// Select one legal entity by ID or extensionless record path
     #[arg(long)]
     entity: Option<String>,
+    /// Write a new private HTML timeline without batch details or evidence locators
+    #[arg(long)]
+    html: Option<PathBuf>,
     /// Require triggered actions, none due, with no elapsed unheld days past their deadlines
     #[arg(long)]
     pub check: bool,
@@ -74,6 +77,51 @@ pub struct Hold {
     pub released_on: Option<NaiveDate>,
 }
 
+/// Consecutive elapsed days. End is exclusive. No part of a hold before
+/// the deadline or after completion counts toward these intervals.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Interval {
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+    pub held: bool,
+    pub days: i64,
+}
+
+fn elapsed(holds: &[Hold], due: NaiveDate, stop: NaiveDate) -> Vec<Interval> {
+    let mut intervals: Vec<Interval> = Vec::new();
+    let mut cursor = due;
+    let mut push = |start, end, held| {
+        if start >= end {
+            return;
+        }
+        if let Some(last) = intervals.last_mut()
+            && last.end == start
+            && last.held == held
+        {
+            last.end = end;
+            last.days = (end - last.start).num_days();
+        } else {
+            intervals.push(Interval {
+                start,
+                end,
+                held,
+                days: (end - start).num_days(),
+            });
+        }
+    };
+    for hold in holds {
+        let start = hold.placed_on.max(cursor);
+        let end = hold.released_on.unwrap_or(stop).min(stop);
+        if start < end {
+            push(cursor, start, false);
+            push(start, end, true);
+            cursor = end;
+        }
+    }
+    push(cursor, stop, false);
+    intervals
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Timing {
     pub state: State,
@@ -83,6 +131,7 @@ pub struct Timing {
     pub completed_on: Option<NaiveDate>,
     pub days_after_due: i64,
     pub unheld_days: i64,
+    pub intervals: Vec<Interval>,
 }
 
 fn day(raw: &str) -> Result<NaiveDate> {
@@ -133,16 +182,8 @@ impl Timing {
         holds.sort_unstable();
         let stop = completed_on.unwrap_or(as_of);
         let days_after_due = (stop - due_on).num_days().max(0);
-        let mut unheld_days = days_after_due;
-        let mut cursor = due_on;
-        for hold in &holds {
-            let start = hold.placed_on.max(cursor);
-            let end = hold.released_on.unwrap_or(stop).min(stop);
-            if start < end {
-                unheld_days -= (end - start).num_days();
-                cursor = end;
-            }
-        }
+        let intervals = elapsed(&holds, due_on, stop);
+        let unheld_days = intervals.iter().filter(|i| !i.held).map(|i| i.days).sum();
         Ok(Self {
             state,
             triggered_on,
@@ -151,6 +192,7 @@ impl Timing {
             completed_on,
             days_after_due,
             unheld_days,
+            intervals,
         })
     }
 
@@ -220,12 +262,16 @@ fn disposition_label(method: DispositionAction) -> &'static str {
 
 impl Options {
     pub fn run(&self) -> Result<Report> {
-        Report::review(
+        let report = Report::review(
             &self.root,
             &self.corpospec_dir,
             &self.as_of,
             self.entity.as_deref(),
-        )
+        )?;
+        if let Some(path) = &self.html {
+            crate::private_html::write(include_str!("timeline.html"), &report, path)?;
+        }
+        Ok(report)
     }
 }
 
@@ -263,7 +309,7 @@ impl Report {
             "Company validation failed. Run corpospec validate before reviewing retention."
         );
         ensure!(
-            crate::links::Report::all(&snapshot)?.broken == 0,
+            !crate::links::Report::all(&snapshot)?.has_blocking_references(),
             "Fix broken record references before reviewing retention."
         );
         let catalog = Catalog::build(&snapshot)?;

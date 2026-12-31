@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Retention review · CorpoSpec</title>
+<style>
+:root{color-scheme:light dark;--paper:#f5f6f2;--card:#fff;--ink:#162c32;--sub:#435b60;--line:#c8d4d1;--hold:#006860;--wash:#def3e9;--warn:#923603;--heat:#fff0dc;--focus:#3c53b8}
+@media (prefers-color-scheme:dark){:root{--paper:#102427;--card:#193236;--ink:#eefaf6;--sub:#bed2d2;--line:#547076;--hold:#80e1d3;--wash:#123e3c;--warn:#ffbe87;--heat:#492d1e;--focus:#b1ccff}}
+*{box-sizing:border-box}
+#scope{overflow-wrap:anywhere}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1040px,93%);margin:0 auto;padding:32px 0}
+header,.pair,.controls,.summary,.entry{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{border-bottom:1px solid var(--line);padding-bottom:14px;color:var(--sub)}
+.brand{font-weight:750;color:var(--ink)}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font:500 clamp(2.2rem,6vw,4rem)/1.12 Georgia,serif;letter-spacing:-.03em}
+h2{font-size:1.24rem;line-height:1.3}
+h3{font-size:1rem}
+.intro{margin:29px 0 24px}
+p,dt,.desc,small{color:var(--sub)}
+.intro p{max-width:69ch;margin-top:8px}
+.status{padding:7px 12px;font-weight:700;font-size:.94rem;border-radius:4px;color:var(--hold);background:var(--wash)}
+.alert{color:var(--warn);background:var(--heat)}
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-block:1px solid var(--line);margin:0 0 23px}
+.summary div{padding:13px 10px 11px 0}
+.summary dd{font-size:1.94rem;letter-spacing:-.03em;font-weight:650}
+.controls{justify-content:flex-start;align-items:end}
+.controls label{display:grid;gap:5px;font-weight:600;min-width:0}
+.grow{flex:auto}
+button,input,select{background:var(--card);border:1px solid var(--sub);border-radius:5px;color:var(--ink);font:inherit;min-width:0;padding:9px 13px;min-height:44px}
+button{cursor:pointer}
+button:hover{background:var(--wash)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#results{margin:14px 0 6px}
+article{margin:14px 0 20px;border:1px solid var(--line);background:var(--card);padding:clamp(16px,3vw,30px);border-radius:9px;overflow-wrap:anywhere}
+.unit{font-size:.9rem;font-weight:620;color:var(--sub)}
+.fact{margin:15px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fact dd{font-size:1.05rem;font-weight:640}
+dt{font-size:.9rem}
+.note{border-left:4px solid currentColor;padding:12px 15px;margin-top:16px;color:var(--hold);background:var(--wash)}
+.note.alert{color:var(--warn);background:var(--heat)}
+.section{border-top:1px solid var(--line);margin-top:19px;padding-top:16px}
+.bar{margin:12px 0;display:flex;overflow:hidden;border-radius:4px;gap:2px;height:20px}
+.bar div{background:var(--hold)}
+.bar .gap{background:repeating-linear-gradient(120deg,var(--warn) 0 5px,var(--heat) 5px 8px)}
+.entry{justify-content:flex-start;gap:4px 16px;padding:5px 0}
+.entry strong{font-size:.95rem;min-width:102px;color:var(--hold)}
+.entry strong.open{color:var(--warn)}
+.entry span:last-child{margin-left:auto}
+details{margin-top:16px}
+summary{cursor:pointer;color:var(--sub);font-weight:650;padding:9px 0}
+.source{display:grid;grid-template-columns:8em minmax(0,1fr);gap:8px}
+.source dd{font: .92em/1.45 ui-monospace,monospace}
+footer{padding:16px 0;font-size:.94rem;border-top:1px solid var(--line)}
+@media(max-width:680px){
+ main{padding-top:12px}.summary{grid-template-columns:1fr 1fr;margin-bottom:12px}.summary div{padding-block:5px}
+ header{display:grid;grid-template-columns:1fr auto;gap:0 6px;padding-bottom:9px;font-size:.88rem}
+ #print{grid-column:2;grid-row:1/3;font-size:.9rem;padding-inline:9px}
+ .intro{margin:16px 0}.intro p{font-size:.93rem}.summary dd{font-size:1.55rem}
+ .controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px}
+ .controls .grow{grid-column:1/3}#results{margin:8px 0;font-size:.9rem}
+ .fact{grid-template-columns:1fr}.fact div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}
+ .source{grid-template-columns:1fr;gap:3px}.source dd{margin-bottom:6px}
+ .controls label{width:100%}.entry{display:grid;grid-template-columns:1fr auto}.entry span:nth-child(2){grid-area:2/1/3/3;color:var(--sub)}
+}
+@media print{
+ :root{color-scheme:light;--paper:#fff;--card:#fff;--ink:#152a2c;--sub:#36494b;--line:#a0a9aa;--hold:#075c58;--wash:#e4f6ed;--warn:#83330c;--heat:#fff0dd}
+ body{font-size:10pt;print-color-adjust:exact}main{width:100%;padding:0}
+ h1{font-size:27pt}.intro{margin:10pt 0}.summary{grid-template-columns:repeat(4,1fr);margin:0}
+ .controls,#results,button,summary{display:none}
+ article{break-inside:avoid;padding:12pt}.section,.note{margin-top:8pt}.section{padding-top:8pt}
+ .fact{grid-template-columns:repeat(3,1fr);margin:9pt 0}.fact div{display:block}
+ .source{grid-template-columns:8em 1fr}.source dd{margin:0}
+ .entry{display:flex}.entry span:nth-child(2){color:inherit}footer{padding-top:8pt}
+}
+</style>
+</head>
+<body>
+<main>
+<header><span class="brand">CorpoSpec &nbsp; / &nbsp; Privacy</span><span id="asof"></span><button id="print" type="button">Print all actions</button></header>
+<div class="intro">
+<div class="pair"><h1>Retention review</h1><span class="status" id="verdict"></span></div>
+<p id="scope"></p>
+</div>
+<dl class="summary" id="counts"></dl>
+<section aria-label="Find actions" class="controls">
+<label class="grow">Search records<input type="search" id="query" placeholder="Action, asset, schedule or entity"></label>
+<label>Show<select id="filter">
+<option value="">All actions</option><option value="review">Needs review</option>
+<option value="due">Due</option><option value="held">On hold</option>
+<option value="pending">Pending</option><option value="completed">Completion recorded</option>
+</select></label>
+<button id="clear" type="button">Reset</button>
+</section>
+<p id="results" role="status"></p>
+<section id="actions" aria-label="Retention actions"></section>
+<footer><strong>Private operational record</strong>
+<p>Times use calendar days. A hold includes the placement day and ends at the start of the release day. The elapsed period ends before the review date or the recorded completion date, whichever comes first.</p>
+<p>The review uses the supplied schedule. It does not dispose of data or independently verify disposal.</p></footer>
+<noscript>Open this local report with JavaScript enabled, or use the text report in the CLI.</noscript>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+"use strict";
+const report=JSON.parse(document.getElementById("data").textContent);
+const byId=id=>document.getElementById(id);
+function add(parent,tag,text="",style=""){
+  const n=document.createElement(tag); n.textContent=text;
+  if(style)n.className=style;
+  parent.append(n); return n;
+}
+function term(dl,label,value){
+  add(dl,"dt",label);add(dl,"dd",String(value));
+}
+function dayCount(n){return n+" "+(n===1?"day":"days")}
+function calendar(iso){
+  return new Date(iso+"T00:00:00Z").toLocaleDateString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",year:"numeric"});
+}
+const stateNames={held:"On hold",pending:"Pending",due:"Due",completed:"Completion recorded"};
+const human=id=>id.split("/").pop().replace(/[-_]/g," ").replace(/^\w/,c=>c.toUpperCase());
+const review=a=>a.state==="due"||a.unheld_days>0;
+const rows=report.actions;
+byId("asof").textContent="As of "+calendar(report.as_of);
+byId("verdict").textContent=report.passed?"Check passed":rows.length?"Needs review":"No triggered actions";
+byId("verdict").classList.toggle("alert",!report.passed);
+byId("scope").textContent=(report.entity?"Scope limited to "+report.entity+". ":"Across all supplied entities. ")+
+ (rows.length===1 && rows[0].unheld_days ? human(rows[0].id)+" had "+dayCount(rows[0].unheld_days)+" without a hold after the deadline." :
+ "Review due actions and time outside a hold. A later completion keeps earlier gaps visible.");
+for(const [title,number] of [
+ ["Triggered actions",rows.length],["On hold",rows.filter(a=>a.state==="held").length],
+ ["Completion recorded",rows.filter(a=>a.state==="completed").length],["Needs review",rows.filter(review).length]
+])term(add(byId("counts"),"div"),title,number);
+function card(a){
+ const article=add(byId("actions"),"article");
+ const head=add(article,"div","","pair");
+ add(head,"h2",human(a.id));
+ add(head,"span",stateNames[a.state],"status"+(review(a)?" alert":""));
+ add(article,"div",a.entity+" · Scheduled "+a.scheduled_disposition.replaceAll("_"," "),"unit");
+ const facts=add(article,"dl","","fact");
+ for(const [key,val] of [["Triggered",a.triggered_on],["Deadline",a.due_on],a.completed_on?["Completion recorded",a.completed_on]:["Reviewed through",report.as_of]])term(add(facts,"div"),key,calendar(val));
+ let note;
+ if(a.unheld_days)note=dayCount(a.unheld_days)+" without a hold after the deadline. Review the gap"+(a.completed_on?" even though completion was recorded.":".");
+ else if(a.state==="due")note="Action due. Check the records for an authorized disposition or a current hold.";
+ else if(a.state==="held")note="The hold is active. The original deadline remains in effect.";
+ else if(a.state==="completed")note="Completion recorded with no uncovered days after the deadline.";
+ else note="The action is pending. The deadline is still ahead.";
+ add(article,"div",note,"note"+(review(a)?" alert":""));
+ if(a.intervals.length){
+    const sec=add(article,"div","","section");
+    const title=add(sec,"div","","pair");
+    add(title,"h3","Time after the deadline");add(title,"span",dayCount(a.days_after_due)+" elapsed","unit");
+    const bar=add(sec,"div","","bar");bar.setAttribute("aria-hidden","true");
+    for(const period of a.intervals){
+       const seg=add(bar,"div","",period.held?"":"gap");seg.style.flexGrow=period.days;
+       const item=add(sec,"div","","entry");
+       add(item,"strong",period.held?"On hold":"Unheld",period.held?"":"open");
+       add(item,"span",calendar(period.start)+" to "+calendar(period.end));
+       add(item,"span",dayCount(period.days));
+    }
+    add(sec,"small","Each range excludes its end date. Overlapping holds count once.");
+ }
+ if(a.holds.length){
+   const sec=add(article,"div","","section");add(sec,"h3","Hold history");
+   for(const h of a.holds)add(sec,"div","Placed "+calendar(h.placed_on)+(h.released_on?" · Released "+calendar(h.released_on):" · Still active"));
+ }
+ const details=add(article,"details");add(details,"summary","Source records");
+ const dl=add(details,"dl","","source");
+ for(const [key,value] of [["Action",a.id],["Asset",a.asset],["Schedule",a.schedule],["Entity",a.entity]])term(dl,key,value);
+ return article;
+}
+const entries=rows.map(a=>({a,node:card(a),text:[a.id,a.asset,a.schedule,a.entity].join(" ").replace(/[-_]/g," ").toLowerCase()}));
+function filter(){
+ const q=byId("query").value.trim().toLowerCase().replace(/[-_]/g," "), f=byId("filter").value;
+ let count=0;
+ for(const {a,node,text} of entries){
+   node.hidden=!text.includes(q)||Boolean(f&&(f==="review"?!review(a):a.state!==f));
+   if(!node.hidden)count++;
+ }
+ byId("results").textContent=rows.length?(count?"Showing "+count+" of "+rows.length+(rows.length===1?" action.":" actions."):"No matches. Reset to see all actions."):"No action was triggered by this date in the selected scope. The check needs evidence.";
+}
+byId("filter").addEventListener("change",filter);byId("query").addEventListener("input",filter);
+byId("clear").addEventListener("click",()=>{byId("query").value="";byId("filter").value="";filter();byId("query").focus()});
+let open=[];
+window.addEventListener("beforeprint",()=>{open=entries.map(({node})=>{
+ node.hidden=false;const d=node.querySelector("details"),was=d.open;d.open=true;return was;
+})});
+window.addEventListener("afterprint",()=>{entries.forEach(({node},i)=>node.querySelector("details").open=open[i]);filter()});
+byId("print").addEventListener("click",()=>window.print());
+filter();
+</script>
+</body></html>

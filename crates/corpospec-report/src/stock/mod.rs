@@ -162,7 +162,7 @@ pub(crate) fn checked_snapshot(root: &std::path::Path, corpospec_dir: &str) -> R
     // filename alias may shadow an item, owner or bin used by this report.
     let links = crate::links::Report::all(&snapshot)?;
     ensure!(
-        links.broken == 0,
+        !links.has_blocking_references(),
         "Fix broken references with corpospec report links before measuring outcomes."
     );
     drop(links);
