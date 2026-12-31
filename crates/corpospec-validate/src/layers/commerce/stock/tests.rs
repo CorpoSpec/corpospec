@@ -394,6 +394,8 @@ fn return_responsibility_always_respects_known_service_dates() {
         f.get_mut(path).unwrap()["employer"] = employer;
         for (status, start, end, valid) in [
             ("active", json!("2026-06-08"), Value::Null, true),
+            ("on-leave", json!("2026-06-08"), Value::Null, true),
+            ("on_leave", json!("2026-06-08"), Value::Null, false),
             ("planned", json!("2026-06-08"), Value::Null, false),
             ("departed", json!("2026-06-08"), Value::Null, false),
             ("departed", json!("2026-06-08"), json!("2026-06-10"), false),

@@ -232,7 +232,7 @@ pub(super) fn postings<'a>(
 }
 
 fn active_person(person: &Value, date: &str) -> bool {
-    matches!(text(&person["status"]), "active" | "on_leave" | "departed")
+    matches!(text(&person["status"]), "active" | "on-leave" | "departed")
         && (person["status"] != "departed" || !person["end_date"].is_null())
         && person["start_date"]
             .as_str()
