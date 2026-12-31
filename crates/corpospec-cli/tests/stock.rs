@@ -382,3 +382,57 @@ fn invalid_stock_records_block_partial_reports_even_at_an_earlier_cutoff() {
         invalid(stock(&root).args(["--as-of", "2026-05-01"]));
     }
 }
+
+#[test]
+fn full_count_cannot_ignore_an_opening_with_a_noncanonical_filename() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("company");
+    copy(&forge(), &root);
+    let moves = root.join("operations/stock-movements");
+    let extra = fs::read_to_string(moves.join("opening.yaml"))
+        .unwrap()
+        .replace("movements/opening", "movements/extra")
+        .replace("sequence: 1", "sequence: 3")
+        .replace(RING, "FRESH");
+    let file = dir.path().join("sheet.json");
+    let mut full = sheet();
+    full["lines"].as_array_mut().unwrap().push(json!({
+        "item":"product/revisions/wr80","lot":RING,
+        "quantity":{"units":0,"scale":0,"unit":"piece"}
+    }));
+    fs::write(&file, serde_json::to_vec(&full).unwrap()).unwrap();
+    let command = || {
+        let mut cmd = stock(&root);
+        cmd.args(["--as-of", DAY, "--check", "--counts"]).arg(&file);
+        cmd
+    };
+    fs::write(root.join("local.yml"), "message: company-specific data").unwrap();
+    assert_eq!(report(&mut command(), 0)["status"], "matched");
+    for name in ["extra.yml", "extra.YAML", "extra.YmL"] {
+        let input = moves.join(name);
+        fs::write(&input, &extra).unwrap();
+        invalid(&mut command());
+        fs::remove_file(input).unwrap();
+    }
+    fs::write(moves.join("extra.yaml"), extra).unwrap();
+    let comparison = report(&mut command(), 1);
+    assert_eq!(comparison["status"], "differences");
+    assert_eq!(position(&comparison, DISPATCH, "FRESH")["book"], "120");
+}
+
+#[test]
+fn a_piece_count_is_not_an_area_volume_or_weight_measurement() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("company");
+    copy(&forge(), &root);
+    let file = root.join("metrics/definitions/sleeves-dispatch.yaml");
+    let raw = fs::read_to_string(&file).unwrap();
+    for family in ["weight", "area", "volume"] {
+        fs::write(
+            &file,
+            raw.replace("unit: units", &format!("unit: {family}")),
+        )
+        .unwrap();
+        invalid(stock(&root).args(["--as-of", DAY, "--observation", OBSERVATION]));
+    }
+}

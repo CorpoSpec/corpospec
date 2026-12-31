@@ -77,3 +77,16 @@ The [separate monetary reconciliation](../../examples/roastery/financials/reconc
 values 180 kg of green stock at USD 1,710 and 12 kg in the remaining bags
 at USD 204. Quantity checks alone cannot determine cost, condition, ownership
 rights, completeness of receipts or whether a reported inspection took place.
+
+## Source boundaries
+
+Use the registered paths and lowercase `.yaml` extension for movements,
+executions, locations and revisions. The stock report stops if it encounters
+a YAML file in one of these collections that it would otherwise skip.
+Local notes outside those collections remain available to the field inventory.
+
+A physical observation can use the category itself or a concrete unit of
+the same dimension. For example, weight accepts kg, volume accepts mL and
+area accepts ha. Use the general `units` category for custom units such as
+pieces or retail bags. A count uses the exact unit of its revision. There is
+no implicit conversion from grams to kilograms or between packaging sizes.

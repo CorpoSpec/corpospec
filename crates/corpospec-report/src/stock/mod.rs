@@ -128,7 +128,26 @@ fn decimal(n: i128) -> String {
 
 impl Options {
     pub fn run(&self) -> Result<Report> {
-        let snapshot = Snapshot::load(&self.root.join(&self.corpospec_dir))?;
+        let snapshot = Snapshot::load_guarded(&self.root.join(&self.corpospec_dir), |path| {
+            let lower = path.to_ascii_lowercase();
+            for (prefix, slug) in [
+                ("operations/stock-movements/", "stock-movement"),
+                ("operations/executions/", "execution"),
+                ("operations/locations/", "location"),
+                ("product/revisions/", "item-revision"),
+            ] {
+                if lower.starts_with(prefix) {
+                    ensure!(
+                        path.ends_with(".yaml")
+                            && path.starts_with(prefix)
+                            && corpospec_types::root_for_path(path)
+                                .is_some_and(|root| root.slug == slug),
+                        "Use registered .yaml files in {prefix} before reconciling stock."
+                    );
+                }
+            }
+            Ok(())
+        })?;
         ensure!(
             snapshot.inventory().invalid == 0,
             "Invalid records. Run corpospec validate before reconstructing stock."

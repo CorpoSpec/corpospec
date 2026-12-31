@@ -9,6 +9,64 @@ fn replay(files: &Files, date: &str) -> ValidationResult<Vec<Position>> {
 }
 
 #[test]
+fn receipt_and_shipment_invoice_evidence_must_match_their_order() {
+    let files = examples("forge");
+    let bill = "financials/subledger/invoices-received/sb-0501";
+    let invoice = "financials/subledger/invoices-issued/ff-0521";
+    for (posting, expected, other) in [("inbound", bill, invoice), ("rings", invoice, bill)] {
+        let mut f = files.clone();
+        let key = format!("operations/stock-movements/{posting}.yaml");
+        f.get_mut(&key).unwrap()["evidence"] = json!(expected);
+        assert!(replay(&f, "2026-05-24").is_ok());
+        f.get_mut(&key).unwrap()["evidence"] = json!(other);
+        assert!(replay(&f, "2026-05-24").is_err(), "{posting}");
+        // Even a second invoice of the right kind for the same party cannot
+        // substitute for the document actually linked from the order.
+        let duplicate = format!("{expected}-other");
+        let mut copy = f[&format!("{expected}.yaml")].clone();
+        copy["id"] = json!(duplicate);
+        copy["payments"] = json!([]);
+        f.insert(format!("{duplicate}.yaml"), copy);
+        f.get_mut(&key).unwrap()["evidence"] = json!(expected);
+        assert!(replay(&f, "2026-05-24").is_ok());
+        f.get_mut(&key).unwrap()["evidence"] = json!(duplicate);
+        assert!(replay(&f, "2026-05-24").is_err());
+    }
+}
+
+#[test]
+fn visible_stock_labels_are_required_even_when_postings_agree() {
+    let files = examples("forge");
+    for (lot, ok) in [
+        ("鋼 42", true),
+        ("\u{200b}", false),
+        ("A\u{202e}B", false),
+        ("\u{2800}", false),
+    ] {
+        let mut f = files.clone();
+        for id in ["opening", "rings"] {
+            f.get_mut(&format!("operations/stock-movements/{id}.yaml"))
+                .unwrap()["lot"] = json!(lot);
+        }
+        assert_eq!(replay(&f, "2026-05-24").is_ok(), ok, "{lot:?}");
+    }
+    let mut f = files;
+    for (id, field) in [
+        ("product/revisions/wr80", "/unit"),
+        ("operations/stock-movements/opening", "/quantity/unit"),
+        ("operations/stock-movements/rings", "/quantity/unit"),
+        ("operations/executions/rings", "/accepted/unit"),
+        ("market/orders/cedar-bend", "/lines/1/quantity/unit"),
+    ] {
+        *f.get_mut(&format!("{id}.yaml"))
+            .unwrap()
+            .pointer_mut(field)
+            .unwrap() = json!("\u{200b}");
+    }
+    assert!(replay(&f, "2026-05-24").is_err());
+}
+
+#[test]
 fn end_of_day_positions_use_the_complete_execution_history() {
     let files = examples("forge");
     assert!(replay(&files, "2026-04-30").unwrap().is_empty());

@@ -4,14 +4,28 @@ use crate::{
     ValidationError, ValidationResult, refs::validate_path_ref_shape, schemas, visit_references,
 };
 use chrono::NaiveDate;
+use regex::Regex;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::LazyLock};
 
 #[cfg(test)]
 mod tests;
 
 /// Number of integer subunits per whole unit. No unit conversions are applied.
 pub const SCALE: i128 = NANO;
+
+/// Stock identifiers must be distinguishable on a count sheet. Reject hidden
+/// formatting or direction changes and labels made solely of spaces or marks.
+/// Never normalize distinct lot names into a shared balance.
+pub fn visible_label(label: &str) -> bool {
+    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]|\A[\p{Z}\p{M}]*\z",
+        )
+        .expect("stock label character classes")
+    });
+    !HIDDEN.is_match(label)
+}
 
 /// One touched location for a specific revision and lot. A position can be zero.
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -2,6 +2,7 @@
 use super::{Basis, Snapshot};
 use anyhow::{Context, Result, ensure};
 use corpospec_types::foundation::{MAX_EXACT, MAX_SCALE, Quantity};
+use corpospec_validate::layers::stock::visible_label;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
@@ -124,12 +125,13 @@ impl<'a> Catalog<'a> {
         ensure!(
             (0..=MAX_EXACT).contains(&q.units)
                 && q.scale <= MAX_SCALE
+                && visible_label(&q.unit)
                 && q.unit == field(item, "unit")?,
             "Count needs a nonnegative exact quantity in the item's unit."
         );
         ensure!(
-            !line.lot.trim().is_empty() && !line.lot.chars().any(char::is_control),
-            "Supply a nonempty lot without control characters."
+            visible_label(&line.lot),
+            "Supply a visible lot without control characters."
         );
         let nanos = i128::from(q.units) * 10_i128.pow(u32::from(MAX_SCALE - q.scale));
         ensure!(
@@ -169,9 +171,8 @@ impl<'a> Catalog<'a> {
             "Use stock-count version 1 for the exact report date."
         );
         ensure!(
-            sheet.evidence.chars().any(char::is_alphanumeric)
-                && !sheet.evidence.chars().any(char::is_control),
-            "Supply an evidence reference for the count."
+            sheet.evidence.chars().any(char::is_alphanumeric) && visible_label(&sheet.evidence),
+            "Supply a visible evidence reference for the count."
         );
         ensure!(
             !sheet.lines.is_empty() && sheet.lines.len() <= 50_000,
@@ -290,4 +291,40 @@ fn field<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .with_context(|| format!("Missing {key} for stock comparison."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn count_keys_and_evidence_must_be_visible_without_format_controls() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let snapshot = Snapshot::load(&root.join("forge")).unwrap();
+        let catalog = Catalog::build(&snapshot).unwrap();
+        let sheet: Value = serde_json::from_slice(
+            &std::fs::read(root.join("flows/inventory/dispatch.json")).unwrap(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sheet.json");
+        for (field, label, ok) in [
+            ("/lines/0/lot", "Lot １２", true),
+            ("/lines/0/lot", "\u{200b}", false),
+            ("/lines/0/lot", "\u{202e}", false),
+            ("/evidence", "rack/É-001", true),
+            ("/evidence", "rack/\u{202e}001", false),
+            ("/evidence", "\u{3164}", false),
+        ] {
+            let mut input = sheet.clone();
+            *input.pointer_mut(field).unwrap() = label.into();
+            std::fs::write(&path, input.to_string()).unwrap();
+            let mut scope = catalog.scope(None, None).unwrap();
+            assert_eq!(
+                catalog.sheet(&mut scope, &path, "2026-05-24").is_ok(),
+                ok,
+                "{field} {label:?}"
+            );
+        }
+    }
 }

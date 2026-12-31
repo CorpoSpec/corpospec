@@ -134,10 +134,13 @@ fn discover(root: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<()> {
         );
         if kind.is_dir() {
             discover(&path, depth + 1, files)?;
-        } else if matches!(
-            path.extension().and_then(|v| v.to_str()),
-            Some("yaml" | "yml" | "md")
-        ) {
+        } else if path
+            .extension()
+            .and_then(|v| v.to_str())
+            .is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("yaml") || ext.eq_ignore_ascii_case("yml") || ext == "md"
+            })
+        {
             ensure!(
                 kind.is_file() && files.len() < 50_000,
                 "Expected at most 50,000 regular source files."
@@ -218,16 +221,22 @@ impl Snapshot {
     /// decision front matter. Run the seven-layer validator separately for
     /// cross-references, domain consistency and editorial guidance.
     pub fn load(dir: &Path) -> Result<Self> {
-        Self::scan(dir, false)
+        Self::scan(dir, false, |_| Ok(()))
     }
 
     /// Index every supplied field, including unmapped files, empty fields,
     /// extension names and invalid records. Arrays collapse across all rows.
     pub fn sources(dir: &Path) -> Result<Vec<Source>> {
-        Ok(Self::scan(dir, true)?.sources)
+        Ok(Self::scan(dir, true, |_| Ok(()))?.sources)
     }
 
-    fn scan(dir: &Path, local: bool) -> Result<Self> {
+    /// Check all YAML-like filenames, including case variants, in the same
+    /// traversal as the snapshot. The normal inventory keeps local files local.
+    pub(crate) fn load_guarded(dir: &Path, guard: fn(&str) -> Result<()>) -> Result<Self> {
+        Self::scan(dir, false, guard)
+    }
+
+    fn scan(dir: &Path, local: bool, guard: fn(&str) -> Result<()>) -> Result<Self> {
         let dir: PathBuf = dir.components().collect();
         ensure!(
             dir.symlink_metadata().is_ok_and(|m| m.is_dir()),
@@ -251,6 +260,12 @@ impl Snapshot {
                 .context("Expected UTF-8 company paths.")?
                 .replace('\\', "/");
             let markdown = relative.ends_with(".md");
+            if !markdown {
+                guard(&relative)?;
+                if !relative.ends_with(".yaml") && !relative.ends_with(".yml") {
+                    continue;
+                }
+            }
             if markdown && !relative.starts_with("governance/decisions/") {
                 continue;
             }
