@@ -394,7 +394,7 @@
     { "label": "Merchandise receipts match the October breakdown", "left": "merch", "comparison": "equals", "right": "merch-reported" },
     { "label": "October sales alone fit the single-intake scenario", "left": "seat-equivalents", "comparison": "at_most", "right": "course-limit" },
     { "label": "All five streams explain October revenue", "left": "streams", "comparison": "equals", "right": "revenue" },
-    { "label": "The closed placements match the September invoice", "left": "deal", "comparison": "equals", "right": "invoice" },
+    { "label": "The closed sponsorship fee matches the September invoice", "left": "deal", "comparison": "equals", "right": "invoice" },
     { "label": "The October payment covers the September invoice", "left": "invoice", "comparison": "equals", "right": "payment" },
     { "label": "Sponsorship revenue uses the October cash receipt", "left": "campaign", "comparison": "equals", "right": "payment" },
     { "label": "October 1 video views stay within later channel lifetime views", "left": "video-views", "comparison": "at_most", "right": "channel-views" },

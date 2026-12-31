@@ -64,6 +64,14 @@ templates receive the full aggregate, so review their contents before sharing.
 
 ## Review the operating model
 
+[Measure plans](MEASURES.md) trace business outcomes through dated evidence,
+assumptions and exact calculations. For example, check a restoration target
+against the measured area and the cost of the work.
+
+```sh
+corpospec-report measures . --corpospec-dir examples/fieldwork --plan examples/flows/measures/fieldwork.json --check --html area.html
+```
+
 Use `corpospec-report pillars . --json` to compare all fifteen pillars with
 the [company model](../../PILLARS.md). Add `--check` to enforce the company’s
 chosen requirements. Use `--html review.html` to save a local review without

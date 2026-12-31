@@ -190,6 +190,10 @@ impl Measure {
         )
     }
 
+    pub(super) fn is_zero(&self) -> bool {
+        self.n == 0
+    }
+
     pub(super) fn unit(&self) -> String {
         self.unit.label()
     }

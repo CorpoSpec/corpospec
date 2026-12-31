@@ -99,7 +99,26 @@ impl Plan {
             let b = env
                 .get(step.right.as_str())
                 .context("Right operand must name an earlier value.")?;
+            let sources_a = a.dependencies & observed;
+            let sources_b = b.dependencies & observed;
             let dependencies = a.dependencies | b.dependencies;
+            ensure!(
+                !matches!(step.op, Op::Subtract | Op::Divide)
+                    || sources_a == 0
+                    || sources_a != sources_b,
+                "Subtraction and division need distinct evidence or an explicit assumption."
+            );
+            ensure!(
+                !(matches!(step.op, Op::Multiply)
+                    && sources_a != sources_b
+                    && ((sources_a == 0 && a.value.is_zero())
+                        || (sources_b == 0 && b.value.is_zero())))
+                    && !(matches!(step.op, Op::Divide)
+                        && sources_a == 0
+                        && a.value.is_zero()
+                        && sources_b != 0),
+                "A zero assumption cannot erase the measured value."
+            );
             let (kind, amount) = match step.op {
                 Op::Add => ("add", a.value.add(&b.value)),
                 Op::Subtract => ("subtract", a.value.sub(&b.value)),

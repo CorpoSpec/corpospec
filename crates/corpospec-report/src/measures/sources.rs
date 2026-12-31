@@ -12,6 +12,9 @@ use corpospec_validate::{
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod dimensions;
+mod period;
+
 #[derive(Clone, Copy)]
 struct Document<'a> {
     path: &'a str,
@@ -31,7 +34,7 @@ pub(super) fn day(text: &str) -> Result<NaiveDate> {
     let date = text
         .parse::<NaiveDate>()
         .ok()
-        .filter(|d| text.len() == 10 && d.to_string() == text);
+        .filter(|d| text.len() == 10 && !text.starts_with("0000-") && d.to_string() == text);
     date.context("Use a calendar date in YYYY-MM-DD format.")
 }
 
@@ -271,6 +274,27 @@ impl<'a> Catalog<'a> {
                 "An input without entity ownership requires explicit company_scope."
             );
         }
+        // Company-level scope may fill a missing direct owner. It cannot
+        // override the identified owner of a channel, deal or product.
+        let via = |field: &str, slug: &str| -> Result<()> {
+            let key = v[field].as_str().context("Missing ownership reference.")?;
+            self.owner(self.record(key, slug)?, true)
+        };
+        match doc.slug {
+            "video" | "sponsorship" | "audience-snapshot" => via("channel", "channel")?,
+            "revenue-stream" => {
+                for (field, slug) in [
+                    ("channel", "channel"),
+                    ("sponsorship", "sponsorship"),
+                    ("digital_product", "digital-product"),
+                ] {
+                    if !v[field].is_null() {
+                        via(field, slug)?;
+                    }
+                }
+            }
+            _ => {}
+        }
         date_context(self.plan, doc)
     }
 
@@ -376,6 +400,10 @@ impl<'a> Catalog<'a> {
                 let unit = revision.data["unit"]
                     .as_str()
                     .context("Missing stock unit.")?;
+                ensure!(
+                    unit != "currency" && non_monetary_unit(unit),
+                    "Stock needs a physical unit."
+                );
                 let mut total = 0_i128;
                 let mut count = 0;
                 for (i, p) in self.positions.iter().enumerate() {
@@ -431,6 +459,11 @@ impl<'a> Catalog<'a> {
                         "Use at most one condition on each field."
                     );
                     let actual = self.select(doc, &condition.pointer)?;
+                    if condition.pointer.starts_with("/payments/")
+                        && matches!(doc.slug, "invoice-issued" | "invoice-received")
+                    {
+                        period::linked(self, doc, &condition.pointer)?;
+                    }
                     let matched = match &condition.equals {
                         Scalar::Text(s) => actual.as_str() == Some(s),
                         Scalar::Boolean(b) => actual.as_bool() == Some(*b),
@@ -439,10 +472,15 @@ impl<'a> Catalog<'a> {
                     ensure!(matched, "A required context field disagrees with the plan.");
                 }
                 if let Some(p) = during {
+                    period::same_row(pointer, p)?;
                     date_bound(self.select(doc, p)?, &self.plan.start, &self.plan.end)?;
                 }
                 let v = self.select(doc, pointer)?;
+                period::check(self.plan, doc.slug, doc.data, pointer)?;
+                period::linked(self, doc, pointer)?;
+                dimensions::rate(self, doc, pointer, per.as_deref())?;
                 let mut value = if v.is_object() {
+                    dimensions::object(self, doc, pointer, v)?;
                     ensure!(
                         currency_path.is_none(),
                         "Structured inputs already declare their own currency or unit."
@@ -452,52 +490,30 @@ impl<'a> Catalog<'a> {
                         .and_then(|(p, _)| doc.data.pointer(p))
                         .context("Missing parent for a structured measurement.")?;
                     let quantity = structured(v, parent)?;
+                    if doc.slug == "revenue-stream" {
+                        ensure!(
+                            doc.data["currency"] == v["currency"],
+                            "The monthly amount and revenue stream use different currencies."
+                        );
+                    }
                     ensure!(
                         unit.as_ref().is_none_or(|u| *u == quantity.unit()),
                         "The input unit differs from its record."
                     );
                     quantity
                 } else {
-                    // Avoid reinterpreting a raw coefficient as a whole value.
-                    let (prefix, last) = pointer
-                        .rsplit_once('/')
-                        .context("Expected a numeric field.")?;
-                    let parent = doc.data.pointer(prefix).context("Unknown parent field.")?;
-                    ensure!(
-                        !matches!(last, "minor" | "scale" | "units")
-                            || parent.get("scale").is_none(),
-                        "Select the entire quantity or monetary object to preserve its scale."
-                    );
-                    let token = match (unit, currency_path) {
-                        (None, Some(p)) => {
-                            let code = currency(self.select(doc, p)?)?;
-                            let declared = parent["currency"]
-                                .as_str()
-                                .or_else(|| doc.data["currency"].as_str());
-                            ensure!(
-                                declared.is_none_or(|s| s == code),
-                                "The currency disagrees with its source."
-                            );
-                            code
-                        }
-                        (Some(token), None) => {
-                            ensure!(
-                                non_monetary_unit(token),
-                                "Bind a monetary amount to its currency field."
-                            );
-                            ensure!(
-                                last != "amount" || parent.get("currency").is_none(),
-                                "Select the monetary object or bind its declared currency."
-                            );
-                            token.as_str()
-                        }
-                        _ => bail!("Supply one scalar unit or currency pointer."),
-                    };
-                    Measure::decimal(v, token)?
+                    dimensions::scalar(
+                        self,
+                        doc,
+                        pointer,
+                        v,
+                        unit.as_deref(),
+                        currency_path.as_deref(),
+                    )?
                 };
                 if let Some(denom) = per {
                     ensure!(
-                        denom != "1" && non_monetary_unit(denom),
+                        denom != "1" && denom != "currency" && non_monetary_unit(denom),
                         "Supply one denominator unit."
                     );
                     value = value.div(&Measure::scaled(1, 0, denom)?)?;

@@ -30,6 +30,7 @@ python3 scripts/check_companies.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_programs.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_creator.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_relay.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
+python3 scripts/check_measures.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 cargo test --locked -p corpospec-tui --test terminal
 cargo test --locked -p corpospec-cli --test close
 ```

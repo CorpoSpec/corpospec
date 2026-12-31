@@ -25,5 +25,6 @@ python3 scripts/check_companies.py
 python3 scripts/check_programs.py
 python3 scripts/check_creator.py
 python3 scripts/check_relay.py
+python3 scripts/check_measures.py
 python3 scripts/test_release.py
 python3 scripts/release.py
