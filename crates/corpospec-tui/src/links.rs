@@ -1,6 +1,6 @@
 //! A read-only view over the report's typed edges. Indices always refer to
 //! this load's records and rows. No user-controlled string is opened as a path.
-use crate::browser::Row;
+use crate::browser::{Row, matches};
 use corpospec_report::{
     inventory::Snapshot,
     links::{Kind, Record, Report},
@@ -40,12 +40,46 @@ pub(crate) struct Node {
     pub broken: usize,
 }
 
+impl Node {
+    fn source_edge(&self, rows: &[Row], row: usize) -> Option<usize> {
+        if !self.fields.contains(&row) {
+            return None;
+        }
+        let name = field_name(rows, self.fields.start - 1, row);
+        self.entries.iter().position(|entry| {
+            !matches!(entry.relation, Relation::Incoming(_)) && entry.fields.contains(&name)
+        })
+    }
+
+    fn source_offset(&self, rows: &[Row], edge: usize) -> Option<usize> {
+        let entry = self.entries.get(edge)?;
+        if matches!(entry.relation, Relation::Incoming(_)) {
+            return None;
+        }
+        let name = entry.fields.first()?;
+        self.fields
+            .clone()
+            .position(|row| field_name(rows, self.fields.start - 1, row) == *name)
+    }
+}
+
 #[derive(Default, Debug)]
 pub(crate) struct Visit {
     pub node: usize,
     pub edge: usize,
     pub field: Option<usize>,
     pub scroll: Option<u16>,
+    // Keep an exact source selection even when several fields share a link.
+    focus: Option<usize>,
+}
+
+/// A temporary search never changes the visit or the underlying Data filter
+/// until Enter accepts a hit. Only one result list is retained across visits.
+#[derive(Debug)]
+pub(crate) struct FieldSearch {
+    pub query: String,
+    pub hits: Vec<usize>,
+    pub cursor: usize,
 }
 
 #[derive(Default, Debug)]
@@ -53,6 +87,7 @@ pub(crate) struct Inspector {
     pub active: bool,
     pub nodes: Vec<Node>,
     pub error: Option<String>,
+    pub filter: Option<FieldSearch>,
     roots: BTreeMap<usize, usize>,
     history: Vec<Visit>,
 }
@@ -133,40 +168,120 @@ impl Inspector {
         Some((visit, self.nodes.get(visit.node)?))
     }
 
+    pub fn resolve(&self, rows: &[Row], record: &str, pointer: &str) -> Option<usize> {
+        let (&root, &id) = self
+            .roots
+            .iter()
+            .find(|&(_, &id)| self.nodes[id].record.path == record)?;
+        let prefix = &rows[root].pointer;
+        (root..self.nodes[id].fields.end)
+            .find(|&i| rows[i].pointer.strip_prefix(prefix) == Some(pointer))
+    }
+
+    pub fn selected_field(&self) -> Option<usize> {
+        if let Some(filter) = &self.filter {
+            return filter.hits.get(filter.cursor).copied();
+        }
+        let (visit, node) = self.current()?;
+        node.fields.clone().nth(visit.field?)
+    }
+
     pub fn open(&mut self, row: Option<usize>, rows: &[Row]) {
         self.active = true;
         let Some(row) = row else { return };
-        let Some((&root, &id)) = self.roots.range(..=row).next_back() else {
+        let Some((_, &id)) = self.roots.range(..=row).next_back() else {
             return;
         };
         let node = &self.nodes[id];
         if row >= node.fields.end {
             return;
         }
-        let field = field_name(rows, root, row);
-        let edge = node
-            .entries
-            .iter()
-            .position(|entry| {
-                !matches!(entry.relation, Relation::Incoming(_)) && entry.fields.contains(&field)
-            })
-            .unwrap_or_default();
+        let edge = node.source_edge(rows, row);
+        let focus = row.checked_sub(node.fields.start);
         self.history.push(Visit {
             node: id,
-            edge,
+            edge: edge.unwrap_or_default(),
+            // A plain scalar has no reference. Opening it should show the
+            // selected value, not imply that the first link comes from it.
+            field: focus.filter(|_| edge.is_none()),
+            focus,
             ..Visit::default()
         });
     }
 
     pub fn close(&mut self) {
+        self.filter = None;
         self.history.clear();
         self.active = false;
     }
 
+    fn search(&mut self) {
+        let Some((visit, node)) = self.current() else {
+            return;
+        };
+        if node.fields.is_empty() {
+            return;
+        }
+        self.filter = Some(FieldSearch {
+            query: String::new(),
+            cursor: visit.field.or(visit.focus).unwrap_or_default(),
+            hits: node.fields.clone().collect(),
+        });
+    }
+
+    fn filter_key(&mut self, code: KeyCode, rows: &[Row]) {
+        use KeyCode::*;
+        let Some(filter) = self.filter.as_mut() else {
+            return;
+        };
+        let Some(visit) = self.history.last_mut() else {
+            return;
+        };
+        let node = &self.nodes[visit.node];
+        match code {
+            Esc => {
+                self.filter = None;
+                return;
+            }
+            Enter => {
+                if let Some(&row) = filter.hits.get(filter.cursor) {
+                    visit.scroll = None;
+                    visit.field = Some(row - node.fields.start);
+                    self.filter = None;
+                }
+                return;
+            }
+            Backspace => {
+                filter.query.pop();
+            }
+            Char(c)
+                if !crate::ui::unsafe_character(c) && filter.query.len() + c.len_utf8() <= 256 =>
+            {
+                filter.query.push(c);
+            }
+            Up | Down | Home | End | PageDown | PageUp => {
+                move_cursor(&mut filter.cursor, filter.hits.len(), code);
+                return;
+            }
+            _ => return,
+        }
+        let root = &rows[node.fields.start - 1].pointer;
+        filter.hits = matches(rows, node.fields.clone(), &filter.query, root);
+        filter.cursor = 0;
+    }
+
     pub fn key(&mut self, code: KeyCode, rows: &[Row]) {
         use KeyCode::*;
-        if matches!(code, Tab | Char('l')) {
+        if code == Tab || (code == Char('l') && self.filter.is_none()) {
             self.close();
+            return;
+        }
+        if self.filter.is_some() {
+            self.filter_key(code, rows);
+            return;
+        }
+        if code == Char('/') {
+            self.search();
             return;
         }
         let Some(visit) = self.history.last_mut() else {
@@ -188,26 +303,35 @@ impl Inspector {
             }
             return;
         }
-        if matches!(code, Esc | Left) {
-            if visit.field.take().is_none() {
+        if matches!(code, Esc | Left | Char('f')) {
+            if let Some(field) = visit.field.take() {
+                if code == Char('f') {
+                    if let Some(edge) = node.source_edge(rows, node.fields.start + field) {
+                        visit.edge = edge;
+                    }
+                    visit.focus = Some(field);
+                }
+            } else if code == Char('f') {
+                visit.field = visit
+                    .focus
+                    .or_else(|| node.source_offset(rows, visit.edge))
+                    .or(Some(0));
+            } else {
                 self.history.pop();
                 self.active = !self.history.is_empty();
             }
             return;
         }
-        if code == Char('f') {
-            visit.field = if visit.field.is_some() { None } else { Some(0) };
-            return;
-        }
         if let Some(field) = &mut visit.field {
             match code {
-                Enter | Right | Char(' ') if rows.get(node.fields.start + *field).is_some() => {
+                Enter | Right | Char(' ') if *field < node.fields.len() => {
                     visit.scroll = Some(0);
                 }
                 _ => move_cursor(field, node.fields.len(), code),
             }
             return;
         }
+        let previous = visit.edge;
         match code {
             Char('o') if node.outgoing > 0 => visit.edge = 0,
             Char('i') if node.incoming > 0 => visit.edge = node.outgoing,
@@ -216,22 +340,35 @@ impl Inspector {
             }
             Char(' ') => visit.scroll = Some(0),
             Enter | Right => {
-                if let Some(target) = node
-                    .entries
-                    .get(visit.edge)
-                    .and_then(|e| e.relation.neighbor())
+                if let Some(entry) = node.entries.get(visit.edge)
+                    && let Some(target) = entry.relation.neighbor()
                 {
+                    // Incoming links describe fields on the other record.
+                    // Select its outgoing edge back here, so f can show the
+                    // source of the reference rather than the first field.
+                    let edge = if matches!(entry.relation, Relation::Incoming(_)) {
+                        self.nodes[target].entries.iter().position(|e|
+                            matches!(e.relation, Relation::Outgoing(id) if id == visit.node)
+                        ).unwrap_or_default()
+                    } else {
+                        0
+                    };
                     // Bound memory even when a user cycles repeatedly between two records.
                     if self.history.len() >= 64 {
                         self.history.remove(0);
                     }
                     self.history.push(Visit {
                         node: target,
+                        edge,
                         ..Visit::default()
                     });
                 }
+                return;
             }
             _ => move_cursor(&mut visit.edge, node.entries.len(), code),
+        }
+        if visit.edge != previous {
+            visit.focus = None;
         }
     }
 }

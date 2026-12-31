@@ -37,10 +37,15 @@ pub fn load_all(app: &mut App) {
     app.report = Default::default();
     app.dashboard = Default::default();
     app.data_browser = Default::default();
+    app.measures.reset();
     app.currency.clear();
     app.financial_note.clear();
     app.equity_note.clear();
     app.load_error = load_snapshot(app).err();
+    if app.measures.path.is_some() && app.data_browser.rows.is_empty() {
+        app.measures.report = None;
+        app.measures.active = true;
+    }
 }
 
 fn load_snapshot(app: &mut App) -> Result<(), String> {
@@ -51,8 +56,26 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
             dir.display()
         ));
     }
-    let snapshot = corpospec_report::inventory::Snapshot::load(&dir)
-        .map_err(|e| format!("{e} Press 7 then Enter for details."))?;
+    let ordinary_snapshot = || {
+        corpospec_report::inventory::Snapshot::load(&dir)
+            .map_err(|e| format!("{e} Press 7 then Enter for details."))
+    };
+    let snapshot = if let Some(path) = &app.measures.path {
+        match corpospec_report::measures::review(&app.corpospec_root, directory_name(app), path) {
+            Ok((report, snapshot)) => {
+                app.measures.set_report(report);
+                snapshot
+            }
+            Err(error) => {
+                // Keep Data and Validation usable after a failed reload.
+                app.measures.active = true;
+                app.measures.error = Some(error.to_string().chars().take(240).collect());
+                ordinary_snapshot()?
+            }
+        }
+    } else {
+        ordinary_snapshot()?
+    };
     // Link failures do not remove access to raw data or validation.
     app.data_browser.links.index(&snapshot);
     let records: std::collections::BTreeMap<_, _> = snapshot.records().collect();

@@ -4,7 +4,7 @@ use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 mod evaluate;
 mod math;
@@ -220,21 +220,32 @@ pub struct Options {
     pub check: bool,
 }
 
+/// Load an explicit local plan and return its report with the checked snapshot
+/// used to calculate it. Interactive clients can inspect those same records.
+pub fn review(
+    root: &Path,
+    corpospec_dir: &str,
+    path: &Path,
+) -> Result<(Report, crate::inventory::Snapshot)> {
+    use std::{fs, io::Read};
+    ensure!(
+        path.symlink_metadata()?.is_file(),
+        "Supply a regular local JSON plan."
+    );
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(1024 * 1024 + 1)
+        .read_to_end(&mut bytes)?;
+    let plan = Plan::decode(&bytes)?;
+    let snapshot = crate::stock::checked_snapshot(root, corpospec_dir)?;
+    let report = plan.evaluate(&snapshot)?;
+    Ok((report, snapshot))
+}
+
 impl Options {
     pub fn run(&self) -> Result<Report> {
-        use std::{fs, io::Read};
         let path = self.plan.as_ref().context("Specify a measure plan file.")?;
-        ensure!(
-            path.symlink_metadata()?.is_file(),
-            "Supply a regular local JSON plan."
-        );
-        let mut bytes = Vec::new();
-        fs::File::open(path)?
-            .take(1024 * 1024 + 1)
-            .read_to_end(&mut bytes)?;
-        let plan = Plan::decode(&bytes)?;
-        let snapshot = crate::stock::checked_snapshot(&self.root, &self.corpospec_dir)?;
-        let report = plan.evaluate(&snapshot)?;
+        let (report, _) = review(&self.root, &self.corpospec_dir, path)?;
         if let Some(path) = &self.html {
             report.write_html(path)?;
         }

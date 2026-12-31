@@ -8,14 +8,16 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend};
 use std::path::PathBuf;
 
-fn load(name: &str) -> App {
-    let path = std::env::var_os("CORPOSPEC_EXAMPLES_ROOT")
+fn example(name: &str) -> PathBuf {
+    std::env::var_os("CORPOSPEC_EXAMPLES_ROOT")
         .map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples"),
             PathBuf::from,
         )
-        .join(name);
-    let mut app = App::new(path, ".corpospec".into());
+        .join(name)
+}
+fn load(name: &str) -> App {
+    let mut app = App::new(example(name), ".corpospec".into());
     load_all(&mut app);
     app
 }
@@ -39,6 +41,305 @@ fn view(app: &App, width: u16, height: u16) -> String {
         text.push('\n');
     }
     text
+}
+
+#[test]
+fn measurement_trace_follows_formulas_to_forge_and_distinguishes_calculated_stock() {
+    let mut a = App::new(example("forge"), ".corpospec".into())
+        .with_measure_plan(example("flows/measures/forge.json"));
+    load_all(&mut a);
+    let start = view(&a, 126, 26);
+    assert!(
+        start.contains("9/9 passed") && start.contains("400 piece = 400 piece"),
+        "{start}"
+    );
+    press(&mut a, KeyCode::Enter);
+    let formula = view(&a, 72, 18);
+    assert!(
+        formula.contains("accepted + rejected") && formula.contains("396 piece"),
+        "{formula}"
+    );
+    press(&mut a, KeyCode::Enter);
+    let accepted = view(&a, 120, 25);
+    assert!(
+        accepted.contains("operations/executions/ff-0507.yaml") && accepted.contains("/accepted"),
+        "{accepted}"
+    );
+    press(&mut a, KeyCode::Enter);
+    assert_eq!(a.screen, Screen::DataBrowser);
+    assert_eq!(
+        ui::data_browser::path_at_cursor(&a).unwrap(),
+        "/YAML/operations/executions/ff-0507.yaml/accepted"
+    );
+    let source = view(&a, 72, 20);
+    assert!(
+        source.contains("396 piece · scale 0") && source.contains("m measures"),
+        "{source}"
+    );
+    type_in(&mut a, "m");
+    assert_eq!(view(&a, 120, 25), accepted);
+    press(&mut a, KeyCode::Esc);
+    assert_eq!(view(&a, 72, 18), formula);
+    press(&mut a, KeyCode::Esc);
+    assert_eq!(view(&a, 126, 26), start);
+    type_in(&mut a, "jjj");
+    press(&mut a, KeyCode::Right);
+    press(&mut a, KeyCode::Enter);
+    let stock = view(&a, 120, 24);
+    for label in [
+        "Calculated closing stock",
+        "36 piece",
+        "FF-0507",
+        "operations/locations/dispatch",
+    ] {
+        assert!(stock.contains(label), "{label}\n{stock}");
+    }
+    // The item revision identifies the product, not an observed balance field.
+    press(&mut a, KeyCode::Enter);
+    assert_eq!(view(&a, 120, 24), stock);
+    press(&mut a, KeyCode::Tab);
+    assert!(view(&a, 120, 24).contains("Checks 4/9"));
+}
+
+#[test]
+fn fieldwork_compares_both_sides_and_preserves_a_nonzero_passing_difference() {
+    let mut a = App::new(".".into(), example("fieldwork").to_string_lossy().into())
+        .with_measure_plan(example("flows/measures/fieldwork.json"));
+    load_all(&mut a);
+    for (width, height) in [(32, 9), (50, 16), (90, 14), (120, 24)] {
+        let screen = view(&a, width, height);
+        for label in [
+            "14/14 passed",
+            "48000 USD ≤ 100000 USD",
+            "Difference -52000 USD",
+        ] {
+            assert!(screen.contains(label), "{label}\n{screen}");
+        }
+    }
+    press(&mut a, KeyCode::Right);
+    press(&mut a, KeyCode::Enter);
+    press(&mut a, KeyCode::Enter);
+    assert_eq!(
+        ui::data_browser::path_at_cursor(&a).unwrap(),
+        "/YAML/product/roadmap/bell-reach.yaml/budget_amount"
+    );
+    type_in(&mut a, "m");
+    press(&mut a, KeyCode::Esc);
+    press(&mut a, KeyCode::End);
+    press(&mut a, KeyCode::Enter);
+    let formula = view(&a, 113, 25);
+    assert!(
+        formula.contains("site-spend ÷ planted") && formula.contains("8000 USD/acre"),
+        "{formula}"
+    );
+    type_in(&mut a, " ");
+    press(&mut a, KeyCode::PageDown);
+    let page = view(&a, 50, 12);
+    assert!(
+        page.contains("2026-03-31") && page.contains("2026-04-07"),
+        "{page}"
+    );
+    press(&mut a, KeyCode::Esc);
+    assert_eq!(view(&a, 113, 25), formula);
+}
+
+#[test]
+fn a_failing_target_starts_in_review_and_invalid_reload_discards_prior_results() {
+    use serde_json::{Value, json};
+    use std::{fs, time::SystemTime};
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!("measures-{}-{nonce}.json", std::process::id()));
+    let original = fs::read(example("flows/measures/fieldwork.json")).unwrap();
+    let mut plan: Value = serde_json::from_slice(&original).unwrap();
+    plan["inputs"].as_array_mut().unwrap().push(json!({
+        "id":"stretch","label":"Stretch goal","source":{"kind":"assumption","units":7,"scale":0,"unit":"acre"}
+    }));
+    plan["checks"].as_array_mut().unwrap().push(json!({
+        "label":"Planting stretch goal","left":"planted","comparison":"at_least","right":"stretch"
+    }));
+    fs::write(&path, plan.to_string()).unwrap();
+    let mut a = App::new(example("fieldwork"), ".corpospec".into()).with_measure_plan(path.clone());
+    load_all(&mut a);
+    let review = view(&a, 120, 25);
+    for label in [
+        "Review",
+        "14/15 passed",
+        "Checks 15/15",
+        "6 acre ≥ 7 acre",
+        "Difference -1 acre",
+    ] {
+        assert!(review.contains(label), "{label}\n{review}");
+    }
+    press(&mut a, KeyCode::Right);
+    press(&mut a, KeyCode::Enter);
+    let assumption = view(&a, 120, 25);
+    assert!(
+        assumption.contains("Assumption · no source field")
+            && assumption.contains("Declared in the plan"),
+        "{assumption}"
+    );
+    press(&mut a, KeyCode::Enter);
+    assert_eq!(view(&a, 120, 25), assumption);
+    fs::write(&path, "invalid secret-marker\x1b[2J").unwrap();
+    type_in(&mut a, "r");
+    let bad = view(&a, 110, 23);
+    assert!(
+        bad.contains("Measures unavailable")
+            && !bad.contains("passed")
+            && !bad.contains("secret-marker"),
+        "{bad}"
+    );
+    fs::write(&path, original).unwrap();
+    type_in(&mut a, "r");
+    let restored = view(&a, 120, 25);
+    assert!(
+        restored.contains("14/14 passed") && restored.contains("Checks 1/14"),
+        "{restored}"
+    );
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn standalone_requires_explicit_regular_local_measurements() {
+    use std::process::Command;
+    let mut a = load("forge");
+    type_in(&mut a, "m");
+    let screen = view(&a, 115, 23);
+    assert!(
+        screen.contains("--measure-plan") && !screen.contains("9/9 passed"),
+        "{screen}"
+    );
+    let exe = env!("CARGO_BIN_EXE_corpospec-tui");
+    let help = Command::new(exe).arg("--help").output().unwrap();
+    assert!(
+        help.status.success() && String::from_utf8_lossy(&help.stdout).contains("--measure-plan")
+    );
+    let fail = Command::new(exe)
+        .arg(example("forge"))
+        .arg("--measure-plan")
+        .arg(example("flows/measures"))
+        .output()
+        .unwrap();
+    assert!(!fail.status.success() && fail.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&fail.stderr).contains("Measures unavailable"));
+}
+
+#[test]
+fn inspect_a_filtered_amount_and_search_only_its_source_record() {
+    let mut a = load("forge");
+    let pointer = "/YAML/market/orders/cedar-bend.yaml/net/minor";
+    type_in(&mut a, &format!("/{pointer}"));
+    let outer = view(&a, 126, 28);
+    press(&mut a, KeyCode::Tab);
+    let original = view(&a, 126, 28);
+    for label in ["Fields", "2952000", "29520.00 USD", "scale 2"] {
+        assert!(original.contains(label), "{label}\n{original}");
+    }
+    type_in(&mut a, "ff");
+    assert_eq!(view(&a, 126, 28), original);
+
+    // Characters that normally switch screens, reload or quit are data here.
+    type_in(&mut a, "/quantity");
+    let local = view(&a, 112, 22);
+    assert!(
+        local.contains("1/2") && local.contains("360 piece") && local.contains("120 piece"),
+        "{local}"
+    );
+    assert!(!a.should_quit);
+    press(&mut a, KeyCode::Down);
+    press(&mut a, KeyCode::Enter);
+    assert_eq!(
+        ui::data_browser::path_at_cursor(&a).as_deref(),
+        Some("/YAML/market/orders/cedar-bend.yaml/lines/1/quantity")
+    );
+    let chosen = view(&a, 112, 22);
+    assert!(chosen.contains("120 piece"), "{chosen}");
+    type_in(&mut a, "/ff-0507");
+    assert!(view(&a, 112, 22).contains("No matches"));
+    press(&mut a, KeyCode::Enter);
+    press(&mut a, KeyCode::Esc);
+    assert_eq!(view(&a, 112, 22), chosen);
+    type_in(&mut a, "//net/minor");
+    assert_eq!(
+        ui::data_browser::path_at_cursor(&a).as_deref(),
+        Some(pointer)
+    );
+    press(&mut a, KeyCode::Tab);
+    assert_eq!(view(&a, 126, 28), outer);
+}
+
+#[test]
+fn distinguish_the_unit_from_the_coefficient_and_preserve_its_scope() {
+    let mut a = load("forge");
+    type_in(
+        &mut a,
+        "//YAML/operations/executions/ff-0507.yaml/accepted/unit",
+    );
+    let exact = view(&a, 126, 28);
+    assert!(
+        exact.contains("1 match") && exact.contains("396 piece"),
+        "{exact}"
+    );
+    press(&mut a, KeyCode::Tab);
+    let compact = view(&a, 49, 16);
+    assert!(
+        compact.contains("396 piece") && compact.contains("/accepted/unit"),
+        "{compact}"
+    );
+    press(&mut a, KeyCode::Enter);
+    let details = view(&a, 76, 19);
+    assert!(
+        details.contains("accepted/unit") && details.contains("396 piece"),
+        "{details}"
+    );
+    type_in(&mut a, "/unit");
+    for (w, h) in [(1, 1), (32, 9), (50, 15), (90, 18)] {
+        let screen = view(&a, w, h);
+        assert!(screen.contains("/unit") || w < 32, "{screen}");
+    }
+    press(&mut a, KeyCode::Esc);
+    assert_eq!(view(&a, 76, 19), details);
+    press(&mut a, KeyCode::Tab);
+    assert_eq!(view(&a, 126, 28), exact);
+}
+
+#[test]
+fn focus_exact_source_pointers_and_follow_a_reference_found_locally() {
+    let mut a = load("forge");
+    type_in(&mut a, "8");
+    let order = "market/orders/cedar-bend.yaml";
+    assert!(a.data_browser.focus_source(order, "/lines/1/net/minor"));
+    let raw = view(&a, 130, 25);
+    assert!(
+        raw.contains("5040.00 USD") && raw.contains("504000"),
+        "{raw}"
+    );
+    for (record, pointer) in [
+        ("market/orders/cedar-bend", "/lines/1/net"),
+        ("../market/orders/cedar-bend.yaml", "/lines/1/net"),
+        (order, "/lines/1/ne"),
+        (order, "/lines/0/quantity/un"),
+        (order, "lines/1/net"),
+    ] {
+        assert!(!a.data_browser.focus_source(record, pointer));
+        assert_eq!(raw, view(&a, 130, 25));
+    }
+    press(&mut a, KeyCode::Left);
+    assert_eq!(
+        ui::data_browser::path_at_cursor(&a).unwrap(),
+        format!("/YAML/{order}/lines/1/net")
+    );
+    assert!(a.data_browser.focus_source(order, ""));
+    press(&mut a, KeyCode::Tab);
+    type_in(&mut a, "//lines/1/offer");
+    press(&mut a, KeyCode::Enter);
+    type_in(&mut a, "f");
+    press(&mut a, KeyCode::Enter);
+    let offer = view(&a, 110, 22);
+    assert!(offer.contains("market/offers/wr80.yaml"), "{offer}");
 }
 
 #[test]
@@ -83,6 +384,12 @@ fn trace_a_sale_in_both_directions_and_restore_the_exact_field_search() {
         let screen = view(&a, size.0, size.1);
         assert!(screen.contains("Links") || size.0 < 32, "{screen}");
     }
+    type_in(&mut a, "f");
+    let source = ui::data_browser::path_at_cursor(&a).unwrap();
+    assert!(
+        source.starts_with("/YAML/operations/executions/") && source.ends_with(".yaml/order"),
+        "{source}"
+    );
     press(&mut a, KeyCode::Tab);
     assert_eq!(search, view(&a, 126, 28));
     press(&mut a, KeyCode::Enter);
@@ -117,6 +424,12 @@ fn links_include_decision_front_matter_and_repeated_source_fields() {
     assert!(
         screen.contains("attendees[0].person") && screen.contains("chair"),
         "{screen}"
+    );
+    type_in(&mut a, "f");
+    assert!(
+        ui::data_browser::path_at_cursor(&a)
+            .unwrap()
+            .ends_with("/chair")
     );
 }
 

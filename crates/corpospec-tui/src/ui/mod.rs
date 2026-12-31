@@ -10,6 +10,7 @@ pub mod data_browser;
 pub mod dilution;
 pub mod help;
 mod links;
+mod measures;
 pub mod report;
 pub mod runway;
 pub mod simulation;
@@ -48,6 +49,20 @@ pub fn draw(frame: &mut Frame, app: &App) {
         );
         return;
     }
+    if app.measures.active {
+        measures::draw(frame, app);
+    } else {
+        draw_company(frame, app, area);
+    }
+    // Never pass repository-supplied terminal commands or bidi controls to the backend.
+    for cell in &mut frame.buffer_mut().content {
+        if cell.symbol().contains(unsafe_character) {
+            cell.set_symbol("�");
+        }
+    }
+}
+
+fn draw_company(frame: &mut Frame, app: &App, area: Rect) {
     let [tabs, body, footer] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Fill(1),
@@ -119,11 +134,14 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     let hint = match app.screen {
         Screen::Dashboard => "Tab panel  Enter open  / search  7 validation",
+        Screen::DataBrowser if app.data_browser.links.filter.is_some() => {
+            "↑↓ select  Enter reveal  Esc cancel  Tab close"
+        }
         Screen::DataBrowser if app.data_browser.links.active => {
             match app.data_browser.links.current() {
                 Some((visit, _)) if visit.scroll.is_some() => "↑↓ scroll  Esc back  Tab close",
                 Some((visit, _)) if visit.field.is_some() => {
-                    "Enter read  f links  Esc back  Tab close"
+                    "Enter read  / find  f links  Esc back  Tab close"
                 }
                 Some((visit, node))
                     if node
@@ -132,11 +150,11 @@ pub fn draw(frame: &mut Frame, app: &App) {
                         .and_then(|e| e.relation.neighbor())
                         .is_none() =>
                 {
-                    "Space details  f fields  Esc back  Tab close  ? keys"
+                    "Space details  f fields  / find  Esc back  Tab close  ? keys"
                 }
-                Some(_) if area.width < 52 => "Enter go  f fields  Esc back  ?",
+                Some(_) if area.width < 52 => "Enter go  f fields  / find  Esc",
                 Some(_) => {
-                    "Enter follow  f fields  Esc back  Tab close  Space details  o out  i in  b boundary"
+                    "Enter follow  f fields  / find  Esc back  Tab close  Space details  o out  i in  b boundary"
                 }
                 None => "Esc back  7 validation",
             }
@@ -161,7 +179,15 @@ pub fn draw(frame: &mut Frame, app: &App) {
     };
     let status = app.status_text().map_or_else(
         || {
-            if app.screen == Screen::DataBrowser {
+            if app.measures.path.is_some()
+                && app.input_mode == crate::app::InputMode::Normal
+                && !(app.screen == Screen::DataBrowser
+                    && (app.data_browser.links.filter.is_some()
+                        || app.data_browser.query.is_some()))
+                && !(app.screen == Screen::Simulation && app.simulation.show_event_form)
+            {
+                format!(" m measures  {hint}  ? help")
+            } else if app.screen == Screen::DataBrowser {
                 format!(" {hint}  ? help")
             } else {
                 format!(" ? help  q quit  {hint}")
@@ -175,13 +201,6 @@ pub fn draw(frame: &mut Frame, app: &App) {
             help::draw_links_help(frame);
         } else {
             help::draw_help_overlay(frame);
-        }
-    }
-    // Cover every screen, including validation diagnostics and company names.
-    // Never pass repository-supplied terminal commands or bidi controls to the backend.
-    for cell in &mut frame.buffer_mut().content {
-        if cell.symbol().contains(unsafe_character) {
-            cell.set_symbol("�");
         }
     }
 }

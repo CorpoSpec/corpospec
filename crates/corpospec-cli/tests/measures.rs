@@ -51,6 +51,30 @@ fn invalid(snapshot: &Snapshot, input: &Value, message: &str) {
 }
 
 #[test]
+fn tui_requires_an_explicit_valid_plan_before_entering_raw_terminal_mode() {
+    let exe = assert_cmd::cargo::cargo_bin!("corpospec");
+    let help = Command::new(exe).args(["tui", "--help"]).assert().success();
+    assert!(String::from_utf8_lossy(&help.get_output().stdout).contains("--measure-plan"));
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("bad.json");
+    fs::write(&file, "invalid secret-marker\x1b[2J").unwrap();
+    let failed = Command::new(exe)
+        .arg("tui")
+        .arg(example("fieldwork"))
+        .arg("--measure-plan")
+        .arg(&file)
+        .assert()
+        .failure();
+    let output = failed.get_output();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains("Measures unavailable") && !error.contains("secret-marker"),
+        "{error}"
+    );
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
 fn command_preserves_the_variance_on_failure_and_never_replaces_an_existing_file() {
     let tmp = tempdir().unwrap();
     let input = tmp.path().join("input.json");

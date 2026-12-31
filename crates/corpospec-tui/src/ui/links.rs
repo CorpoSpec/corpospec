@@ -94,10 +94,16 @@ pub(super) fn draw(frame: &mut Frame, b: &DataBrowserState, area: Rect) {
         );
         return;
     };
-    let (title, cursor, total) = if let Some(field) = visit.field {
-        ("Fields", field, node.fields.len())
+    let (title, cursor, total) = if let Some(filter) = &inspector.filter {
+        (
+            format!("/{}_", safe(&filter.query)),
+            filter.cursor,
+            filter.hits.len(),
+        )
+    } else if let Some(field) = visit.field {
+        ("Fields".into(), field, node.fields.len())
     } else {
-        ("Links", visit.edge, node.entries.len())
+        ("Links".into(), visit.edge, node.entries.len())
     };
     let caption = format!(
         " {title}  {}/{} · {} ",
@@ -109,22 +115,27 @@ pub(super) fn draw(frame: &mut Frame, b: &DataBrowserState, area: Rect) {
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
     let path = safe(&node.record.path);
-    let details = if let Some(field) = visit.field {
-        if let Some(row) = b
-            .rows
-            .get(node.fields.start + field)
-            .filter(|_| field < total)
-        {
-            format!("{}\n\n{}", safe(&row.pointer), super::multiline(&row.value))
+    let fields = visit.field.is_some() || inspector.filter.is_some();
+    let details = if let Some(idx) = inspector.selected_field() {
+        let row = &b.rows[idx];
+        let path = if area.width < 90 && (visit.scroll.is_none() || inspector.filter.is_some()) {
+            row.pointer
+                .strip_prefix(&b.rows[node.fields.start - 1].pointer)
+                .unwrap_or(&row.pointer)
         } else {
-            "No fields recorded.".to_owned()
-        }
+            &row.pointer
+        };
+        super::data_browser::field_details(b, row, path)
+    } else if inspector.filter.is_some() {
+        "No matches in this record. Backspace to edit or Esc to return.".into()
+    } else if fields {
+        "No fields recorded.".into()
     } else if let Some(entry) = node.entries.get(cursor) {
         entry_details(inspector, entry)
     } else {
         "No typed links or reference boundaries. Press f to inspect the fields.".into()
     };
-    if let Some(scroll) = visit.scroll {
+    if let Some(scroll) = visit.scroll.filter(|_| inspector.filter.is_none()) {
         draw_text(frame, inner, &format!("{path}\n\n{details}"), scroll);
         return;
     }
@@ -179,8 +190,12 @@ pub(super) fn draw(frame: &mut Frame, b: &DataBrowserState, area: Rect) {
         .saturating_sub(height / 2)
         .min(total.saturating_sub(height));
     let items = (start..total).take(height).map(|i| {
-        let line = if visit.field.is_some() {
-            let row = &b.rows[node.fields.start + i];
+        let line = if fields {
+            let idx = inspector
+                .filter
+                .as_ref()
+                .map_or_else(|| node.fields.start + i, |f| f.hits[i]);
+            let row = &b.rows[idx];
             let level = row
                 .depth
                 .saturating_sub(b.rows[node.fields.start].depth)
@@ -190,7 +205,7 @@ pub(super) fn draw(frame: &mut Frame, b: &DataBrowserState, area: Rect) {
                     format!("{}{}  ", "  ".repeat(level), safe(&row.key)),
                     Style::new().cyan(),
                 ),
-                Span::raw(safe(row.value.lines().next().unwrap_or_default()).into_owned()),
+                Span::raw(safe(row.preview()).into_owned()),
             ])
         } else {
             entry_line(inspector, &node.entries[i], list.width < 42)

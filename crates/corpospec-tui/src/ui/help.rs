@@ -11,7 +11,7 @@ pub fn draw_help_overlay(frame: &mut Frame) {
             "4 Equity   5 Rules  6 Checks",
             "7 Validate 8 Data   9 Report",
             "/ search   r reload   q quit",
-            "Tab links in Data  Enter open",
+            "Tab links in Data  m measures",
             "? or Esc closes help",
         ]
     } else {
@@ -29,6 +29,7 @@ pub fn draw_help_overlay(frame: &mut Frame) {
             "              y YAML, a aggregate, i inventory",
             "              Tab links, f fields, Enter follow",
             "9 Report      c coverage, g generate PDF, o open",
+            "m Measures    review a supplied --measure-plan",
             "[ ] screen   r reload   q quit   ? or Esc close help",
         ]
     };
@@ -45,6 +46,7 @@ pub(super) fn draw_links_help(frame: &mut Frame) {
         "↑↓ move   Enter follow / read",
         "o out   i in   b boundaries",
         "f fields   Space details",
+        "/ find fields in this record",
         "Esc back   Tab return to Data",
         "? help   q quit   r reload",
         "Home End PgUp PgDn move",

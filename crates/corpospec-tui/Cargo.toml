@@ -17,6 +17,7 @@ name = "corpospec_tui"
 path = "src/lib.rs"
 
 [dependencies]
+clap.workspace = true
 corpospec-types.workspace = true
 corpospec-ontology.workspace = true
 corpospec-validate.workspace = true

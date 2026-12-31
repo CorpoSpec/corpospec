@@ -10,6 +10,47 @@ A directory containing `manifest.yaml` also works as the positional argument.
 For example, `corpospec tui examples/forge` reads and validates the same folder.
 Using the repository root with `--corpospec-dir` keeps the workspace's `schemas/` directory available to the coverage check.
 
+## Trace a measurement to its evidence
+
+Open an explicit [measurement plan](../../examples/flows/measures/README.md)
+with either the unified CLI or the standalone terminal binary.
+
+```sh
+corpospec tui examples/forge --measure-plan examples/flows/measures/forge.json
+corpospec-tui . --corpospec-dir examples/fieldwork --measure-plan examples/flows/measures/fieldwork.json
+```
+
+In Forge, select the first comparison. The received lot has 400 blanks.
+Press Enter to see how 396 accepted pieces plus four rejects account for all 400.
+Press Enter again for the accepted quantity, then Enter to reveal `/accepted`
+in `operations/executions/ff-0507.yaml`. Press `m` to return to the same reading
+and Esc twice to retrace the calculation.
+
+Fieldwork's first comparison checks that USD 48,000 of spending stays within
+a USD 100,000 budget. The difference is left minus right, so −52,000 USD
+passes this upper limit. Use Right and Enter to inspect the budget.
+
+| Key | Action |
+| --- | --- |
+| Up, Down, Home, End, Page Up, Page Down | Select a check or a value. The first failed check opens first when any need review. |
+| Left, Right, Enter | Choose and follow one side of a comparison or formula. Enter on a recorded field opens it in Data. |
+| Space | Expand details, including the period and review date. Scroll with the arrows. |
+| Esc | Close details or step back through the trace. |
+| Tab | Switch between the checks and all values, starting a fresh trace. |
+| `m` | Toggle between Measures and the company. Finish any text search first. |
+| `r` | Reload the company and plan. A failed reload discards prior results. |
+
+Both entry points use the same Rust calculations and validation as
+`corpospec report measures`. They read only the supplied JSON plan, up to 1 MiB,
+and never discover plans or execute plan contents. A plan or company that
+cannot be evaluated stops startup. A comparison that fails opens for review.
+Use `corpospec report measures --check` with the same company and `--plan`
+for a nonzero exit on a failed comparison.
+
+Assumptions come from the plan. Closing stock is a calculated balance for
+the displayed item and scope. Neither has a direct source field to open.
+Review company-wide inputs, evidence completeness and independence separately.
+
 ## Find a field
 
 Press `/` and type `thumbnail_impressions_ctr`. Search checks keys and values even inside collapsed folders.
@@ -26,8 +67,28 @@ Screen 8 has three views.
 
 Paths start at the view name and escape `/` as `~1` and `~` as `~0`.
 Start a query with a slash to search paths. For example, type `//YAML/creator` from the dashboard.
+An exact, case-sensitive pointer selects just that row. Partial paths show matching paths.
+Text searches cover all three views. The `y`, `a` and `i` keys move the cursor within the tree.
 The dashboard includes source file counts. The inventory excludes unmapped and invalid records.
 Inspect validation findings before relying on figures.
+
+## Inspect a recorded amount
+
+Open `corpospec tui examples/forge`. Type `//YAML/market/orders/cedar-bend.yaml/net/minor`
+and press Tab. The inspector opens the order's `minor` field at 2952000.
+The accompanying scale of 2 and currency USD give 29520.00 USD.
+
+1. Type `/quantity` to find both line quantities in this order. Use Down and Enter to reveal
+   the second line, 120 pieces.
+2. Type `//lines/1/offer` to search by a pointer relative to the order. Press Enter to select
+   the field, then `f` to see its outgoing link. Enter follows it to `market/offers/wr80.yaml`.
+3. Press Tab to return to the original amount and filter. Esc clears the search.
+
+Try `//YAML/operations/executions/ff-0507.yaml/accepted/unit`. The row contains `piece`.
+The sibling `units` field contains 396. Both previews show the quantity at scale 0.
+The browser interprets complete money and quantity objects using integer arithmetic
+and keeps the original fields available. These previews describe recorded values.
+Use a reconciliation report to compare the records with independent evidence.
 
 ## Trace a sale
 
@@ -35,15 +96,17 @@ Open `corpospec tui examples/forge`. Type `//YAML/market/orders/cedar-bend.yaml/
 and press Tab on the search result. The Links view selects the connection from `lines[0].offer`
 to `market/offers/m42.yaml`. Press Enter to follow it, then `f` to see the offer fields.
 Esc twice returns to the order. Press `i` to select the first incoming reference and follow
-the delivery record. Tab returns to your original search and selection.
+the delivery record. Press `f` there to see the referring `order` field.
+Tab returns to your original search and selection.
 
 | Key | Action |
 | --- | --- |
-| Tab | Open links from a source record, field or search match. Press again to restore Data. Outside search, `l` also toggles links. |
+| Tab | Open links for a record or reference. Other source fields open at the selected value. Press again to restore Data. Outside search, `l` also toggles the inspector. |
 | Up, Down, Home, End, Page Up, Page Down | Navigate the list. `j` and `k` also move down and up. |
 | `o`, `i`, `b` | Jump to the first outgoing link, incoming link or boundary. |
 | Enter, Right | Follow a typed link, or read the selected field in the fields view. |
-| `f` | Switch between the current record’s links and its source fields. |
+| `f` | Switch between the current record’s links and its source fields. A selected reference focuses the matching link. |
+| `/` | Search this record’s fields and values. Use the arrows to select, Enter to reveal, Esc to cancel or Tab to return to Data. |
 | Space | Read the full path, field names or value. Scroll long text with the arrows. |
 | Esc, Left | Return from details or fields, then step back through up to 64 records. |
 | `?` | Show link controls. |
