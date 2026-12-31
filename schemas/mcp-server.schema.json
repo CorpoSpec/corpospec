@@ -182,7 +182,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/mcp-server.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/mcp-server.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Inventory only. Loading this record never connects to a server or invokes a tool.",

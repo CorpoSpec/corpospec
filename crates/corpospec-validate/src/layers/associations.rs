@@ -4,7 +4,16 @@ use super::{foundation::Record, organization::Index};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod operating;
+
 pub(super) fn local_link(slug: &str, path: &str) -> bool {
+    if matches!(slug, "jurisdiction-de" | "consolidation") {
+        return matches!(
+            (slug, path.rsplit('.').next()),
+            ("jurisdiction-de", Some("incorporation_filing"))
+                | ("consolidation", Some("direct_ownership"))
+        );
+    }
     let field = path.split(['[', '.']).next().unwrap_or_default();
     matches!(
         (slug, field),
@@ -221,6 +230,7 @@ fn cycle(graph: &BTreeMap<&str, BTreeSet<&str>>) -> bool {
 
 pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
     let index = Index::new(records);
+    operating::validate(records, errors);
     let mut graph = BTreeMap::new();
     let mut schedules = BTreeSet::new();
     for r in records {
@@ -271,6 +281,7 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
 
 #[cfg(test)]
 mod tests {
+    mod operating;
     use super::*;
     use crate::layers::layer3_cross_references;
     use serde_json::json;

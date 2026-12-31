@@ -64,7 +64,7 @@ corpospec simulate [root] [--horizon <months>] [--events-file <events.yaml>]
 corpospec runway [root] [--cash-basis {total,operating}] [--extra-burn <amount>]
 corpospec dilution [root] --investment <amount> --pre-money <amount> [--option-pool <percent>]
 corpospec compliance [root] --framework {soc2,gdpr}  # file presence only
-corpospec consistency [root] [--as-of <date>] [--deny-errors]
+corpospec consistency [root] [--as-of <date> [--metric-freshness]] [--deny-errors]
 corpospec divergence [root]                  # exact forecast and actual periods
 corpospec schema generate <root>             # regenerate `schemas/`
 corpospec schema show <slug>                 # inspect one record type

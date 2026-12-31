@@ -38,6 +38,20 @@
     "ConsolidationMember": {
       "description": "One subsidiary's entry within a ConsolidationGroup.",
       "properties": {
+        "direct_ownership": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Direct parent interest on the inclusion date, where that one interest\ndescribes the parent's entire stake. Omit for indirect or mixed ownership.\nAn explicit minority percentage then describes the remaining economics.",
+          "x-corpospec-ref": [
+            "ownership-link"
+          ]
+        },
         "disclosed_unconsolidated": {
           "description": "`true` when the member is included for IFRS 12 disclosure but not\nconsolidated (`method: not_consolidated`). Forces explicit\ndisclosure of the structured-entity relationship.",
           "type": [
@@ -192,10 +206,10 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/consolidation.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/consolidation.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Consolidation group — reporting scope for a parent entity.\n\nOne record per consolidation parent. Subsidiaries are linked by PathRef\nin `members[]`. The validator (BDR 0064 L4-CONS-1, L4-CONS-2)\nreconciles `members[].entity` against the OwnershipInterest graph.",
+  "description": "Consolidation group — reporting scope for a parent entity.\n\nOne record per consolidation parent. Subsidiaries are linked by PathRef\nin `members[]`. Only explicitly linked direct interests are checked.\nA reporting scope cannot establish control or prove journal eliminations.",
   "properties": {
     "audited": {
       "description": "Whether the consolidated FS is subject to statutory audit (HGB §316).",

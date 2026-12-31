@@ -7,6 +7,7 @@ from pathlib import Path
 
 from unittest.mock import patch
 
+import update_examples
 from release import bundle, collect, require_tag, stage_site
 
 
@@ -21,6 +22,19 @@ class BundleTest(unittest.TestCase):
         (self.schemas / "context.jsonld").write_text("{}")
         self.schema = self.schemas / "demo.schema.json"
         self.schema.write_text(json.dumps({"$id": "https://corpospec.com/schemas/v1.2.3/demo.schema.json"}))
+
+    def test_scenario_overlays_follow_the_example_schema_version_without_a_manifest(self):
+        overlay = self.root / "examples/flows/retention/evidence.yaml"
+        overlay.parent.mkdir(parents=True)
+        original = "# yaml-language-server: $schema=https://corpospec.com/schemas/v1.2.2/demo.schema.json\nid: demo\n"
+        overlay.write_text(original)
+        with patch.object(update_examples, "ROOT", self.root):
+            with self.assertRaises(SystemExit):
+                update_examples.refresh(check=True)
+            self.assertEqual(overlay.read_text(), original)
+            update_examples.refresh()
+            self.assertEqual(overlay.read_text(), original.replace("v1.2.2", "v1.2.3"))
+            update_examples.refresh(check=True)
 
     def test_reproducible_archive(self):
         tag = "v1.2.3"

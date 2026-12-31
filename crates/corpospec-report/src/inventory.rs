@@ -346,6 +346,15 @@ impl Snapshot {
         Ok(coverage)
     }
 
+    pub(crate) fn has_survey_metrics(&self) -> bool {
+        ["metric", "metric-observation"].into_iter().any(|slug| {
+            self.documents.get(slug).is_some_and(|docs| {
+                docs.iter()
+                    .any(|v| v["calculation"] == "survey_response_rate")
+            })
+        })
+    }
+
     /// Resolve legacy aliases and augment coverage with the earliest recorded date per metric.
     /// Measurements from distinct scopes can coexist on the same day.
     /// Preserve all legacy rows so duplicate snapshot detection still runs.
@@ -359,7 +368,7 @@ impl Snapshot {
             return Ok(());
         }
         let aliases = self.metric_aliases()?;
-        let mut earliest = if usage.records == 0 {
+        let mut earliest = if usage.records == 0 && !self.has_survey_metrics() {
             BTreeMap::new()
         } else {
             corpospec_validate::layers::metric_observation_coverage(self.records())

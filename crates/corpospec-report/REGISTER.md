@@ -54,7 +54,7 @@ disclosure rules and can include identifiable records.
 
 ## Interpret the decisions
 
-The [decision table](src/register/fields.tsv) covers all 4,822 canonical
+The [decision table](src/register/fields.tsv) covers all 4,824 canonical
 paths across 198 record types in this development version.
 
 | Rule | Paths | Output |
@@ -64,7 +64,11 @@ paths across 198 record types in this development version.
 | Days | 385 | Earliest and latest supplied local calendar days |
 | Range | 130 | Minimum and maximum of selected nonmonetary measures |
 | Presence | 2,709 | Documents containing data, without the data itself |
-| Withhold | 1,049 | No individual count or value |
+| Withhold | 1,051 | No individual count or value |
+
+The register withholds incorporation filing and direct ownership references
+and all survey fields. The metric calculation choice may still signal that
+a company measures response rates. A metric’s numeric reading is presence-only.
 
 A status distribution counts declarations, including historical rows in
 lists. The two endpoints of a range can come from different documents.

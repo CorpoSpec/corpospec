@@ -27,6 +27,7 @@ CASES = {
     "relay": ("2026-06-04", 10),
 }
 AREA = "sustainability/observations/planted-area"
+SURVEY = "metrics/observations/january-response"
 PLAN = FLOWS / "measures/fieldwork.json"
 CLI = ("corpospec", "report", "confirmations", "--format", "json")
 STANDALONE = ("corpospec-report", "confirmations", "--json")
@@ -76,6 +77,15 @@ def sample(matrix, company):
     policy, bundle = controls / "policy.json", controls / "evidence.json"
     ids = ([AREA] if company == "fieldwork" else
            sorted(str(p.relative_to(root).with_suffix("")) for p in (root / "metrics/observations").glob("*.yaml")))
+    if company == "acme":
+        # Derive the signed population from the service periods. A separate
+        # workforce reading belongs to neither the service nor the trust window.
+        paths = sorted(str(p.relative_to(root).with_suffix(""))
+                       for p in (root / "commercial/subscriptions").glob("*.yaml"))
+        subscriptions = load(root, paths)
+        usage = sorted(period["observation"] for sub in subscriptions.values() for period in sub["periods"])
+        require(sorted([*usage, SURVEY]) == ids, "Review the split between service and survey observations")
+        ids = usage
     require(len(ids) == count, "Review a changed inventory")
     select = [arg for key in ids for arg in ("--record", key)]
     if company == "fieldwork":
@@ -170,6 +180,10 @@ def adverse(matrix):
     root = matrix.temp / "swapped"
     shutil.copytree(matrix.examples / "acme", root)
     controls = FLOWS / "confirmations/acme"
+    require(not invoke(matrix, *CLI, ".", "--corpospec-dir", matrix.examples / "acme",
+                       "--record", SURVEY, "--as-of", "2026-04-01", "--policy", controls / "policy.json",
+                       "--evidence", controls / "evidence.json", "--check", status=1),
+            "March subscription confirmations cannot cover a January survey")
     for customer, old, new in [("havel-druck", 64, 19), ("mur-atelier", 19, 64)]:
         path = root / "metrics/observations" / f"{customer}-march.yaml"
         path.write_text(path.read_text().replace(f"units: {old}", f"units: {new}"))

@@ -234,6 +234,7 @@ consolidation	days	last_filed members.exclusion_date members.inclusion_date
 consolidation	flags	audited members.disclosed_unconsolidated
 consolidation	presence	auditor consolidated_currency fiscal_year_end id members.entity members.note note parent
 consolidation	range	members.minority_interest_pct
+consolidation	withhold	members.direct_ownership
 content-asset	choices	primary_channel	apple_podcasts,bluesky,conference,external_publication,git_hub,hacker_news,linked_in,mastodon,owned_website,partner_channel,press_wire,reddit,spotify,x,you_tube
 content-asset	choices	secondary_channels	apple_podcasts,bluesky,conference,external_publication,git_hub,hacker_news,linked_in,mastodon,owned_website,partner_channel,press_wire,reddit,spotify,x,you_tube
 content-asset	choices	status	approved,archived,drafting,in_review,published,scheduled,unpublished,updated
@@ -504,7 +505,7 @@ jurisdiction-de	choices	geschaeftsfuehrer.representation	joint,sole
 jurisdiction-de	days	geschaeftsfuehrer.appointed handelsregister.first_registration
 jurisdiction-de	flags	geschaeftsfuehrer.bgb_181_exempt stammkapital.fully_paid
 jurisdiction-de	presence	berufsgenossenschaft berufsgenossenschaft.carrier berufsgenossenschaft.kundennummer berufsgenossenschaft.unternehmensnummer betriebsnummer betriebsnummer.kundennummer betriebsnummer.number entity geschaeftsfuehrer.person handelsregister.court handelsregister.euid handelsregister.number id retention_periods.document_type retention_periods.legal_basis retention_periods.years stammkapital stammkapital.amount stammkapital.currency stammkapital.shares.nominal_value stammkapital.shares.percentage wirtschaftsunterklasse wirtschaftsunterklasse.code wirtschaftsunterklasse.description
-jurisdiction-de	withhold	stammkapital.shares.holder
+jurisdiction-de	withhold	handelsregister.incorporation_filing stammkapital.shares.holder
 knowledge-artefact	choices	kind	architecture,concept,decision_log,faq,glossary,journal_entry,onboarding,postmortem,reference,tutorial
 knowledge-artefact	choices	status	archived,draft,published,stale,superseded
 knowledge-artefact	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
@@ -573,13 +574,13 @@ meeting-record	flags	action_items.completed
 meeting-record	presence	action_items.description action_items.id agenda chair entity id minutes_ref recording_ref resolutions.abstentions resolutions.bdr_ref resolutions.id resolutions.motion resolutions.votes_against resolutions.votes_for secretary title
 meeting-record	range	duration_minutes
 meeting-record	withhold	action_items.owner attendees.attended attendees.person attendees.role attendees.voting_units
-metric	choices	calculation	acceptance_rate,first_pass_yield,scrap_rate
+metric	choices	calculation	acceptance_rate,first_pass_yield,scrap_rate,survey_response_rate
 metric	choices	source.system	amplitude,bigquery,clickhouse,custom,datev,hubspot,lexoffice,manual,mixpanel,other,postgres,posthog,quickbooks,redshift,salesforce,snowflake,stripe,xero
 metric	choices	frequency	annually,daily,monthly,quarterly,weekly
 metric	choices	unit	area,bps,count,currency,days,hours,months,nps,percentage,ratio,score,units,volume,weight
 metric	choices	direction	down,neutral,up
 metric	presence	abbreviation description formula id iso_30414_mapping name related_metrics source source.integration source.query tags xbrl_mapping
-metric-observation	choices	calculation	acceptance_rate,first_pass_yield,scrap_rate
+metric-observation	choices	calculation	acceptance_rate,first_pass_yield,scrap_rate,survey_response_rate
 metric-observation	days	end recorded_on start
 metric-observation	presence	currency dimensions.name dimensions.value entity id metric value.scale value.unit value.units
 metric-observation	withhold	evidence

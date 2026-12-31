@@ -67,7 +67,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/impact-observation.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/impact-observation.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "A measured result in a declared boundary. Environmental, social and\neconomic indicators can be recorded without selecting a reporting regime.",

@@ -123,6 +123,13 @@ def adverse(matrix):
     swapped = pair(matrix, "acme", acme, False)
     require([(r["schema"], r["changed"]) for r in swapped["comparisons"] if r["changed"]]
             == [("share-register", 2), ("metric-observation", 2)], "Offsetting transfers escaped detection")
+    scoped = plan("acme")
+    dimensions = next(p for p in scoped["populations"] if p.get("rows") == "/dimensions")
+    require(dimensions.pop("empty_for") == ["metrics/observations/january-response"],
+            "Review the aggregate survey boundary")
+    scope_hold = pair(matrix, "acme", scoped, False)
+    require(sum(c["incomplete"] for c in scope_hold["comparisons"]) == 1,
+            "The aggregate survey must require a deliberate empty dimension set")
     field = plan("fieldwork")
     field["populations"][0]["expected"].reverse()
     pair(matrix, "fieldwork", field, True)

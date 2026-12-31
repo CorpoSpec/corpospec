@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://corpospec.com/schemas/v0.18.2/entity-lifecycle.schema.json
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.21.0/entity-lifecycle.schema.json
 id: entity/lifecycle/company/2026-06-05-acquisition
 entity: entity/company
 event: acquisition_by

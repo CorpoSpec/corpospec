@@ -11,7 +11,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/knowledge-term.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/knowledge-term.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "A dated, scoped definition. A distinct context may reuse the same term.",

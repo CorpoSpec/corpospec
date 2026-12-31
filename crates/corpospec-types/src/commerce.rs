@@ -383,6 +383,8 @@ pub enum YieldCalculation {
     FirstPassYield,
     AcceptanceRate,
     ScrapRate,
+    /// Whole-survey responses divided by the invited population, expressed as a percentage.
+    SurveyResponseRate,
 }
 
 /// An exact, scoped reading with a reporting interval and traceable evidence.
@@ -409,7 +411,7 @@ pub struct MetricObservation {
     pub currency: Option<IsoCurrency>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dimensions: Vec<Dimension>,
-    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["execution", "stock-movement", "trade-order", "incident", "meeting-record", "integration-run", "audit-evidence", "invoice-issued", "invoice-received", "bank-transaction"])))]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["execution", "stock-movement", "trade-order", "incident", "meeting-record", "integration-run", "audit-evidence", "invoice-issued", "invoice-received", "bank-transaction", "engagement-survey"])))]
     #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
     pub evidence: Vec<PathRef>,
 }

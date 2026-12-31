@@ -884,6 +884,40 @@ fn check_yield<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, '_>) {
     );
 }
 
+const RESPONSE_RATE: &str = "survey_response_rate";
+
+// Only the entire closed survey is eligible. A cohort label, missing
+// denominator or an unverified second population would change the claim.
+fn survey_response(v: &Value, index: &Index<'_>) -> bool {
+    let [source] = rows(&v["evidence"]) else {
+        return false;
+    };
+    let survey = index.get(source);
+    let count = integer(&survey["response_count"]);
+    let population = integer(&survey["population_size"]);
+    let value = &v["value"];
+    index.slug(source) == "engagement-survey"
+        && index.slug(&survey["entity"]) == "entity"
+        && index.slug(&v["entity"]) == "entity"
+        && [source, &survey["entity"], &v["entity"]]
+            .into_iter()
+            .all(|key| !index.ambiguous.contains(text(key)))
+        && std::ptr::eq(index.get(&survey["entity"]), index.get(&v["entity"]))
+        && matches!(
+            survey["status"].as_str(),
+            Some("closed" | "analysed" | "archived")
+        )
+        && count >= integer(&survey["anonymity_floor"])
+        && survey["open_at"] == v["start"]
+        && survey["close_at"] == v["end"]
+        && survey["retention_until"]
+            .as_str()
+            .is_some_and(|end| calendar_day(end) && text(&v["recorded_on"]) <= end)
+        && rows(&v["dimensions"]).is_empty()
+        && value["unit"] == "percentage"
+        && percentage(count, population, divisor(value)) == Some(integer(&value["units"]))
+}
+
 // A physical metric names a dimension, while the observation normally
 // gives a concrete unit. Keep custom inventory units under the general
 // "units" family. Never silently convert between units or dimensions.
@@ -954,6 +988,7 @@ fn evidence_day<'a>(slug: &str, record: &'a Value) -> Option<&'a str> {
         "trade-order" => "ordered_on",
         "incident" => "created_at",
         "meeting-record" => "held_on",
+        "engagement-survey" => "close_at",
         "integration-run" => "finished_on",
         "audit-evidence" => "collected_on",
         "invoice-issued" => "issued_at",
@@ -985,13 +1020,22 @@ fn check_observation<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, 
         metric["calculation"] == v["calculation"],
         "observation calculation disagrees with metric definition",
     );
-    if !v["calculation"].is_null() {
+    if v["calculation"] == RESPONSE_RATE {
+        check.require(
+            survey_response(v, index),
+            "use the rounded response percentage of one closed survey, within retention, above or at the anonymity floor, without dimensions",
+        );
+    } else if !v["calculation"].is_null() {
         check_yield(v, index, check);
     }
     let mut evidence = BTreeSet::new();
     for source in rows(&v["evidence"]) {
         let record = index.get(source);
         let slug = index.slug(source);
+        check.require(
+            slug != "engagement-survey" || v["calculation"] == RESPONSE_RATE,
+            "a survey can only support a checked whole-survey response percentage",
+        );
         let owner = index.entity(record);
         check.require(
             owner.is_empty() || owner == index.entity(v),
@@ -1033,6 +1077,7 @@ fn check_observation<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, 
 
 fn check_observations<'a>(records: &[Record<'a>], index: &Index<'a>, errors: &mut Vec<String>) {
     let mut observations = BTreeSet::new();
+    let mut checked_surveys = BTreeSet::new();
     // A calculated observation for a single output lot cannot silently
     // aggregate executions that actually released different lots.
     let mut output_lots: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
@@ -1052,6 +1097,18 @@ fn check_observations<'a>(records: &[Record<'a>], index: &Index<'a>, errors: &mu
             errors,
         };
         check_observation(v, index, &mut check);
+        // Validate each referenced aggregate once, including in the reporting
+        // path which does not otherwise run the workforce checks.
+        if v["calculation"] == RESPONSE_RATE
+            && let [link] = rows(&v["evidence"])
+            && index.slug(link) == "engagement-survey"
+            && checked_surveys.insert(index.id(link))
+        {
+            check.require(
+                super::workforce::survey(index.get(link)),
+                "check the survey response counts and anonymity floor",
+            );
+        }
         let mut dimensions = BTreeMap::new();
         for d in rows(&v["dimensions"]) {
             check.require(
@@ -1102,6 +1159,12 @@ pub fn metric_observation_coverage<'a>(
         })
         .collect();
     let index = Index::new(&records);
+    if records
+        .iter()
+        .any(|r| r.slug == "metric-snapshot" && !eligible_snapshot(r.value, &index))
+    {
+        return Err("A survey response rate requires a linked observation instead of a snapshot.");
+    }
     let schema = schemars::schema_for!(corpospec_types::commerce::MetricObservation).to_value();
     let mut coverage: BTreeMap<&str, &str> = BTreeMap::new();
     for r in records.iter().filter(|r| r.slug == "metric-observation") {
@@ -1135,12 +1198,23 @@ pub fn metric_observation_coverage<'a>(
     Ok(coverage)
 }
 
+fn eligible_snapshot(v: &Value, index: &Index<'_>) -> bool {
+    let eligible = |row: &Value| {
+        row["value"].is_null() || index.get(&row["metric"])["calculation"] != RESPONSE_RATE
+    };
+    eligible(v) && rows(&v["values"]).iter().all(eligible)
+}
+
 fn check_snapshot<'a>(
     v: &'a Value,
     index: &Index<'a>,
     seen: &mut BTreeSet<(&'a str, &'a str)>,
     check: &mut Check<'_, '_>,
 ) {
+    check.require(
+        eligible_snapshot(v, index),
+        "a survey response rate requires a linked observation instead of a snapshot",
+    );
     if v["values"].is_array() {
         let date = text(&v["recorded_at"]);
         let period = text(&v["period"]);
@@ -1215,7 +1289,7 @@ fn evaluate<'a>(
         match r.slug {
             "metric" if !v["calculation"].is_null() => check.require(
                 v["unit"] == "percentage",
-                "production calculations require a percentage metric",
+                "checked calculations require a percentage metric",
             ),
             "location" => {
                 if !v["parent"].is_null() {
@@ -1369,6 +1443,7 @@ mod tests {
     mod credit_limits;
     mod import_scope;
     mod payments;
+    mod surveys;
 
     use super::*;
     use serde_json::json;

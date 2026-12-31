@@ -45,6 +45,9 @@ billing and observation coverage on active days and an active subscription
 in each selected entity during the policy window. Payment, revenue
 recognition and service quality remain separate reviews.
 
+The January survey participation rate is a separate workforce observation.
+The March policy cannot confirm that reading, even for the same entity.
+
 ## Select records and compare an inventory
 
 Use a complete, stable checkout. Supply a verifier-controlled policy from

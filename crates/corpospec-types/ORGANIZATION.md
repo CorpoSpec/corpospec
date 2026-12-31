@@ -26,6 +26,33 @@ leave policy or holding. One hundred basis points represent 1%.
 | Settlement | `financials/settlements/` | Account, statement reference, unit, direction, value date, outflow approval and any bank transaction link |
 | Agreement obligation | `legal/agreements/obligations/` | Agreement, owner, due date, spending ceiling, closure date and evidence |
 
+## Registration and group scope
+
+A German profile can name one local `regulatory-filing` in
+`handelsregister.incorporation_filing`. Select an approved incorporation in
+`de_handelsregister` with a filed artifact reference. The entity and filing
+must both identify Germany. The filing must resolve to the same entity as
+the profile. Match its accession number to the register number, including
+any registration number on the entity. Use the filing’s effective date
+for `first_registration`. Leave this reference absent if accession and
+register identifiers serve different purposes.
+
+Set `consolidation.members[].direct_ownership` only when one local
+`ownership-link` describes the parent’s entire direct stake in this member
+at inclusion. The holder must be the reporting parent and the owned
+entity must be the member. The interest interval includes both endpoints.
+Membership begins on `inclusion_date` and ends before `exclusion_date`.
+Overlapping memberships of this entity cannot claim the same period,
+including by alternate filenames. Later changes of interest may require
+separate records.
+
+Where supplied, the minority percentage and the parent’s economic
+interest must add to 100% in exact basis points. Voting rights may differ.
+Leave the reference absent for indirect holdings or multiple ownership
+paths. Neither the consolidation method nor the existence of control
+follows from this comparison. Use [separate group books](../corpospec-ontology/CONSOLIDATION.md)
+to check currencies and eliminations.
+
 ## Two examples
 
 **ACME** records [the parent's direct interest](../../examples/acme/entity/ownership/eu-subsidiary.yaml)

@@ -132,7 +132,7 @@ pub struct MetricDefinition {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub formula: Option<String>,
     /// If set, every linked observation must declare and reproduce this
-    /// calculation from its source executions. The formula stays descriptive.
+    /// calculation from its source records. The formula stays descriptive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calculation: Option<crate::commerce::YieldCalculation>,
     pub unit: MetricUnit,

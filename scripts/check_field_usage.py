@@ -21,12 +21,12 @@ from check_companies import COMPANIES, ROOT, require
 
 
 REVIEWED = dict(
-    schemas=198, records=991, paths=4822, paths_required=1805, paths_conditional=1008,
-    paths_optional=2009, unused=1154, unused_required=2, unused_required_explicit_empty=2,
+    schemas=198, records=993, paths=4824, paths_required=1805, paths_conditional=1008,
+    paths_optional=2011, unused=1154, unused_required=2, unused_required_explicit_empty=2,
     unused_conditional=229, unused_conditional_no_active_owner=229,
     unused_optional=923, unused_typed_custom_paths=284,
     unused_explicit_empty=42, unused_no_active_owner=571, unused_omitted_in_active_owner=541,
-    enum_sites=565, literals=3650, unused_literals=2700,
+    enum_sites=565, literals=3652, unused_literals=2700,
     object_sites=15, object_arms=87, unused_object_arms=61,
 )
 # Each location counts once. Repeating MarketUnit at three locations does

@@ -185,6 +185,10 @@ enum Commands {
         #[arg(long)]
         as_of: Option<String>,
 
+        /// Warn on known scopes older than the metric cadence. Requires an explicit review day
+        #[arg(long, requires = "as_of")]
+        metric_freshness: bool,
+
         /// Return a nonzero exit status after reporting consistency errors
         #[arg(long)]
         deny_errors: bool,
@@ -545,8 +549,16 @@ fn main() -> ExitCode {
             root,
             corpospec_dir,
             as_of,
+            metric_freshness,
             deny_errors,
-        } => cmd::consistency::run(&root, &corpospec_dir, as_of, deny_errors, format),
+        } => cmd::consistency::run(
+            &root,
+            &corpospec_dir,
+            as_of,
+            metric_freshness,
+            deny_errors,
+            format,
+        ),
 
         Commands::Divergence {
             root,

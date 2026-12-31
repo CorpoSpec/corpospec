@@ -83,7 +83,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/digital-product.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/digital-product.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "A creator-built digital product sold to the audience.",

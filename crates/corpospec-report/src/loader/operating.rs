@@ -14,6 +14,8 @@ type OperatingRecords = BTreeMap<&'static str, Vec<Value>>;
 // expressly linked records, never their complete legacy or extension data.
 const PROJECTED: &[&str] = &[
     "manifest",
+    "jurisdiction-de",
+    "consolidation",
     "brand-foundation",
     "option-plan",
     "legal-action-item",
@@ -39,6 +41,26 @@ fn select(doc: &Value, fields: &[&str]) -> Map<String, Value> {
 fn projection(slug: &str, doc: &Value) -> Option<Value> {
     let (links, context): (&[&str], &[&str]) = match slug {
         "manifest" => (&["operating_model"], &["created"]),
+        "jurisdiction-de" => {
+            let register = &doc["handelsregister"];
+            return register["incorporation_filing"].is_string().then(||json!({
+                "id":doc["id"], "entity":doc["entity"],
+                "handelsregister":select(register, &["first_registration","incorporation_filing"]),
+            }));
+        }
+        "consolidation" => {
+            let members: Vec<_> = doc["members"]
+                .as_array()?
+                .iter()
+                .filter(|m| m["direct_ownership"].is_string())
+                .map(|m| select(m, &["entity", "direct_ownership", "inclusion_date"]))
+                .collect();
+            return (!members.is_empty()).then(|| {
+                json!({
+                    "id":doc["id"],"parent":doc["parent"],"members":members
+                })
+            });
+        }
         "brand-foundation" => (
             &[
                 "colors_ref",
@@ -137,6 +159,12 @@ pub(crate) fn operating_records(root: &Path, period: Option<&str>) -> Result<Ope
         ReportError::msg("Cannot read data-room records. Run corpospec validate on this company.")
     })?;
     let mut result = registers::project(&snapshot, window.as_ref())?;
+    // Do not expose a participation rate below the anonymity floor when
+    // this appendix is requested on its own, without the metrics section.
+    if snapshot.has_survey_metrics() || snapshot.documents.contains_key("engagement-survey") {
+        corpospec_validate::layers::metric_observation_coverage(snapshot.records())
+            .map_err(ReportError::msg)?;
+    }
     for spec in published_roots().filter(|r| r.is_operating_record() || PROJECTED.contains(&r.slug))
     {
         if snapshot.inventory.roots[spec.slug].invalid > 0 {
@@ -157,6 +185,13 @@ pub(crate) fn operating_records(root: &Path, period: Option<&str>) -> Result<Ope
             for doc in &mut docs {
                 if let Some(fields) = doc.as_object_mut() {
                     fields.remove("custom");
+                    if spec.slug == "metric-observation"
+                        && fields
+                            .get("calculation")
+                            .is_some_and(|c| c == "survey_response_rate")
+                    {
+                        fields.remove("evidence");
+                    }
                 }
             }
         }
@@ -214,6 +249,11 @@ fn in_window(slug: &str, v: &mut Value, lo: &str, hi: &str) -> bool {
     };
     match slug {
         "manifest" => v["created"].as_str().is_some_and(|day| day <= hi),
+        "jurisdiction-de" => during(&v["handelsregister"]["first_registration"]),
+        "consolidation" => v["members"].as_array_mut().is_some_and(|members| {
+            members.retain(|m| during(&m["inclusion_date"]));
+            !members.is_empty()
+        }),
         "brand-foundation" => true,
         "option-plan" => v["effective_from"].as_str().is_some_and(|day| day <= hi),
         "legal-action-item" => v["due_date"].is_null() || during(&v["due_date"]),

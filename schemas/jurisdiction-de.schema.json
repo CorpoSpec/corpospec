@@ -134,6 +134,20 @@
             }
           ]
         },
+        "incorporation_filing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Local approved incorporation filing for this register number and first entry date.",
+          "x-corpospec-ref": [
+            "regulatory-filing"
+          ]
+        },
         "number": {
           "type": "string"
         }
@@ -245,7 +259,7 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/jurisdiction-de.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/jurisdiction-de.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "German UG/GmbH jurisdiction profile.",

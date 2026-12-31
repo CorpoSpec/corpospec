@@ -124,12 +124,25 @@ impl EngagementSurvey {
         }
     }
 
-    /// Whether all cohort results respect the anonymity floor (no
-    /// cohort < floor reported).
+    /// Check the declared floor and feasible counts for each disclosed
+    /// score, cohort and question. Overlapping cohorts are independent.
+    /// This count check alone cannot establish anonymity.
     pub fn respects_anonymity_floor(&self) -> bool {
-        self.cohort_results
-            .iter()
-            .all(|c| c.response_count >= self.anonymity_floor)
+        let floor = self.anonymity_floor;
+        let responses = self.response_count;
+        floor > 0
+            && (0..=self.population_size).contains(&responses)
+            && (self.enps.is_none() || responses >= floor)
+            && self.cohort_results.iter().all(|cohort| {
+                let n = cohort.response_count;
+                cohort.size <= self.population_size
+                    && (floor..=cohort.size.min(responses)).contains(&n)
+                    && responses - n <= self.population_size - cohort.size
+                    && cohort
+                        .question_rollups
+                        .iter()
+                        .all(|q| (floor..=n).contains(&q.n))
+            })
     }
 }
 
@@ -178,6 +191,39 @@ mod tests {
     #[test]
     fn respects_anonymity_floor() {
         let s = sample_survey();
+        assert!(s.respects_anonymity_floor());
+    }
+
+    #[test]
+    fn a_large_cohort_does_not_cover_a_suppressed_or_impossible_question_count() {
+        let mut s = sample_survey();
+        for (answers, valid) in [(0, false), (4, false), (5, true), (34, true), (35, false)] {
+            s.cohort_results[0].question_rollups[0].n = answers;
+            assert_eq!(s.respects_anonymity_floor(), valid);
+        }
+        s.cohort_results.clear();
+        s.response_count = 4;
+        assert!(
+            !s.respects_anonymity_floor(),
+            "a headline score is disclosed"
+        );
+        s.enps = None;
+        assert!(s.respects_anonymity_floor(), "no result is disclosed");
+        s.anonymity_floor = 0;
+        assert!(!s.respects_anonymity_floor());
+    }
+
+    #[test]
+    fn a_cohort_must_leave_room_for_every_other_response() {
+        let mut s = sample_survey();
+        s.cohort_results[0].size = 35;
+        s.cohort_results[0].question_rollups[0].n = 28;
+        s.cohort_results[0].response_count = 28;
+        assert!(
+            !s.respects_anonymity_floor(),
+            "six respondents cannot fit in five places"
+        );
+        s.cohort_results[0].response_count = 29;
         assert!(s.respects_anonymity_floor());
     }
 

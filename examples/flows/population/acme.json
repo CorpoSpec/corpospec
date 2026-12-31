@@ -141,6 +141,7 @@
     {
       "schema": "metric-observation",
       "rows": "/dimensions",
+      "empty_for": ["metrics/observations/january-response"],
       "keys": ["$/metric", "$/start", "$/end", "@/name", "@/value"],
       "values": ["$/value/units", "$/value/scale", "$/value/unit"],
       "expected": [
@@ -155,6 +156,7 @@
       "keys": ["$/id", "@"],
       "expected": [
         ["metrics/observations/havel-druck-march", "integrations/runs/havel-druck-march"],
+        ["metrics/observations/january-response", "people/engagement/january-handoffs"],
         ["metrics/observations/mur-atelier-march", "integrations/runs/mur-atelier-march"],
         ["metrics/observations/sihl-form-march", "integrations/runs/sihl-form-march"]
       ]

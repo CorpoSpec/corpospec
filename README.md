@@ -10,6 +10,12 @@ Markdown files and review changes in Git.
 [AI agent guide](https://corpospec.com/agents/) ·
 [Published schemas](https://corpospec.com/schemas/)
 
+This checkout targets **v0.21.0 development**. Use its local build and
+checked-in schemas together. The [example audit](PILLARS.md#what-changed-since-v0200)
+traces Berlin's incorporation, a parent's direct stake, a private survey
+response rate and two months of creator receipts. Published versions remain
+separate from this development work.
+
 ## Why Company as Code?
 
 A sales rep asks an AI agent, “Who should I call today?” The plan in SharePoint

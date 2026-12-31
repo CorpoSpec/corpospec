@@ -105,7 +105,7 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/product-platform-config.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/product-platform-config.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Per-platform launch configuration — splash colour, adaptive icon set, URL\nscheme, deep links, and universal links — for iOS, Android, and Web. The\nvalues that ship into Info.plist, AndroidManifest.xml, and the web app\nmanifest. Optional per platform; only platforms the product targets need\nto be filled.\n\nScope: one per product. Lives at `product/platform-config.yaml`.",

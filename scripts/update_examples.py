@@ -28,15 +28,20 @@ def refresh(check=False):
         return f"# yaml-language-server: $schema={url}"
 
     changes = {}
-    for manifest in sorted((ROOT / "examples").glob("*/manifest.yaml")):
-        for path in manifest.parent.rglob("*"):
-            if path.suffix != ".yaml" and not path.relative_to(manifest.parent).match("governance/decisions/*.md"):
+    examples = ROOT / "examples"
+    # Scenario overlays extend company records without their own manifest.
+    roots = {m.parent for m in examples.glob("*/manifest.yaml")} | {examples / "flows"}
+    for root in sorted(roots):
+        if root.is_symlink():
+            raise ValueError(f"Unexpected symlink in examples: {root}")
+        for path in root.rglob("*"):
+            if path.suffix != ".yaml" and not path.relative_to(root).match("governance/decisions/*.md"):
                 continue
             if path.is_symlink():
                 raise ValueError(f"Unexpected symlink in examples: {path}")
             original = path.read_text()
             updated = HEADER.sub(replace, original, count=1)
-            if path == manifest:
+            if path == root / "manifest.yaml":
                 updated, count = re.subn(
                     r"^(corpospec_version|schema_version): .+$",
                     rf'\1: "{version}"',

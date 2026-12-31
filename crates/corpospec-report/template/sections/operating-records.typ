@@ -66,6 +66,19 @@
     cells += row("Effective from", record.at("effective_from"))
     cells += row("Pool policy decision", record.at("pool_decision"))
   }
+  else if slug == "jurisdiction-de" {
+    let register = record.at("handelsregister")
+    cells += row("First registration", register.at("first_registration", default: none))
+    cells += row("Incorporation filing", register.at("incorporation_filing"))
+  }
+  else if slug == "consolidation" {
+    cells += row("Reporting parent", record.at("parent"))
+    for member in record.at("members") {
+      cells += row("Included entity", member.at("entity"))
+      cells += row("Inclusion date", member.at("inclusion_date"))
+      cells += row("Direct interest at inclusion", member.at("direct_ownership"))
+    }
+  }
   else if slug == "legal-action-item" {
     cells += row("Owner", record.at("owner", default: none))
     cells += row("Due", record.at("due_date", default: none))
@@ -574,6 +587,8 @@
 #let kinds = (
     ("manifest", "Operating model reference"),
     ("company-model", "Company scope"),
+    ("jurisdiction-de", "German register entry"),
+    ("consolidation", "Direct interests at inclusion"),
     ("board", "Board appointments"),
     ("ownership-link", "Ownership"),
     ("option-plan", "Option pool policy"),
