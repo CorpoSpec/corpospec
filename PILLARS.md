@@ -142,6 +142,11 @@ settles the invoice. The 106,049 reported views cover three videos and can
 include repeat viewers. Views, placements and cash have different units,
 dates and sources.
 
+[Studio's project invoices](crates/corpospec-types/COMMERCE.md#check-standalone-invoices-and-shared-deposits)
+can be reconciled without a trade order. Check that shared deposits fit the
+open invoices together, including signed refunds. A missing application or
+an ambiguous split requires a separate statement review.
+
 For coverage, a dated observation only counts once it is recorded. A reading
 cannot cite a later bank booking, meeting or other source event. Multiple
 scopes may supply readings on one date. The consistency check tests whether a

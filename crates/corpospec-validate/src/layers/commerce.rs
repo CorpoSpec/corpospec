@@ -1,4 +1,6 @@
 //! Cross-record checks for the commitments, inventory and observations in COMMERCE.md.
+mod credits;
+mod payments;
 pub mod stock;
 
 use super::foundation::Record;
@@ -488,134 +490,68 @@ fn sum_amounts(lines: &Value, field: &str) -> Option<i128> {
     })
 }
 
-fn check_invoice_totals(inv: &Value, sale: bool, check: &mut Check<'_, '_>) {
+fn check_invoice_lines(inv: &Value, check: &mut Check<'_, '_>) {
     let net = decimal(&inv["total_net"], NANO);
+    check.require(
+        net.is_some() && net == sum_amounts(&inv["lines"], "total_net"),
+        "invoice subtotal must equal the sum of line net amounts",
+    );
+    for line in rows(&inv["lines"]) {
+        check.require(
+            line["vat_rate"].as_f64().is_some_and(|rate| {
+                rate > 0.0 || (rate == 0.0 && decimal(&line["vat_amount"], NANO) == Some(0))
+            }),
+            "a zero VAT rate cannot produce tax and the rate cannot be negative",
+        );
+        let product = decimal(&line["quantity"], NANO)
+            .zip(decimal(&line["unit_price"], NANO))
+            .and_then(|(qty, price)| qty.checked_mul(price));
+        let stated = decimal(&line["total_net"], NANO).and_then(|n| n.checked_mul(NANO));
+        check.require(
+            product.is_some() && product == stated,
+            "invoice line net must equal its exact quantity times unit price",
+        );
+    }
     let vat = sum_amounts(&inv["lines"], "vat_amount");
     let gross = decimal(&inv["total_gross"], NANO);
     check.require(
         gross.is_some()
             && vat == decimal(&inv["total_vat"], NANO)
             && net.zip(vat).and_then(|(n, t)| n.checked_add(t)) == gross,
-        "linked invoice VAT must equal line tax and gross must equal net plus VAT",
+        "invoice VAT must equal line tax and gross must equal net plus VAT",
     );
-    // A supplier invoice can reach the buyer after its due date.
-    check.require(
-        !sale || text(&inv["issued_at"]) <= text(&inv["due_at"]),
-        "linked invoice due before issue",
-    );
+}
+
+fn check_invoice_totals(inv: &Value, check: &mut Check<'_, '_>) {
+    check_invoice_lines(inv, check);
     let applied = sum_amounts(&inv["payments"], "amount");
-    let withheld = if inv["withholding_tax"].is_null() {
-        Some(0)
-    } else {
-        decimal(&inv["withholding_tax"]["amount"], NANO).filter(|n| *n >= 0)
-    };
-    let payable = gross.zip(withheld).and_then(|(g, w)| g.checked_sub(w));
+    let payable = invoice_due(inv);
     check.require(
         applied
             .zip(payable)
             .is_some_and(|(paid, due)| match text(&inv["status"]) {
                 "paid" => paid == due,
                 "partially_paid" => paid > 0 && paid < due,
+                "overdue" => paid < due,
                 _ => paid <= due,
             }),
-        "linked invoice payment applications must agree with its status and payable amount",
+        "invoice payment applications must agree with its status and payable amount",
     );
 }
 
-// Group applications by canonical statement row. A single payment may cover
-// several invoices, including invoices without an order. A partial allocation
-// cannot exceed the row, and a fully reconciled group must use the whole row.
-fn check_payments<'a>(
-    records: &[Record<'a>],
-    index: &Index<'a>,
-    linked: &BTreeSet<&str>,
-    errors: &mut Vec<String>,
-) {
-    if linked.is_empty() {
-        return;
+fn invoice_due(inv: &Value) -> Option<i128> {
+    net_of_withholding(inv, decimal(&inv["total_gross"], NANO)?)
+}
+
+fn net_of_withholding(inv: &Value, gross: i128) -> Option<i128> {
+    if inv["withholding_tax"].is_null() {
+        return Some(gross);
     }
-    let mut allocations = BTreeMap::new();
-    for r in records
-        .iter()
-        .filter(|r| matches!(r.slug, "invoice-issued" | "invoice-received"))
-    {
-        for payment in rows(&r.value["payments"]) {
-            allocations
-                .entry(index.id(&payment["bank_transaction"]))
-                .or_insert_with(Vec::new)
-                .push((r, payment));
-        }
-    }
-    for (id, applications) in allocations {
-        if !applications
-            .iter()
-            .any(|(r, _)| linked.contains(text(&r.value["id"])))
-        {
-            continue;
-        }
-        let bank = index.get(&applications[0].1["bank_transaction"]);
-        let account = index.get(&bank["bank_account"]);
-        let Some(amount) = decimal(&bank["amount"], NANO) else {
-            errors.push(format!(
-                "Layer 4: {id}: expected a local bank transaction with an exact payment amount"
-            ));
-            continue;
-        };
-        let complete = bank["reconciliation_status"] == "reconciled";
-        let targets: BTreeSet<_> = rows(&bank["reconciled_to"])
-            .iter()
-            .map(|t| index.id(t))
-            .collect();
-        let mut comparable = BTreeSet::new();
-        let mut total = Some(0_i128);
-        for (r, payment) in applications {
-            let inv = r.value;
-            let key = text(&inv["id"]);
-            let mut check = Check {
-                path: r.path,
-                errors,
-            };
-            let direction_ok = if r.slug == "invoice-issued" {
-                amount > 0
-            } else {
-                amount < 0
-            };
-            check.require(
-                direction_ok && index.same(&inv["entity"], &account["entity"])
-                    && (!complete || targets.contains(key)),
-                "invoice payment direction, entity or reconciliation target disagrees with its bank transaction",
-            );
-            let applied = decimal(&payment["amount"], NANO).filter(|n| *n > 0);
-            check.require(
-                applied.is_some(),
-                "invoice application requires a positive amount",
-            );
-            if inv["currency"] == bank["currency"] {
-                total = total.zip(applied).and_then(|(t, a)| t.checked_add(a));
-                comparable.insert(key);
-            } else {
-                check.require(
-                    payment["fx_rate"].as_f64().is_some_and(|rate| rate > 0.0),
-                    "cross-currency invoice application requires a positive exchange rate",
-                );
-            }
-        }
-        let exact = complete && comparable == targets;
-        if !total
-            .zip(amount.checked_abs())
-            .is_some_and(|(used, available)| {
-                if exact {
-                    used == available
-                } else {
-                    used <= available
-                }
-            })
-        {
-            errors.push(format!(
-                "Layer 4: {id}: invoice allocations disagree with available bank amount"
-            ));
-        }
-    }
+    let tax = &inv["withholding_tax"];
+    let rate = decimal(&tax["rate_pct"], NANO).filter(|n| (0..=100 * NANO).contains(n))?;
+    let withheld = decimal(&tax["amount"], NANO)
+        .filter(|n| *n >= 0 && *n <= gross && (rate > 0 || *n == 0))?;
+    gross.checked_sub(withheld)
 }
 
 fn check_order<'a>(
@@ -636,7 +572,12 @@ fn check_order<'a>(
     let has_invoice = !v["invoice"].is_null();
     let lines = rows(&v["lines"]);
     if has_invoice {
-        check_invoice_totals(inv, sale, check);
+        check_invoice_totals(inv, check);
+        // A supplier invoice can reach the buyer after its due date.
+        check.require(
+            !sale || text(&inv["issued_at"]) <= text(&inv["due_at"]),
+            "linked invoice due before issue",
+        );
         let party = if sale { "customer" } else { "vendor" };
         let date = if sale { "issued_at" } else { "received_at" };
         check.require(
@@ -1313,12 +1254,15 @@ fn evaluate<'a>(
             );
         }
     }
-    check_payments(records, &index, &invoices, errors);
+    payments::check_payments(records, &index, &invoices, errors);
     graph.check(errors);
 }
 
 #[cfg(test)]
 mod tests {
+    mod credit_limits;
+    mod payments;
+
     use super::*;
     use serde_json::json;
     use std::{fs, path::Path};

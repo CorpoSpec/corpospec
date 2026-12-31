@@ -92,6 +92,52 @@ in the same currency, their sum must equal the receipt. For a foreign
 payment provide a positive `fx_rate`. Conversion, fees and settlement
 differences still need independent reconciliation.
 
+### Check standalone invoices and shared deposits
+
+An invoice can exist without a trade order. Issued invoices outside draft
+status need distinct numbers within each issuing entity. A local statement
+must identify an invoice or journal unambiguously. A directory cannot stand
+in for an entry. For example, Studio records its
+[appointment](../../examples/studio/legal/contracts/mill-house.yaml),
+[survey invoice](../../examples/studio/financials/subledger/invoices-issued/mill-survey.yaml)
+and [receipt](../../examples/studio/financials/subledger/bank-transactions/mill-survey.yaml)
+separately. Run `corpospec validate . --corpospec-dir examples/studio --layer 4`.
+Once a non-draft invoice lists payments or a reconciled statement names it,
+check the line totals, tax, gross and withholding. The line net must equal
+the exact quantity times the unit price. A source that rounds fractional
+line extensions needs an explicit adjustment before it can be reconciled.
+The validator checks status against stated applications. A standalone
+invoice marked paid with no payment details is still an assertion. It does
+not prove a bank receipt.
+
+Check both directions. A bank statement cannot assign a second receipt to
+an invoice already covered elsewhere. Where several reconciled deposits
+share invoices, the remaining balances must admit a joint allocation. With
+USD 24,000 and USD 38,400 open, three deposits of USD 20,800 can fit exactly.
+Adding a cent to one deposit fails even when every deposit fits either
+invoice by itself. The validator checks feasibility without assigning a
+specific split to the books.
+
+Prefer signed refunds on credit notes. An unsigned legacy payment may
+reflect the original charge or a refund. Keep both possibilities within
+the available credit. On a dedicated transaction the sign of the bank entry
+determines which leg it covers. For a negative invoice with only signed
+refunds, check status against those refunds. An additional bank-side claim
+can explain a missing application. An original payment mixed with refunds
+can leave the status unresolved.
+
+For up to eight ambiguous same-currency applications across statements
+sharing outstanding balances, try every direction and test the remaining
+balances together. This covers two equal credits that might offset in one
+statement but have already been refunded elsewhere. Larger sets use
+necessary bounds and directions forced by individual statements. They may
+still need an explicit split. Incomplete imports, unallocated journals and
+foreign receipts can also leave the result undetermined. Keep bank links
+local to the company. A successful validation does not certify the existence
+of a payment or settle an FX difference.
+
+### Record delivery
+
 Use separate executions for partial receipts or deliveries. An open order can
 be partially fulfilled. All lines must be satisfied for `fulfilled`, and none
 can be satisfied for `cancelled`. The due date is a commitment, so a late
