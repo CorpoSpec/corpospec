@@ -223,8 +223,10 @@ pub(crate) fn validate(parsed: &[(PathBuf, Value)], dir: &Path, errors: &mut Vec
         }
     }
     // Cross-record rules.
+    super::associations::validate(&records, errors);
     super::capital::validate(&records, errors);
     super::commerce::validate(&records, errors);
+    super::demand::validate(&records, errors);
     super::organization::validate(&records, errors);
     super::stewardship::validate(&records, errors);
     super::workforce::validate(&records, errors);

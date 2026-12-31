@@ -21,6 +21,13 @@ fn company() -> TempDir {
         dir.path().join("manifest.yaml"),
     )
     .unwrap();
+    // The sample manifest links to its scope review. Keep that pair separate
+    // from the records under test, with no synthetic links to them.
+    write(
+        &dir,
+        "governance/model.yaml",
+        "id: governance/model\nas_of: '2026-05-01'\npillars:\n  - {pillar: creator, mode: planned, rationale: Review after launch.}\n",
+    );
     dir
 }
 
@@ -62,6 +69,113 @@ fn report(dir: &Path, args: &[&str], status: i32) -> Value {
 }
 
 #[test]
+fn each_record_needs_one_distinct_neighbour_only_when_requested() {
+    let dir = company();
+    role(&dir, "manager", "org/chief", None);
+    role(&dir, "lead", "org/team-lead", Some("org/chief"));
+    // Two separate pairs are sufficient. There need not be a route from
+    // governance/model to the manager, who has only an incoming edge.
+    let valid = report(dir.path(), &["--require-connected"], 0);
+    assert_eq!(valid["isolated"], json!([]));
+    assert_eq!(valid["links"].as_array().unwrap().len(), 2);
+
+    // A reference to the record's own alias does not create another record.
+    role(&dir, "self", "org/self", Some("org/self"));
+    role(
+        &dir,
+        "self-path",
+        "org/self-two",
+        Some("people/roles/self-path"),
+    );
+    role(&dir, "standalone", "org/standalone", None);
+    role(&dir, "local", "org/local", Some("vendor/private-marker"));
+    write(&dir, "local/extension.yaml", "id: vendor/private-marker\n");
+    let normal = report(dir.path(), &["--check"], 0);
+    assert_eq!(
+        normal["isolated"],
+        json!([
+            "people/roles/local.yaml",
+            "people/roles/self-path.yaml",
+            "people/roles/self.yaml",
+            "people/roles/standalone.yaml"
+        ])
+    );
+    assert_eq!(normal["broken"], 0);
+    assert_eq!(normal["boundaries"][0]["kind"], "local");
+    for args in [
+        vec!["--require-connected"],
+        vec!["--check", "--require-connected"],
+    ] {
+        assert_eq!(report(dir.path(), &args, 1), normal);
+    }
+
+    // A reverse edge elsewhere in the company prevents a false positive
+    // even when a direction filter hides it from this private export.
+    let scoped = report(
+        dir.path(),
+        &["--from", "org/chief", "--direction", "outgoing"],
+        0,
+    );
+    assert_eq!(scoped["links"], json!([]));
+    assert_eq!(scoped["isolated"], json!([]));
+    let single = report(dir.path(), &["--from", "org/self"], 0);
+    assert_eq!(single["isolated"], json!(["people/roles/self.yaml"]));
+    assert!(!single.to_string().contains("standalone"));
+}
+
+#[test]
+fn requiring_every_record_also_rejects_broken_fields_and_scoped_checks() {
+    let dir = company();
+    role(&dir, "source", "org/source", Some("org/target"));
+    role(&dir, "target", "org/target", Some("absent/private-marker"));
+    let broken = report(dir.path(), &["--require-connected"], 1);
+    assert_eq!(broken["isolated"], json!([]));
+    assert_eq!(broken["broken"], 1);
+    let output = dir.path().join("partial.html");
+    cli(dir.path())
+        .args([
+            "--from",
+            "org/source",
+            "--to",
+            "org/target",
+            "--require-connected",
+            "--html",
+        ])
+        .arg(&output)
+        .assert()
+        .code(2)
+        .stdout("");
+    assert!(!output.exists());
+}
+
+#[test]
+fn failing_gate_writes_the_same_private_list_in_html_json_and_text() {
+    let dir = company();
+    role(&dir, "missing-link", "org/private-marker", None);
+    let path = dir.path().join("isolated.html");
+    let out = cli(dir.path())
+        .args(["--require-connected", "--html"])
+        .arg(&path)
+        .assert()
+        .code(1);
+    let text = String::from_utf8_lossy(&out.get_output().stdout);
+    assert!(text.contains("1 isolated") && text.contains("people/roles/missing-link.yaml"));
+    assert!(!text.contains("private-marker"));
+    let body = fs::read_to_string(path).unwrap();
+    let data = body
+        .split_once(r#"<script type="application/json" id="data">"#)
+        .unwrap()
+        .1
+        .split_once("</script>")
+        .unwrap()
+        .0;
+    let embedded: Value = serde_json::from_str(data).unwrap();
+    assert_eq!(embedded, report(dir.path(), &["--require-connected"], 1));
+    assert!(body.contains(r#"id="isolated""#) && body.contains("Isolated records"));
+    assert!(!body.contains("private-marker"));
+}
+
+#[test]
 fn forge_traces_a_product_to_its_market_and_retains_source_fields_in_reverse() {
     let dir = examples().join("forge");
     let start = "operations/stock-movements/release.yaml";
@@ -99,6 +213,7 @@ fn forge_traces_a_product_to_its_market_and_retains_source_fields_in_reverse() {
     assert_eq!(short["records"].as_array().unwrap().len(), 2);
     assert!(short["scope"]["route"].is_null());
     assert_eq!(short["links"], json!([]));
+    assert_eq!(short["isolated"], json!([]));
 }
 
 #[test]
@@ -273,6 +388,16 @@ fn mixed_changelog_references_share_a_typed_edge_but_artifacts_remain_opaque() {
             .any(|b| b["field"] == "changelog[2].source_ref" && b["kind"] == "wrong_type")
     );
     assert!(!result.to_string().contains("local/hidden"));
+    // The artifact pointer remains opaque even when its value is the exact ID
+    // of an otherwise isolated, registered role.
+    role(&dir, "opaque", "org/opaque", None);
+    doc["artefact_ref"] = json!("org/opaque");
+    write(&dir, release, doc.to_string());
+    let all = report(dir.path(), &[], 0);
+    assert_eq!(
+        all["isolated"],
+        json!(["people/roles/a.yaml", "people/roles/opaque.yaml"])
+    );
 }
 
 #[test]

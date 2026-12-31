@@ -391,6 +391,16 @@
         "null"
       ]
     },
+    "icps": {
+      "description": "Customer profiles covered by the estimate. When linked, the model\nmust be dated on or after each distinct profile snapshot.",
+      "items": {
+        "$ref": "#/$defs/PathRef"
+      },
+      "type": "array",
+      "x-corpospec-ref": [
+        "icp"
+      ]
+    },
     "id": {
       "$ref": "#/$defs/PathRef",
       "x-corpospec-ref": [

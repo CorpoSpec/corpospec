@@ -153,9 +153,7 @@ fn main() -> ExitCode {
             } else {
                 print!("{}", report.text());
             }
-            if options.check {
-                report.enforce()?;
-            }
+            options.enforce(&report)?;
             Ok(())
         }),
         Some(CliCommand::TrialBalance { options, json }) => options.run().and_then(|report| {

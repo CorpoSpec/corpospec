@@ -29,6 +29,9 @@ pub struct Options {
     /// Require at least one typed connection, no broken references in scope and a requested route
     #[arg(long)]
     pub check: bool,
+    /// Run --check and require every registered file to have an incoming or outgoing typed link
+    #[arg(long, conflicts_with = "from")]
+    require_connected: bool,
     /// Write a new private offline explorer containing filenames and field names
     #[arg(long)]
     html: Option<PathBuf>,
@@ -112,6 +115,8 @@ pub struct Report {
     pub typed_fields: usize,
     pub boundaries: Vec<Boundary>,
     pub broken: usize,
+    /// Visible files with no incoming or outgoing typed edge in the whole company.
+    pub isolated: Vec<String>,
 }
 
 impl Report {
@@ -138,6 +143,27 @@ impl Report {
 }
 
 impl Options {
+    /// Apply the requested checks after presenting the report, including on failure.
+    pub fn enforce(&self, report: &Report) -> Result<()> {
+        if self.check || self.require_connected {
+            report.enforce()?;
+        }
+        if self.require_connected {
+            ensure!(report.scope.is_none(), "Check all records without --from.");
+            ensure!(
+                report.isolated.is_empty(),
+                "Review {} isolated {} without a typed connection to another record.",
+                report.isolated.len(),
+                if report.isolated.len() == 1 {
+                    "file"
+                } else {
+                    "files"
+                }
+            );
+        }
+        Ok(())
+    }
+
     pub fn run(&self) -> Result<Report> {
         let snapshot = Snapshot::load(&self.root.join(&self.corpospec_dir))?;
         let graph = graph::Graph::index(&snapshot)?;

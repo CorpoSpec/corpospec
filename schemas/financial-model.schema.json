@@ -493,6 +493,33 @@
       ],
       "type": "object"
     },
+    "Money": {
+      "additionalProperties": false,
+      "description": "Signed amount in the stated currency. A minor value of 125 at scale 2\ndenotes 1.25. Equal currency codes alone do not imply equal scales.",
+      "properties": {
+        "currency": {
+          "$ref": "#/$defs/IsoCurrency"
+        },
+        "minor": {
+          "format": "int64",
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "scale": {
+          "format": "uint8",
+          "maximum": 9,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "minor",
+        "currency",
+        "scale"
+      ],
+      "type": "object"
+    },
     "MonthlyRecurringExpensesPostGmbh": {
       "description": "Monthly recurring expenses after GmbH formation.\n\nEach field is a monthly amount in the model's declared `currency`.\nFields suffixed `_per_user` or `_per_employee` are unit costs, not\ntotals. Fields suffixed `_amortized` represent annual costs expressed\nas a monthly equivalent (annual / 12).",
       "properties": {
@@ -818,6 +845,26 @@
       ],
       "type": "string"
     },
+    "RevenueStreamAmount": {
+      "additionalProperties": false,
+      "description": "One full monthly contribution from a local revenue stream. The amount\nuses the model's currency and must match that stream's dated observation\nexactly, including zero and any signed adjustments. No FX or proration.",
+      "properties": {
+        "amount": {
+          "$ref": "#/$defs/Money"
+        },
+        "stream": {
+          "$ref": "#/$defs/PathRef",
+          "x-corpospec-ref": [
+            "revenue-stream"
+          ]
+        }
+      },
+      "required": [
+        "stream",
+        "amount"
+      ],
+      "type": "object"
+    },
     "ValuationCapRange": {
       "description": "Valuation cap range for a Wandeldarlehen / convertible.\n\nBoth bounds are monetary amounts in the enclosing\n`WandeldarlehenScenarios.currency`. `min <= max` is expected but not\nenforced by JSON Schema.",
       "properties": {
@@ -1011,6 +1058,17 @@
     },
     "period": {
       "$ref": "#/$defs/Period"
+    },
+    "revenue_breakdown": {
+      "description": "Optional complete explanation of income_statement.revenue for a\nsingle calendar month. List each contributing stream once. Declared\namounts and the source rows must use the same accounting basis as\nthe statement. A stream without an owner link is attributed here\nby the reporting entity, without inferring a channel or product.",
+      "items": {
+        "$ref": "#/$defs/RevenueStreamAmount"
+      },
+      "minItems": 1,
+      "type": [
+        "array",
+        "null"
+      ]
     }
   },
   "required": [

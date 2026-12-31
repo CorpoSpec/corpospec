@@ -179,6 +179,7 @@ mod tests {
                 created: IsoDate("2026-03-10".to_string()),
                 schema_version: Semver("0.1.0".to_string()),
                 pillars: vec![],
+                operating_model: None,
                 connected_repos: Vec::new(),
             },
             entities: vec![],
@@ -230,6 +231,7 @@ mod tests {
                     },
                     entity: PathRef("entity/company".to_string()),
                     currency: IsoCurrency("EUR".to_string()),
+                    revenue_breakdown: None,
                     income_statement: Some(IncomeStatement {
                         revenue: 0.0,
                         cost_of_revenue: 0.0,
@@ -330,6 +332,7 @@ mod tests {
             },
             entity: PathRef("entity/company".to_string()),
             currency: IsoCurrency("EUR".to_string()),
+            revenue_breakdown: None,
             income_statement: Some(IncomeStatement {
                 revenue: 5_000.0,
                 cost_of_revenue: 0.0,

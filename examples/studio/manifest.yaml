@@ -3,6 +3,7 @@ corpospec_version: "0.20.0"
 schema_version: "0.20.0"
 company_id: studio
 created: "2025-11-12"
+operating_model: governance/model
 pillars:
   - entity
   - people

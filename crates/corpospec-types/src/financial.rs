@@ -142,6 +142,19 @@ pub struct CashFlow {
     pub net_change: Option<f64>,
 }
 
+/// One full monthly contribution from a local revenue stream. The amount
+/// uses the model's currency and must match that stream's dated observation
+/// exactly, including zero and any signed adjustments. No FX or proration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct RevenueStreamAmount {
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["revenue-stream"])))]
+    pub stream: PathRef,
+    pub amount: crate::foundation::Money,
+}
+
 /// Period financial data with concept names aligned to XBRL US-GAAP taxonomy.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -157,6 +170,14 @@ pub struct FinancialModel {
     pub currency: IsoCurrency,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub income_statement: Option<IncomeStatement>,
+    /// Optional complete explanation of income_statement.revenue for a
+    /// single calendar month. List each contributing stream once. Declared
+    /// amounts and the source rows must use the same accounting basis as
+    /// the statement. A stream without an owner link is attributed here
+    /// by the reporting entity, without inferring a channel or product.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
+    pub revenue_breakdown: Option<Vec<RevenueStreamAmount>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub balance_sheet: Option<BalanceSheet>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -636,6 +657,28 @@ pub struct BankAccountRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn optional_stream_breakdown_preserves_exact_coefficients() {
+        let mut input = serde_json::json!({
+            "id": "financials/actuals/2028-02",
+            "period": {"type":"duration", "start":"2028-02-01", "end":"2028-02-29"},
+            "entity":"entity/company", "currency":"USD"
+        });
+        let legacy: FinancialModel = serde_json::from_value(input.clone()).unwrap();
+        assert_eq!(serde_json::to_value(legacy).unwrap(), input);
+        input["income_statement"] = serde_json::json!({
+            "revenue": 0.1, "cost_of_revenue": 0.0, "operating_expenses": {}, "net_income": 0.1
+        });
+        input["revenue_breakdown"] = serde_json::json!([{
+            "stream": "creator/revenue-streams/shop",
+            "amount":{"minor":10, "scale":2, "currency":"USD"}
+        }]);
+        let declared: FinancialModel = serde_json::from_value(input.clone()).unwrap();
+        assert_eq!(serde_json::to_value(declared).unwrap(), input);
+        input["revenue_breakdown"][0]["weight"] = serde_json::json!(0.5);
+        assert!(serde_json::from_value::<FinancialModel>(input).is_err());
+    }
 
     #[test]
     fn additional_model_fields_survive_the_first_typed_read() {

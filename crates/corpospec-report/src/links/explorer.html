@@ -30,7 +30,7 @@ a{display:block;color:var(--ink);text-decoration:none;padding:11px 12px;border-r
 a[aria-current]{background:var(--wash);box-shadow:inset 4px 0 var(--teal)}
 a:focus-visible{outline-offset:-3px}
 #count,small,footer,article p,#file,.hint{color:var(--muted);font-size:.86rem}
-#count{margin:4px 0 8px}#index{max-height:calc(100dvh - 245px);min-height:150px;overflow:auto;scrollbar-gutter:stable;border-top:1px solid var(--line)}
+#count{margin:4px 0 8px}#index{max-height:calc(100dvh - 255px);min-height:130px;overflow:auto;scrollbar-gutter:stable;border-top:1px solid var(--line)}
 #index a{border-bottom:1px solid var(--line);border-radius:0}
 b,small,code{display:block;overflow-wrap:anywhere;white-space:normal}
 b{font-size:.94rem;font-weight:620}code,#file{font: .84rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
@@ -38,6 +38,9 @@ article{overflow:hidden}
 .heading{padding:20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .heading>div{min-width:0}.hint{overflow-wrap:anywhere}#title{overflow-wrap:anywhere;margin:3px 0 5px}
 #kind{font-weight:640;color:var(--teal)}
+#notice{margin:0 18px 18px;padding:12px 14px;border-left:3px solid var(--teal);background:var(--paper);overflow-wrap:anywhere}
+#notice.isolated{border-left-color:var(--warn)}
+#notice strong{display:block;margin-bottom:3px}
 .columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line)}
 .columns section+section{border-left:1px solid var(--line)}
 section{padding:18px}section p{margin:3px 0 12px}
@@ -64,6 +67,7 @@ footer{padding-top:0}noscript{display:block;padding:20px}
   .boundary{grid-template-columns:1fr}
   dt{font-size:.68rem}dd{font-size:19px}
 }
+@media(max-width:375px){dl{display:grid;grid-template-columns:repeat(3,1fr);width:100%;gap:8px}}
 @media(prefers-color-scheme:dark){
   :root{color-scheme:dark;--ink:#e0efed;--muted:#b3cbc9;--line:#395353;--teal:#95eac6;--wash:#173e37;--paper:#0e1e21;--sheet:#14292e;--warn:#ffbc7b;--focus:#ffab68}
 }
@@ -83,6 +87,7 @@ footer{padding-top:0}noscript{display:block;padding:20px}
 <div><dt>Connections</dt><dd id="pairs"></dd></div>
 <div><dt>Fields</dt><dd id="fields"></dd></div>
 <div><dt>Broken</dt><dd id="broken"></dd></div>
+<div><dt>Isolated</dt><dd id="isolated"></dd></div>
 </dl>
 </div></header>
 <noscript>Enable local JavaScript to explore this report, or use the text output of corpospec report links.</noscript>
@@ -95,7 +100,7 @@ footer{padding-top:0}noscript{display:block;padding:20px}
 <option value="all">All records</option>
 <option value="broken">Broken references</option>
 <option value="boundary">Evidence boundaries</option>
-<option value="alone">No typed connections</option>
+<option value="alone" id="alone">Isolated records</option>
 </select>
 <p id="count" role="status"></p><nav aria-label="Matching records" id="index"></nav>
 </aside>
@@ -104,6 +109,7 @@ footer{padding-top:0}noscript{display:block;padding:20px}
 <div><p id="kind"></p><h2 id="title" tabindex="-1"></h2><div id="file"></div></div>
 <button id="reset" type="button">Return to start</button>
 </div>
+<div id="notice" hidden><strong id="notice-title"></strong><p id="notice-text"></p></div>
 <div class="columns">
 <section><h3 id="out-title"></h3><p>Fields on this record point to these files.</p><div id="out"></div></section>
 <section><h3 id="in-title"></h3><p>Fields on these files point here.</p><div id="in"></div></section>
@@ -115,12 +121,13 @@ footer{padding-top:0}noscript{display:block;padding:20px}
 </section>
 </article>
 </main>
-<footer>Arrows follow declared references. A link alone cannot establish cause, prove an event or confirm payment. This private snapshot contains filenames and field names. It makes no network requests.</footer>
+<footer>Arrows follow declared references. An isolated record has no typed link to or from another record in this company. A link alone cannot establish cause, prove an event or confirm payment. This private snapshot contains filenames and field names. It makes no network requests.</footer>
 <script type="application/json" id="data"><!--DATA--></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
 const report=JSON.parse($("data").textContent);
+const isolated=new Set(report.isolated);
 const names={
   artifact:"Artifact pointer",local:"Company-specific file",external:"External reference",
   missing:"Missing target",wrong_type:"Wrong type",invalid_reference:"Malformed reference",
@@ -158,10 +165,12 @@ $("total").textContent=rows.length;
 $("pairs").textContent=report.links.length;
 $("fields").textContent=report.typed_fields;
 $("broken").textContent=report.broken;
+$("isolated").textContent=isolated.size;
+$("alone").textContent="Isolated records ("+isolated.size+")";
 if(scope){
   $("route").hidden=false;
   $("scope").textContent=scope.to?(scope.route?"Shortest route · "+plural(scope.route.length-1,"step"):"No route found"):"Selected neighbourhood";
-  $("limits").textContent="From "+scope.from+(scope.to?" to "+scope.to:"")+" · "+scope.direction+" · maximum "+plural(scope.depth,"step")+". Counts and connections are limited to this selection.";
+  $("limits").textContent="From "+scope.from+(scope.to?" to "+scope.to:"")+" · "+scope.direction+" · maximum "+plural(scope.depth,"step")+". Counts cover this selection. Isolation is checked against the entire company.";
   if(scope.route) scope.route.forEach((path,i)=>{
     const r=lookup.get(path);
     if(i>0) $("trail").append(node("span",r.in.some(l=>l.source===scope.route[i-1])?"→":"←"));
@@ -172,20 +181,25 @@ function list(){
   const q=$("search").value.trim().toLowerCase(), filter=$("filter").value;
   const items=rows.filter(r=>{
     if(filter==="broken"&&!r.stop.some(broken)) return false;
-    if(filter==="alone"&&size(r)) return false;
+    if(filter==="alone"&&!isolated.has(r.path)) return false;
     if(filter==="boundary"&&!r.stop.length) return false;
     return !q||r.path.toLowerCase().includes(q)||r.schema.includes(q)
       ||r.out.some(l=>l.fields.some(f=>f.toLowerCase().includes(q)))
       ||r.stop.some(b=>b.field.toLowerCase().includes(q));
   });
   const nav=$("index");nav.replaceChildren();
-  $("count").textContent=items.length?items.length+" of "+rows.length+" records":"No match. Change the search or filter.";
+  $("count").textContent=items.length?items.length+" of "+rows.length+" records":
+    filter==="alone"&&!isolated.size?"No isolated records in this view.":"No match. Change the search or filter.";
+  $("reset").disabled=active===first&&filter==="all"&&!q;
   let i=0;
   function more(){
     const end=Math.min(items.length,i+100);
     while(i<end) {
       const row=items[i++], a=anchor(row);
-      a.append(node("small",plural(size(row),"connection")+(row.stop.some(broken)?" · broken reference":"")));
+      const state=isolated.has(row.path)?"Isolated":size(row)?plural(size(row),"connection"):"Connected outside this view";
+      const summary=node("small",state+(row.stop.some(broken)?" · broken reference":""));
+      if(isolated.has(row.path)||row.stop.some(broken)) summary.className="warn";
+      a.append(summary);
       nav.append(a);
     }
     if(i<items.length){
@@ -204,7 +218,14 @@ function show(focus){
   $("title").textContent=label(active);
   $("file").textContent=active.path;
   $("kind").textContent=active.schema;
-  $("reset").disabled=active===first;
+  $("reset").disabled=active===first&&$("filter").value==="all"&&!$("search").value.trim();
+  const alone=isolated.has(active.path);
+  $("notice").hidden=size(active)>0;
+  $("notice").classList.toggle("isolated",alone);
+  $("notice-title").textContent=alone?"Isolated record":"Connected outside this view";
+  $("notice-text").textContent=alone
+    ?"No other registered record links here, and this file has no typed link to another record. Check for missing references or confirm that it stands alone."
+    :"This selection omits the record’s links. Run the report without --from to see them.";
   for(const key of ["out","in"]){
     const out=key==="out", area=$(key);
     $(key+"-title").textContent=(out?"Outgoing":"Incoming")+" · "+active[key].length;
@@ -239,8 +260,15 @@ function show(focus){
   if(focus) $("title").focus();
 }
 $("search").addEventListener("input",list);
+$("search").addEventListener("keydown",event=>{
+  if(event.key==="Enter"&&!event.isComposing) $("index").querySelector("a")?.click();
+});
 $("filter").addEventListener("change",list);
-$("reset").onclick=()=>{location.hash="record-"+first.index};
+$("reset").onclick=()=>{
+  $("search").value="";$("filter").value="all";list();
+  if(active===first) $("title").focus();
+  else location.hash="record-"+first.index;
+};
 window.addEventListener("hashchange",()=>show(true));
 list();
 show(false);

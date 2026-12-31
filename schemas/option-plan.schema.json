@@ -308,6 +308,20 @@
     "plan_type": {
       "$ref": "#/$defs/OptionPlanType"
     },
+    "pool_decision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Policy decision setting the pool target. Individual grants and the\ngoverning resolution retain their own approval requirements.",
+      "x-corpospec-ref": [
+        "bdr"
+      ]
+    },
     "pool_reference_basis": {
       "$ref": "#/$defs/PoolReferenceBasis"
     },

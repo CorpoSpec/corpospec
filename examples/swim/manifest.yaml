@@ -3,6 +3,7 @@ corpospec_version: "0.20.0"
 company_id: swim
 created: "2026-02-02"
 schema_version: "0.20.0"
+operating_model: governance/model
 pillars:
   - entity
   - people

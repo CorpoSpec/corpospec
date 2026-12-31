@@ -7,12 +7,13 @@ use std::path::Path;
 impl Report {
     pub fn text(&self) -> String {
         let mut out = format!(
-            "{} records · {} typed connections · {} fields · {} boundaries · {} broken\n",
+            "{} records · {} typed connections · {} fields · {} boundaries · {} broken · {} isolated\n",
             self.records.len(),
             self.links.len(),
             self.typed_fields,
             self.boundaries.len(),
-            self.broken
+            self.broken,
+            self.isolated.len()
         );
         if let Some(scope) = &self.scope {
             writeln!(
@@ -25,6 +26,12 @@ impl Report {
                 writeln!(out, "Route   {}", route.join(" → ")).unwrap();
             } else if let Some(to) = &scope.to {
                 writeln!(out, "No route to {to} within these limits.").unwrap();
+            }
+        }
+        if !self.isolated.is_empty() {
+            out.push_str("No typed connection to another record in this company\n");
+            for path in &self.isolated {
+                writeln!(out, "  {path}").unwrap();
             }
         }
         for link in &self.links {

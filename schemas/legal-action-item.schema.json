@@ -77,6 +77,16 @@
         }
       ]
     },
+    "depends_on": {
+      "description": "Prerequisite actions for the same entity. Complete them before closing this action.",
+      "items": {
+        "$ref": "#/$defs/PathRef"
+      },
+      "type": "array",
+      "x-corpospec-ref": [
+        "legal-action-item"
+      ]
+    },
     "due_date": {
       "anyOf": [
         {
@@ -85,6 +95,34 @@
         {
           "type": "null"
         }
+      ]
+    },
+    "entity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Entity responsible for this action.",
+      "x-corpospec-ref": [
+        "entity"
+      ]
+    },
+    "filing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Filing associated with the action. Completion requires filing evidence when linked.",
+      "x-corpospec-ref": [
+        "regulatory-filing"
       ]
     },
     "id": {
@@ -100,6 +138,20 @@
       "type": [
         "string",
         "null"
+      ]
+    },
+    "owner": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Person accountable for following up.",
+      "x-corpospec-ref": [
+        "person"
       ]
     },
     "priority": {

@@ -31,6 +31,10 @@ pub struct Manifest {
     /// fifteen-pillar CorpoSpec set. The optional governance/model record
     /// distinguishes planned, outsourced and inapplicable work.
     pub pillars: Vec<Pillar>,
+    /// Local scope review for the declared pillars, at governance/model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["company-model"])))]
+    pub operating_model: Option<PathRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub connected_repos: Vec<ConnectedRepo>,
 }

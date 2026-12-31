@@ -189,6 +189,11 @@ pub struct OptionPlan {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["option-plan"])))]
     pub superseded_by: Option<PathRef>,
     pub status: OptionPlanStatus,
+    /// Policy decision setting the pool target. Individual grants and the
+    /// governing resolution retain their own approval requirements.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["bdr"])))]
+    pub pool_decision: Option<PathRef>,
     /// PathRef into the governing Gesellschafterbeschluss.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["resolution"])))]
@@ -259,6 +264,7 @@ mod tests {
             effective_from: IsoDate("2026-05-25".into()),
             superseded_by: None,
             status: OptionPlanStatus::Active,
+            pool_decision: None,
             governing_resolution: None,
         }
     }

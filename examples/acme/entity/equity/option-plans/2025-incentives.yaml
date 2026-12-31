@@ -4,6 +4,7 @@ entity: entity/acme-corp
 name: 2025 Equity Incentive Plan
 plan_type: iso
 # BDR 0015 sets a target. Individual awards require board approval.
+pool_decision: governance/decisions/0015-equity-pool
 pool_size_pct: 15
 pool_reference_basis: post_money_fully_diluted
 governing_jurisdiction: US

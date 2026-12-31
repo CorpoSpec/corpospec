@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use crate::collect::collect_yaml_files;
 use crate::error::{ValidationError, ValidationResult as Result};
 use crate::layers::{
-    cross_references::layer3_with_schemas, domain_consistency::layer4_for_root, layer1_yaml_syntax,
-    layer2_schema_validation, layer5_bdr_completeness, layer6_scalar_style,
-    layer7_company_completeness,
+    bdr_completeness::layer5_with_records, cross_references::layer3_with_schemas,
+    domain_consistency::layer4_for_root, layer1_yaml_syntax, layer2_schema_validation,
+    layer6_scalar_style, layer7_company_completeness,
 };
 use crate::schemas::all_schemas;
 
@@ -407,7 +407,7 @@ pub fn run_structured_with_dir(
         layers.push(LayerResult::diagnostics(
             5,
             "BDR Completeness",
-            layer5_bdr_completeness(&data_root),
+            layer5_with_records(&data_root, &parsed),
         ));
     }
     if selected(6) {

@@ -2,6 +2,7 @@
 //! add traceability. An unkeyed book cannot establish a reconciliation.
 mod cash;
 mod schedules;
+mod stream_breakdown;
 #[cfg(test)]
 mod tests;
 pub mod trial;
@@ -278,8 +279,10 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
     let index = Index::new(records);
     let mut keys = BTreeSet::new();
     let mut allocated = BTreeMap::new();
+    let mut streams = stream_breakdown::Streams::new(&index, records);
     for r in records {
         let outcome = match r.slug {
+            "financial-model" => streams.check(&index, r.value),
             "coa" => chart(r.value),
             "accounting-period" => period(&index, r.value),
             "journal" => trial::journal(&index, r.value).map(|_| ()),

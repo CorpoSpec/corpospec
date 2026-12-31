@@ -361,6 +361,11 @@ pub struct MarketSizing {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_of: Option<IsoDate>,
+    /// Customer profiles covered by the estimate. When linked, the model
+    /// must be dated on or after each distinct profile snapshot.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["icp"])))]
+    pub icps: Vec<PathRef>,
     pub currency: IsoCurrency,
     pub tam: MarketSegment,
     pub sam: MarketSegment,
@@ -640,6 +645,15 @@ pub struct GtmStrategy {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_of: Option<IsoDate>,
+    /// Sizing snapshot informing the strategy, dated no later than its as_of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["market-sizing"])))]
+    pub market_sizing: Option<PathRef>,
+    /// Distinct market profiles considered as of the strategy date.
+    /// Each profile retains its own relationship type, including partners.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["competitor"])))]
+    pub competitive_landscape: Vec<PathRef>,
     /// Canonical GTM model (typed enum).
     pub model: GtmModel,
     /// Primary acquisition channels, in priority order. Free-form slugs

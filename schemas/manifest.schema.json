@@ -48,6 +48,11 @@
       "pattern": "^[A-Z0-9]{18}[0-9]{2}$",
       "type": "string"
     },
+    "PathRef": {
+      "description": "Path-based cross-reference relative to .corpospec/ root.\nPattern: `^[a-z0-9_-]+(/[a-z0-9_.-]+)+$`",
+      "pattern": "^[a-z0-9_-]+(/[a-z0-9_.-]+)+$",
+      "type": "string"
+    },
     "Pillar": {
       "description": "Pillar name.\n\nThe canonical CorpoSpec pillar enumeration. Adding a variant is a\nbreaking change to the published `manifest` schema (the `pillars` list\nis constrained to this enum). New variants land via BDR.\n\nMarked `#[non_exhaustive]` so downstream consumers must handle new\nvariants gracefully when CorpoSpec evolves.",
       "oneOf": [
@@ -133,6 +138,20 @@
         }
       ],
       "description": "Optional ISO 17442 Legal Entity Identifier assigned by an LOU.\nRequired only for entities subject to regulatory LEI obligations."
+    },
+    "operating_model": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Local scope review for the declared pillars, at governance/model.",
+      "x-corpospec-ref": [
+        "company-model"
+      ]
     },
     "pillars": {
       "description": "Pillars the repository currently maintains. Subset of the canonical\nfifteen-pillar CorpoSpec set. The optional governance/model record\ndistinguishes planned, outsourced and inapplicable work.",

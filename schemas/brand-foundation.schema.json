@@ -196,10 +196,52 @@
   "additionalProperties": false,
   "description": "Brand foundation: purpose, values, personality, positioning.",
   "properties": {
+    "colors_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Palette selected for this brand.",
+      "x-corpospec-ref": [
+        "brand-colors"
+      ]
+    },
+    "iconography_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Icon set selected for this brand.",
+      "x-corpospec-ref": [
+        "brand-iconography"
+      ]
+    },
     "id": {
       "$ref": "#/$defs/PathRef",
       "x-corpospec-ref": [
         "self"
+      ]
+    },
+    "logo_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Logo rules selected for this brand.",
+      "x-corpospec-ref": [
+        "brand-logo"
       ]
     },
     "name": {
@@ -245,11 +287,39 @@
       },
       "type": "array"
     },
+    "typography_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Type system selected for this brand.",
+      "x-corpospec-ref": [
+        "brand-typography"
+      ]
+    },
     "values": {
       "items": {
         "$ref": "#/$defs/BrandValue"
       },
       "type": "array"
+    },
+    "voice_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Default writing guidance for this brand.",
+      "x-corpospec-ref": [
+        "brand-voice"
+      ]
     }
   },
   "required": [

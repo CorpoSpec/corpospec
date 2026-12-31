@@ -90,7 +90,7 @@ pub(crate) fn layer4_for_root(
 
         // Market sizing checks
         if value.get("tam").is_some() && value.get("sam").is_some() && value.get("som").is_some() {
-            check_market_sizing_funnel(value, &relative, &mut errors);
+            check_market_sizing_funnel(value, &relative, &mut errors, &mut warnings);
         }
 
         // GTM / Monetization checks
@@ -959,31 +959,79 @@ fn check_forecast_financing_consistency(value: &Value, file: &str, errors: &mut 
     }
 }
 
-/// Check 7: Market sizing funnel — TAM >= SAM >= SOM.
-fn check_market_sizing_funnel(value: &Value, file: &str, errors: &mut Vec<String>) {
-    let tam = f64_at_pointer(value, "/tam/value");
-    let sam = f64_at_pointer(value, "/sam/value");
-    let som = f64_at_pointer(value, "/som/value");
+/// Check 7: TAM >= SAM >= SOM, including the outer pair when SAM is unknown.
+/// Legacy numeric values are comparable only with other legacy numbers.
+fn check_market_sizing_funnel(
+    value: &Value,
+    file: &str,
+    errors: &mut Vec<String>,
+    warnings: &mut Vec<String>,
+) {
+    use super::commerce::decimal;
+    use corpospec_types::market::MarketUnit;
+    use serde::Deserialize;
 
-    if sam > tam {
-        errors.push(format!(
-            "Layer 4: {} SAM ({}) > TAM ({}). SAM must be a subset of TAM.",
-            file, sam, tam
-        ));
+    fn measure(v: &Value) -> Option<(&Value, Option<MarketUnit>)> {
+        if v.is_number() {
+            return Some((v, None));
+        }
+        let amount = v.get("amount").filter(|a| a.is_number())?;
+        let unit = MarketUnit::deserialize(v.get("unit")?).ok()?;
+        Some((amount, Some(unit)))
     }
 
-    if som > sam {
-        errors.push(format!(
-            "Layer 4: {} SOM ({}) > SAM ({}). SOM must be a subset of SAM.",
-            file, som, sam
-        ));
+    let segments = [
+        ("TAM", measure(&value["tam"]["value"])),
+        ("SAM", measure(&value["sam"]["value"])),
+        ("SOM", measure(&value["som"]["value"])),
+    ];
+    for (name, segment) in &segments {
+        if let Some((amount, unit)) = segment {
+            if amount.as_f64().is_some_and(|v| v < 0.0) {
+                errors.push(format!(
+                    "Layer 4: {file} {name} amount must be nonnegative."
+                ));
+            }
+            match unit {
+                Some(MarketUnit::Currency { code })
+                    if value["currency"]
+                        .as_str()
+                        .is_some_and(|currency| currency != code) =>
+                {
+                    warnings.push(format!(
+                        "Layer 4: {file} {name} uses a different currency from the model. No currency conversion was applied."
+                    ));
+                }
+                Some(MarketUnit::Other { label }) if label.trim().is_empty() => {
+                    errors.push(format!(
+                        "Layer 4: {file} {name} requires a nonblank unit label."
+                    ));
+                }
+                _ => {}
+            }
+        }
     }
-
-    if som > tam {
-        errors.push(format!(
-            "Layer 4: {} SOM ({}) > TAM ({}). SOM must be a subset of TAM.",
-            file, som, tam
-        ));
+    for (inner, outer) in [(1, 0), (2, 1), (2, 0)] {
+        let ((small, Some((a, unit_a))), (large, Some((b, unit_b)))) =
+            (&segments[inner], &segments[outer])
+        else {
+            continue;
+        };
+        if unit_a != unit_b {
+            warnings.push(format!("Layer 4: {file} {small} and {large} use different units. Their amounts could not be compared."));
+            continue;
+        }
+        // Preserve exact integer ordering above 2^53. The schema also permits
+        // very large or very small floating-point estimates outside this scale.
+        let exceeds = match (decimal(a, 1_000_000_000), decimal(b, 1_000_000_000)) {
+            (Some(x), Some(y)) => x > y,
+            _ => a.as_f64() > b.as_f64(),
+        };
+        if exceeds {
+            errors.push(format!(
+                "Layer 4: {file} {small} ({a}) > {large} ({b}). {small} must be a subset of {large}."
+            ));
+        }
     }
 }
 
@@ -1728,6 +1776,70 @@ custom:
     }
 
     // ---- Market Sizing ----
+
+    #[test]
+    fn market_funnel_checks_known_amounts_in_matching_units() {
+        use serde_json::json;
+        let measure = |amount: Value, unit: Value| json!({"value":{"amount":amount,"unit":unit}});
+        let usd = json!({"kind":"currency","code":"USD"});
+        let mut model = json!({
+            "currency":"USD",
+            "tam":measure(json!(10), usd.clone()),
+            "sam":measure(Value::Null, usd.clone()),
+            "som":measure(json!(11), usd.clone())
+        });
+        let check = |model: &Value| {
+            layer4_domain_consistency(&[(PathBuf::from("market/tam-sam-som.yaml"), model.clone())])
+                .0
+        };
+        let errors = check(&model);
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].contains("SOM") && errors[0].contains("TAM"));
+        model["tam"]["value"] = Value::Null;
+        assert!(check(&model).is_empty());
+        model["sam"] = measure(json!(0), usd);
+        assert_eq!(check(&model).len(), 1);
+        model["sam"]["value"]["unit"] = json!({"kind":"users"});
+        assert!(check(&model).is_empty());
+        model["som"]["value"]["unit"] = json!({"kind":"other","label":"households"});
+        model["sam"]["value"]["unit"] = json!({"kind":"other","label":"depots"});
+        assert!(check(&model).is_empty());
+        model["som"]["value"]["unit"]["label"] = json!("depots");
+        assert_eq!(check(&model).len(), 1);
+    }
+
+    #[test]
+    fn market_funnel_keeps_integer_precision_above_the_f64_boundary() {
+        let model = serde_json::json!({
+            "tam":{"value":{"amount":9007199254740992_u64,"unit":{"kind":"users"}}},
+            "sam":{"value":{"amount":9007199254740993_u64,"unit":{"kind":"users"}}},
+            "som":{"value":null}
+        });
+        let mut errors = Vec::new();
+        check_market_sizing_funnel(
+            &model,
+            "market/tam-sam-som.yaml",
+            &mut errors,
+            &mut Vec::new(),
+        );
+        assert_eq!(errors.len(), 1);
+    }
+
+    #[test]
+    fn market_funnel_reports_noncomparable_currencies_without_inventing_fx() {
+        let model = serde_json::json!({
+            "currency":"USD",
+            "tam":{"value":{"amount":8.5,"unit":{"kind":"currency","code":"USD"}}},
+            "sam":{"value":{"amount":900,"unit":{"kind":"currency","code":"JPY"}}},
+            "som":{"value":{"amount":8.51,"unit":{"kind":"currency","code":"USD"}}}
+        });
+        let (errors, warnings) =
+            layer4_domain_consistency(&[(PathBuf::from("market/tam-sam-som.yaml"), model)]);
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].contains("SOM") && errors[0].contains("TAM"));
+        assert!(warnings.iter().any(|w| w.contains("different currency")));
+        assert!(warnings.iter().any(|w| w.contains("different units")));
+    }
 
     #[test]
     fn layer4_passes_correct_market_funnel() {
