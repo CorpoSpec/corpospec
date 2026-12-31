@@ -51,6 +51,19 @@ fn view(app: &App, width: u16, height: u16) -> String {
 }
 
 #[test]
+fn binary_version_matches_workspace() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_corpospec-tui"))
+        .arg("--version")
+        .output()
+        .expect("run installed command");
+    assert!(output.status.success());
+    assert_eq!(
+        output.stdout,
+        concat!("corpospec-tui ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+    );
+}
+
+#[test]
 fn measurement_trace_follows_formulas_to_forge_and_distinguishes_calculated_stock() {
     let mut a = App::new(company("forge"), ".corpospec".into())
         .with_measure_plan(measure_plans().join("forge.json"));

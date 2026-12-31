@@ -114,8 +114,8 @@ Use existing IDs for references. Reconcile invoices with payments, revenue with
 the relevant period, and physical quantities with the reported stock. Update
 the company coverage in [roundtrip.rs](crates/corpospec-types/tests/roundtrip.rs)
 when adding a company or migrating an extension. Run `scripts/check.sh`.
-The [website](https://github.com/CorpoSpec/corpospec.com) mirrors the reviewed
-text files with `pnpm examples:sync ../corpospec --write`.
+The [website](https://github.com/CorpoSpec/corpospec.com) imports the published
+examples in its own release pull request.
 
 If you change ACME’s launch campaign, feature status or March 2026 accounts,
 check the [README walkthrough](README.md#try-it) and the website’s
@@ -130,9 +130,15 @@ Edit the Rust models in `crates/corpospec-types/src/`. Register new roots in
 Review the [register rules](crates/corpospec-report/REGISTER.md) for every
 new path, including every alternative in tagged records. Keep private
 values out of the report before passing data to a template.
-Choose an unpublished version before changing a published schema. Synchronize
-the workspace version and exact internal dependency pins in `Cargo.toml`, then
-refresh `Cargo.lock` with Cargo. Regenerate and review the resulting diff.
+Choose an unpublished version before changing a published schema. On a
+release branch, run `python3 scripts/release.py --prepare X.Y.Z` with a
+higher stable version. It updates the workspace and exact internal pins,
+runs `cargo update --workspace`, regenerates schemas and path rules, and
+refreshes example headers and manifests. Review the diff and run
+`CI=true scripts/check.sh`. Preparation leaves tagging and publishing to
+the separate release process below.
+
+Repeat the generation steps after further edits at the same unpublished version.
 
 ```sh
 cargo run --locked -p corpospec-validate -- generate-schemas .
@@ -159,23 +165,32 @@ versioned file on CorpoSpec.com. Existing published versions are immutable.
 
 ## Publishing schemas
 
-A maintainer approves a new stable `vX.Y.Z` tag on a reviewed commit on
-`main`. Tags are independent of downstream product releases. The tag workflow
-checks the workspace and uploads a deterministic archive and SHA-256 digest.
-It has read-only repository access. It cannot change the site.
+A release includes binaries, templates, font notices, the complete example tree,
+the schema bundle and checksum, path registry, Cargo.lock, installer and release
+manifest. The manifest binds each asset to a SHA-256 digest and one Git commit.
+The schema archive retains the version directory and internal SHA256SUMS file.
 
-1. Wait for the tag checks to pass. Use a clean checkout of that tag and a new
-   branch from [the site's main branch](https://github.com/CorpoSpec/corpospec.com)
-   in a sibling directory. Set `TAG` to the approved tag.
-2. Run `python3 scripts/release.py --tag "$TAG" --site ../corpospec.com`.
-   The script checks the remote tag, regenerates schemas, verifies IDs and
-   stages only the schemas and context in a new `public/schemas/$TAG/` directory.
-   It refuses to overwrite an existing version. Without `--site`, the command
-   only verifies and builds the local archive in `dist/`.
-3. Compare the archive contents with the tag workflow artifact. From the site,
-   run `pnpm examples:sync ../corpospec --write`. Review the example changes
-   and the new schema directory together. Run the site checks and open a pull
-   request. Include the
-   source tag and commit, schema count and checksum. The site publishes on merge.
-4. Verify the served files against the archive. For corrections, publish a new
-   version. Keep earlier files and their URLs intact.
+Before the first release, restrict creation of stable tags to maintainers, enable
+[immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+and set the repository variable `CORPOSPEC_IMMUTABLE_RELEASES=true` to acknowledge
+the setting. The workflow token cannot read administrator settings. A manual run
+of Check CorpoSpec rehearses the full matrix without publishing.
+
+1. Review the schema and example changes, internal version pins and generated files.
+   Use an unpublished version even for a correction. Tag the reviewed commit on
+   main with the exact stable workspace version, `vX.Y.Z`.
+2. The tag run verifies ancestry, tests the workspace, builds Linux and macOS
+   archives on native runners and exercises an extracted installation. Only
+   the final job has publication permissions. It attests the files, creates a
+   draft, uploads the complete set and publishes it. A failed draft upload
+   requires maintainer inspection before retrying. Never replace published assets.
+3. Check `gh release verify "$TAG"` and the asset list. The website stages the
+   release in its own reviewed pull request. Confirm the served files match
+   the published schema archive and path registry. Keep earlier URLs intact.
+
+For local review use `python3 scripts/distribution.py data` after the checks.
+Build with `cargo build --locked --workspace --bins --release --target "$TARGET"`,
+then run `python3 scripts/distribution.py native --target "$TARGET"`. Assemble
+all four platforms in a clean dist directory before running
+`python3 scripts/distribution.py finalize`. For an offline install pass the
+verified archive directory to `sh install.sh --archive-dir DIR --prefix DIR`.

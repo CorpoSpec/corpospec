@@ -57,3 +57,4 @@ for suite in companies local_claims programs creator continuity retention subscr
 done
 python3 scripts/test_release.py
 python3 scripts/release.py
+python3 scripts/test_distribution.py

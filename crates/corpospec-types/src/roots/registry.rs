@@ -1,6 +1,6 @@
 // Each entry binds a slug to one Rust model, pillar, status, tracking issue, paths and summary.
-// The library and the YAML roundtrip tests supply their own register_roots!
-// macros so the production crate never needs the YAML test dependency.
+// The registry and optional roundtrip module supply their own register_roots!
+// macros so consumers can use the models without a YAML dependency.
 register_roots! {
     // root metadata
     // The manifest covers every pillar. Published schemas label it as root.

@@ -24,6 +24,19 @@ fn create_repo_with_manifest(dir: &TempDir) {
 }
 
 #[test]
+fn binary_version_matches_workspace() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_corpospec-validate"))
+        .arg("--version")
+        .output()
+        .expect("run installed command");
+    assert!(output.status.success());
+    assert_eq!(
+        output.stdout,
+        concat!("corpospec-validate ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+    );
+}
+
+#[test]
 fn cli_succeeds_on_valid_repo() {
     let dir = TempDir::new().unwrap();
     create_valid_repo(&dir);

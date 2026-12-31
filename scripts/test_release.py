@@ -1,15 +1,16 @@
 import hashlib
 import json
+import subprocess
 import tarfile
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
-
 from unittest.mock import patch
 
 import example_release
 import update_examples
-from release import bundle, collect, require_tag, stage_site
+from release import bundle, collect, prepare, release_manifest
 
 
 class ExampleExportTest(unittest.TestCase):
@@ -82,30 +83,60 @@ class BundleTest(unittest.TestCase):
                 self.assertIn(f"{hashlib.sha256(content).hexdigest()}  {name}\n", checksums)
                 self.assertEqual(archive.extractfile(f"{tag}/{name}").read(), content)
 
-    @patch("release.subprocess.check_output")
-    def test_only_clean_official_tag(self, git):
-        for responses in [["dirty"], ["", "", "abc"], ["", "abc refs/tags/v1.2.3", "def"]]:
-            git.side_effect = responses
-            with self.assertRaises(ValueError):
-                require_tag(self.root, "v1.2.3")
-        git.side_effect = ["", "abc refs/tags/v1.2.3\ndef refs/tags/v1.2.3^{}", "def"]
-        require_tag(self.root, "v1.2.3")
-
-    def test_stage_once(self):
-        tag = "v1.2.3"
-        files = collect(self.root, tag)
-        output = self.root / "public" / "schemas"
-        output.mkdir(parents=True)
-        stage_site(self.root, tag, files)
-        with self.assertRaises(FileExistsError):
-            stage_site(self.root, tag, {"context.jsonld": b"changed"})
-        self.assertEqual({p.name: p.read_bytes() for p in (output/tag).iterdir()}, files)
-
-    def test_reject_site_symlink(self):
-        (self.root / "public").mkdir()
-        (self.root / "public" / "schemas").symlink_to(self.schemas)
+    def test_prepare_scopes_version_changes(self):
+        manifest = (Path(__file__).resolve().parents[1] / "Cargo.toml").read_text()
+        old = tomllib.loads(manifest)["workspace"]["package"]["version"]
+        manifest += f'outside = {{ version = "={old}" }}\n'
+        major = int(old.split(".")[0])
+        target = f"{major + 1}.0.0"
+        updated = tomllib.loads(release_manifest(manifest, target))["workspace"]
+        self.assertEqual(updated["package"]["version"], target)
+        self.assertEqual(updated["dependencies"]["outside"]["version"], "=" + old)
+        pins = [dep["version"] for dep in updated["dependencies"].values()
+                if isinstance(dep, dict) and "path" in dep]
+        self.assertEqual(pins, ["=" + target] * (len(updated["members"]) - 1))
         with self.assertRaises(ValueError):
-            stage_site(self.root, "v1.2.3", collect(self.root, "v1.2.3"))
+            release_manifest(manifest.replace(f'"={old}"', '"=1.2.3-bad"', 1), target)
+
+    @patch("release.subprocess.run")
+    def test_prepare_rejects_bad_versions_before_writes(self, run):
+        manifest = self.root / "Cargo.toml"
+        before = manifest.read_bytes()
+        for target in ("v1.2.4", "1.2", "1.2.4-beta", "01.2.4", "1.2.3", "0.9.9", "1.2.4\n"):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                prepare(self.root, target)
+            self.assertEqual(manifest.read_bytes(), before)
+        run.assert_not_called()
+
+    @patch("release.subprocess.run", side_effect=subprocess.CalledProcessError(1, ["cargo"]))
+    def test_prepare_failed_resolution_does_not_change_checkout(self, run):
+        manifest = self.root / "Cargo.toml"
+        manifest.write_text('[workspace]\nmembers = ["crates/demo"]\n[workspace.package]\n'
+                            'version = "1.2.3"\n[workspace.dependencies]\n'
+                            'demo = { path = "crates/demo", version = "=1.2.3" }\n')
+        (self.root / "Cargo.lock").write_text("unchanged")
+        (self.root / "schema-paths.json").write_text("{}")
+        (self.root / "examples").mkdir()
+        before = manifest.read_bytes()
+        with self.assertRaises(subprocess.CalledProcessError):
+            prepare(self.root, "1.10.0")
+        self.assertEqual(run.call_args.args[0], ["cargo", "update", "--workspace"])
+        self.assertEqual(manifest.read_bytes(), before)
+        self.assertEqual((self.root / "Cargo.lock").read_text(), "unchanged")
+
+    def test_preparation_refreshes_workflow_headers_and_company_versions(self):
+        company = self.root / "examples/acme"
+        flow = self.root / "examples/flows/transition.yaml"
+        company.mkdir(parents=True)
+        flow.parent.mkdir()
+        header = "# yaml-language-server: $schema=https://corpospec.com/schemas/v1.0.0/demo.schema.json\n"
+        flow.write_text(header + "id: flow\n")
+        manifest = company / "manifest.yaml"
+        manifest.write_text(header + 'corpospec_version: "1.0.0"\nschema_version: "1.0.0"\n')
+        with patch.object(update_examples, "ROOT", self.root):
+            update_examples.refresh()
+        self.assertEqual(flow.read_text(), header.replace("1.0.0", "1.2.3") + "id: flow\n")
+        self.assertEqual(manifest.read_text().count("1.2.3"), 3)
 
     def test_exact_files(self):
         self.assertEqual(set(collect(self.root, "v1.2.3")), {"demo.schema.json", "context.jsonld"})

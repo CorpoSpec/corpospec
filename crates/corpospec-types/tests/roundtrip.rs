@@ -1,5 +1,15 @@
 use std::path::PathBuf;
 
+// Standalone model tests exercise the same module without activating the
+// optional YAML dependency for consumers of the default feature set.
+#[cfg(feature = "roundtrip")]
+use corpospec_types::roundtrip;
+#[cfg(not(feature = "roundtrip"))]
+use corpospec_types::*;
+#[cfg(not(feature = "roundtrip"))]
+#[path = "../src/roundtrip.rs"]
+mod roundtrip;
+
 use corpospec_types::brand::*;
 use corpospec_types::entity::Entity;
 use corpospec_types::equity::{Stakeholder, StockClass};
@@ -34,13 +44,8 @@ where
 {
     let content = std::fs::read_to_string(path)
         .unwrap_or_else(|e| panic!("Failed to read {}: {}", path.display(), e));
-    let first: T = serde_yaml::from_str(&content)
-        .unwrap_or_else(|e| panic!("Failed to deserialize {}: {}", path.display(), e));
-    let yaml = serde_yaml::to_string(&first)
-        .unwrap_or_else(|e| panic!("Failed to serialize {}: {}", path.display(), e));
-    let second: T = serde_yaml::from_str(&yaml)
-        .unwrap_or_else(|e| panic!("Failed to re-deserialize {}: {}", path.display(), e));
-    assert_eq!(first, second, "Roundtrip failed for {}", path.display());
+    roundtrip::check::<T>(&content)
+        .unwrap_or_else(|e| panic!("Roundtrip failed for {}: {e}", path.display()));
 }
 
 /// Roundtrip all YAML files matching a glob pattern. Returns number of files tested.
@@ -244,11 +249,11 @@ fn roundtrip_integrations(root: &std::path::Path) -> std::collections::BTreeSet<
             continue;
         };
         let slug = spec.slug;
-        let (_, roundtrip) = dispatch::DISPATCH
+        let (_, roundtrip) = roundtrip::CHECKS
             .iter()
             .find(|(name, _)| *name == slug)
             .unwrap();
-        roundtrip(&file);
+        roundtrip(&std::fs::read_to_string(file).unwrap()).unwrap();
         seen.insert(slug);
     }
     seen
@@ -310,22 +315,6 @@ fn brand_architecture() {
 // a document that no root claims fails as unclaimed.
 // ─────────────────────────────────────────────────────────────────────
 
-// Compile a real typed YAML roundtrip for every registered model.
-mod dispatch {
-    use super::roundtrip;
-
-    type RoundtripFn = fn(&std::path::Path);
-    macro_rules! register_roots {
-        ($(($slug:literal, $module:ident::$model:ident, $($metadata:tt)*)),+ $(,)?) => {
-            pub const DISPATCH: &[(&str, RoundtripFn)] = &[$(
-                ($slug, roundtrip::<corpospec_types::$module::$model>),
-            )+];
-        };
-    }
-
-    include!("../src/roots/registry.rs");
-}
-
 /// Every `*.yaml` file below `root`, sorted for deterministic failure output.
 fn yaml_files(root: &std::path::Path) -> Vec<PathBuf> {
     let pattern = format!(
@@ -352,42 +341,11 @@ fn relative_slug_path(root: &std::path::Path, file: &std::path::Path) -> String 
         .join("/")
 }
 
-/// Roundtrip every YAML document below `root` through the type its
-/// registered root declares.
-///
-/// Returns `(documents_roundtripped, paths_no_root_claims)`.
-fn roundtrip_tree(root: &std::path::Path) -> (usize, Vec<String>) {
-    let mut roundtripped = 0usize;
-    let mut unclaimed = Vec::new();
-    for file in yaml_files(root) {
-        let relative = relative_slug_path(root, &file);
-        let Some(spec) = corpospec_types::root_for_path(&relative) else {
-            // Extension documents still need to survive a YAML roundtrip.
-            roundtrip::<serde_yaml::Value>(&file);
-            unclaimed.push(relative);
-            continue;
-        };
-        let entry = dispatch::DISPATCH
-            .iter()
-            .find(|(slug, _)| *slug == spec.slug)
-            .unwrap_or_else(|| {
-                panic!(
-                    "root '{}' claims {} but has no entry in the roundtrip DISPATCH table — \
-                     add one in tests/roundtrip.rs",
-                    spec.slug, relative
-                )
-            });
-        (entry.1)(&file);
-        roundtripped += 1;
-    }
-    (roundtripped, unclaimed)
-}
-
 /// Every registered root has one typed decoder. Pending roots are never
 /// selected by root_for_path, but compile alongside published ones.
 #[test]
 fn every_registered_root_has_a_roundtrip_entry() {
-    let slugs = dispatch::DISPATCH.iter().map(|(slug, _)| *slug);
+    let slugs = roundtrip::CHECKS.iter().map(|(slug, _)| *slug);
     assert!(
         corpospec_types::ROOTS
             .iter()
@@ -412,7 +370,10 @@ fn every_example_company_yaml_document_roundtrips() {
     ] {
         let path = root.join(company);
         assert!(path.join("manifest.yaml").is_file(), "{company} is missing");
-        let (count, unclaimed) = roundtrip_tree(&path);
+        let roundtrip::Summary {
+            typed: count,
+            unclaimed,
+        } = roundtrip::inspect(&path).unwrap();
         assert!(
             count >= minimum,
             "Only {count} typed documents in {company}"
@@ -441,19 +402,10 @@ fn downstream_documents_match_the_registry() {
     let allowed = std::env::var_os("CORPOSPEC_UNCLAIMED_FILE")
         .map(|file| std::fs::read_to_string(file).expect("read CORPOSPEC_UNCLAIMED_FILE"))
         .unwrap_or_default();
-    let mut expected = allowed
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .collect::<Vec<_>>();
-    expected.sort_unstable();
-    let (typed, unclaimed) = roundtrip_tree(&dir);
-    assert!(
-        typed > 100,
-        "Only {typed} typed documents in {}",
-        dir.display()
-    );
-    assert_eq!(unclaimed, expected, "Review the unregistered paths");
+    roundtrip::inspect(&dir)
+        .unwrap()
+        .require(&allowed, 101)
+        .unwrap();
 }
 
 /// Guard: `serde_json::Value` must not appear in corpospec-types source files

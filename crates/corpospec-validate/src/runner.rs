@@ -97,7 +97,7 @@ pub struct LayerResult {
 }
 
 #[derive(Parser)]
-#[command(name = "corpospec-validate")]
+#[command(name = "corpospec-validate", version)]
 #[command(about = "Validate a CorpoSpec repository against JSON Schema and consistency rules.")]
 pub struct Cli {
     #[command(subcommand)]
