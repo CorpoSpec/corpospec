@@ -82,15 +82,13 @@ impl Options {
 }
 
 fn guard(path: &str) -> Result<()> {
+    crate::collections::guard(path)?;
     let lower = path.to_ascii_lowercase();
     if [
         "entity/lifecycle/",
         "entity/company",
         "legal/contracts/",
         "legal/agreements/obligations/",
-        "financials/subledger/invoices-issued/",
-        "financials/subledger/invoices-received/",
-        "financials/subledger/bank-transactions/",
         "commercial/subscriptions/",
         "operations/service-series/",
         "operations/returns/",

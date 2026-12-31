@@ -145,15 +145,22 @@ historical availability cannot be reconstructed.
   With no dated end or an end on or after the cutoff, timing remains open.
 - The list includes issued and received invoices marked open and unsettled
   timing questions. A paid flag alone cannot establish when payment
-  occurred. The current record needs distinct, reciprocal, reconciled
-  same-currency bank applications covering positive gross value exactly,
-  with both booking and value dates through the cutoff. Each application
-  must be positive for both receivables and payables. A supplier payment can
-  have a negative bank movement. Each bank row must identify just that
-  invoice, match the signed amount and agree on any named counterparty.
-  Grouped deposits still need allocation review. A signed credit and its refund stay in
-  review even when the invoice is marked paid. FX, credit notes, write-offs
-  and incomplete evidence also remain for review.
+  occurred. For a claimed payment, the review runs [collections](COLLECTIONS.md)
+  on the full company through `work_through`. Invoices opened later and
+  transactions with either booking or value dates later than that day cannot
+  establish payment or create a reference conflict. Invalid collections inputs,
+  such as duplicate visible supplier numbers for the same owner, vendor and
+  receipt year, stop the check.
+- Each invoice clears individually. It needs distinct, reciprocal, reconciled
+  bank applications on keyed accounts covering positive gross value exactly.
+  Each must match one invoice, owner, currency, direction and named customer
+  or supplier. A supplier payment has a negative bank movement and a
+  positive application. Missing HBCI or EBICS statement IDs, conflicting
+  invoice references and possible duplicate transactions leave the affected
+  invoice open for review. Review third-party payments, grouped deposits and
+  withholding separately even when collections supports the amount.
+  Signed credits, refunds, FX, credit notes, write-offs and incomplete
+  evidence remain for review.
 
 Keep all output private. Use neutral IDs and stock unit labels. Review pay,
 severance, assets, tax, licenses, data retention and other responsibilities separately.
@@ -163,6 +170,9 @@ acceptance, completeness of the record set or execution of a transfer.
 The Rust API exposes `entity_lifecycle::replay` for one entity’s canonical
 IDs. `latest` evaluates all supplied events including scheduled ones.
 `corpospec_validate::layers::transition::Register` verifies content hashes
-before resolving aliases. A digest only detects change relative to a
+before resolving aliases. On a full validated snapshot, `Register::dated_payments`
+returns the qualifying private invoice IDs for a cutoff in one pass. The
+single-invoice `dated_payment` helper returns false on invalid evidence.
+A digest only detects change relative to a
 trusted copy. The compatibility scalar `derive_status` cannot distinguish
 unsupported or absent history. Use the checked API for decisions.

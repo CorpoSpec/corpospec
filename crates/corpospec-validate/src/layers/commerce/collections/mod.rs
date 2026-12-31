@@ -87,6 +87,8 @@ struct Document<'a> {
     key: Key<'a>,
     party: Option<&'a Value>,
     row: Invoice,
+    // Keep source identities and evidence for independent payments internal.
+    individual_matches: usize,
 }
 
 fn document<'a>(
@@ -139,6 +141,7 @@ fn document<'a>(
     Ok(Document {
         key,
         party: local(index, text(&v[party]), party).ok(),
+        individual_matches: 0,
         row: Invoice {
             number,
             issued,
@@ -176,7 +179,7 @@ pub fn review<'a>(
         docs.push(Record { path, value, slug });
     }
     docs.sort_unstable_by_key(|r| r.path);
-    project(&docs, as_of, entity).map_err(ValidationError::msg)
+    project(&docs, as_of, entity, |_, _| {}).map_err(ValidationError::msg)
 }
 
 #[derive(Default)]
@@ -290,7 +293,35 @@ fn register<'a>(
     Ok(reg)
 }
 
-fn project(records: &[Record<'_>], as_of: &str, entity: Option<&str>) -> Result<Review> {
+// Only the internal transition review can use source identities. Never put
+// them on a serializable report. Discard all candidates if projection fails.
+pub(in crate::layers) fn individual_payments<'a>(
+    records: &[Record<'a>],
+    through: &str,
+) -> Result<BTreeSet<&'a str>> {
+    let mut matched = BTreeSet::new();
+    project(records, through, None, |id, item| {
+        let row = &item.row;
+        if row.gross.positive()
+            && row.supported == row.gross
+            && row.external_links == 0
+            && item.individual_matches == row.applications.len()
+        {
+            matched.insert(id);
+        }
+    })?;
+    Ok(matched)
+}
+
+fn project<'a>(
+    records: &[Record<'a>],
+    as_of: &str,
+    entity: Option<&str>,
+    mut inspect: impl FnMut(&'a str, &Document<'a>),
+) -> Result<Review> {
+    if records.len() > 50_000 {
+        return Err("Limit the company to 50,000 records.");
+    }
     if !records.iter().any(|r| r.slug == "manifest") || !records.iter().any(|r| r.slug == "entity")
     {
         return Err("Supply a company manifest and local legal entity.");
@@ -353,11 +384,15 @@ fn project(records: &[Record<'_>], as_of: &str, entity: Option<&str>) -> Result<
             state,
         };
         let book = books.entry(key).or_default();
+        let individual = state == Match::Matched && applications.len() == 1;
         for (invoice, n) in applications {
-            let item = &mut invoices
+            let document = invoices
                 .get_mut(invoice)
-                .ok_or("Missing application target.")?
-                .row;
+                .ok_or("Missing application target.")?;
+            if individual {
+                document.individual_matches += 1;
+            }
+            let item = &mut document.row;
             item.applied.add(n)?;
             item.applications.push(Application {
                 statement: number,
@@ -380,7 +415,8 @@ fn project(records: &[Record<'_>], as_of: &str, entity: Option<&str>) -> Result<
         }
         book.bank(row)?;
     }
-    for item in invoices.into_values() {
+    for (id, item) in invoices {
+        inspect(id, &item);
         books.entry(item.key).or_default().total(item.row, date)?;
     }
     let mut last = None;

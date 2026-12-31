@@ -33,7 +33,7 @@ pub struct Options {
 #[serde(transparent)]
 pub struct Report(pub Review);
 
-fn guard(path: &str) -> Result<()> {
+pub(crate) fn guard(path: &str) -> Result<()> {
     let lower = path.to_ascii_lowercase();
     for (prefix, slug) in [
         ("financials/subledger/invoices-issued/", "invoice-issued"),

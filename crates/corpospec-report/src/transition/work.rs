@@ -130,6 +130,9 @@ pub(super) fn outstanding(
             });
             Ok(())
         };
+    // Only consult collections if a selected bill claims payment. Match
+    // once across all owners so a conflict cannot disappear with the filter.
+    let mut settled = None;
     for (schema, stamp) in [
         ("invoice-issued", "issued_at"),
         ("invoice-received", "received_at"),
@@ -150,8 +153,17 @@ pub(super) fn outstanding(
                     "Credit with a negative invoice total needs separate review"
                 }
                 "issued" | "partially_paid" | "overdue" => "Open invoice in the checkout",
-                "paid" if register.dated_payment(invoice, through) => continue,
-                "paid" => "Full payment timing unconfirmed at cutoff",
+                "paid" => {
+                    let matched = settled.get_or_insert_with(|| register.dated_payments(through));
+                    if matched
+                        .as_ref()
+                        .map_err(|why| anyhow::Error::msg(*why))?
+                        .contains(field(invoice, "id")?)
+                    {
+                        continue;
+                    }
+                    "Full payment timing unconfirmed at cutoff. Review collections"
+                }
                 _ => "Credit or write-off date unconfirmed at cutoff",
             };
             add(invoice, schema, start, Some(entity), reason)?;

@@ -7,9 +7,10 @@ use corpospec_types::entity_lifecycle::{
 };
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub struct Register<'a> {
+    documents: Vec<Record<'a>>,
     names: BTreeMap<&'a str, Option<Record<'a>>>,
     events: BTreeMap<&'a str, Vec<Event>>,
 }
@@ -39,15 +40,20 @@ impl<'a> Register<'a> {
                 })
             })
             .collect();
-        Self::build(&rows)
+        Self::build(rows)
     }
 
-    fn build(rows: &[Record<'a>]) -> Result<Self, String> {
+    fn build(rows: Vec<Record<'a>>) -> Result<Self, String> {
         let mut register = Self {
-            names: demand::index(rows),
+            names: demand::index(&rows),
+            documents: rows,
             events: BTreeMap::new(),
         };
-        for r in rows.iter().filter(|r| r.slug == "entity-lifecycle") {
+        for r in register
+            .documents
+            .iter()
+            .filter(|r| r.slug == "entity-lifecycle")
+        {
             let (entity, event) = register
                 .normalise(r.value)
                 .map_err(|why| format!("{} {why}", r.path))?;
@@ -129,78 +135,43 @@ impl<'a> Register<'a> {
         )
     }
 
-    /// Only establish the timing of a declared full payment. The caller
-    /// validates the company's payment allocations separately. Do not infer
-    /// timing for unlinked payments, FX, signed credits or unexplained differences.
-    pub fn dated_payment(&self, invoice: &Value, through: &str) -> bool {
-        if invoice["status"] != "paid" {
-            return false;
-        }
-        const SCALE: i128 = 1_000_000_000;
-        let amount = |n: &Value| super::commerce::decimal(n, SCALE);
-        let Some(gross) = amount(&invoice["total_gross"]).filter(|n| *n > 0) else {
-            return false;
-        };
-        if amount(&invoice["total_net"]).is_none_or(|n| n < 0) {
-            return false;
-        }
-        let Some(rows) = invoice["payments"].as_array() else {
-            return false;
-        };
-        let mut seen = std::collections::BTreeSet::new();
-        let paid = rows.iter().try_fold(0i128, |sum, row| {
-            let key = row["bank_transaction"].as_str()?;
-            let bank = self.lookup(key, "bank-transaction")?;
-            // A whole deposit is not evidence for every invoice in its memo.
-            // A shared entry needs a separate allocation review.
-            let [reference] = bank["reconciled_to"].as_array()?.as_slice() else {
-                return None;
+    /// Reconcile all visible invoice applications once, before selecting an
+    /// entity. The input must be the full validated company snapshot. Only
+    /// individually matched, party-attributed cash covering positive gross
+    /// qualifies. This returns private canonical invoice IDs, never bank IDs.
+    pub fn dated_payments(&self, through: &str) -> Result<BTreeSet<&'a str>, &'static str> {
+        let mut matched = super::collections::individual_payments(&self.documents, through)?;
+        matched.retain(|key| {
+            let Some(record) = self.names.get(key).copied().flatten() else {
+                return false;
             };
-            let target = reference.as_str()?;
-            let issued = self
-                .lookup(target, "invoice-issued")
-                .is_some_and(|v| std::ptr::eq(v, invoice));
-            if !issued
-                && !self
-                    .lookup(target, "invoice-received")
-                    .is_some_and(|v| std::ptr::eq(v, invoice))
-            {
-                return None;
-            }
-            if !bank["counterparty"].is_null() {
-                let party = if issued { "customer" } else { "vendor" };
-                let expected = self.identity(invoice[party].as_str()?, party)?;
-                if self.identity(bank["counterparty"].as_str()?, party)? != expected {
-                    return None;
-                }
-            }
-            let applied = amount(&row["amount"]).filter(|n| *n > 0)?;
-            let movement = if issued {
-                applied
-            } else {
-                applied.checked_neg()?
-            };
-            if amount(&bank["amount"])? != movement
-                || !seen.insert(id(bank).ok()?)
-                || bank["currency"] != invoice["currency"]
-                || (!row["fx_rate"].is_null() && amount(&row["fx_rate"]) != Some(SCALE))
-                || bank["reconciliation_status"] != "reconciled"
-                || bank["value_date"].as_str()? > through
-                || bank["booking_date"].as_str()? > through
-            {
-                return None;
-            }
-            // Both payable and receivable applications express positive
-            // amounts. A negative bank movement is normal for a payable.
-            sum.checked_add(applied)
+            let v = record.value;
+            v["status"] == "paid"
+                && super::commerce::decimal(&v["total_net"], 1_000_000_000).is_some_and(|n| n >= 0)
+                && self.identity(key, record.slug) == Some(*key)
         });
-        !rows.is_empty() && paid == Some(gross)
+        Ok(matched)
+    }
+
+    /// Check one invoice in the supplied snapshot. For a batch, call
+    /// `dated_payments` once. Missing or invalid collections evidence
+    /// cannot establish a full payment at the cutoff.
+    pub fn dated_payment(&self, invoice: &Value, through: &str) -> bool {
+        let Ok(key) = id(invoice) else {
+            return false;
+        };
+        self.names.get(key).copied().flatten().is_some_and(|r| {
+            std::ptr::eq(r.value, invoice)
+                && self
+                    .dated_payments(through)
+                    .is_ok_and(|set| set.contains(key))
+        })
     }
 }
 
 pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
     if records.iter().any(|r| r.slug == "entity-lifecycle")
-        && let Err(why) = Register::build(records)
+        && let Err(why) = Register::build(records.to_vec())
     {
         errors.push(format!("Layer 4: {why}."));
     }
@@ -221,7 +192,12 @@ mod tests {
         let dated = |net: i64, gross: i64, first: i64, second: i64| {
             let invoice = json!({
                 "id":"financials/subledger/invoices-issued/customer", "currency":"USD",
-                "status":"paid", "total_net":net, "total_gross":gross, "payments":[
+                "entity":"entity/company", "customer":"commercial/customers/one",
+                "invoice_number":"A", "issued_at":"2026-03-01", "due_at":"2026-03-31",
+                "lines":[{"quantity":1,"unit_price":net,"total_net":net,
+                          "vat_rate":4,"vat_amount":gross-net}],
+                "status":"paid", "total_net":net, "total_vat":gross-net,
+                "total_gross":gross, "payments":[
                     {"bank_transaction":"financials/subledger/bank-transactions/first","amount":first},
                     {"bank_transaction":"financials/subledger/bank-transactions/second","amount":second}
                 ]
@@ -231,6 +207,8 @@ mod tests {
                     "id":format!("financials/subledger/bank-transactions/{name}"),
                     "booking_date":"2026-03-30","value_date":"2026-03-31",
                     "currency":"USD", "amount":amount, "reconciliation_status":"reconciled",
+                    "account_key":"one","bank_account":"financials/bank-accounts",
+                    "counterparty":"commercial/customers/one",
                     "reconciled_to":["financials/subledger/invoices-issued/customer"]
                 })
             };
@@ -246,6 +224,16 @@ mod tests {
                 (
                     "financials/subledger/bank-transactions/second.yaml",
                     bank("second", second),
+                ),
+                ("manifest.yaml", json!({})),
+                ("entity/company.yaml", json!({"id":"entity/west"})),
+                (
+                    "commercial/customers/one.yaml",
+                    json!({"id":"commercial/customers/one"}),
+                ),
+                (
+                    "financials/bank-accounts.yaml",
+                    json!({"id":"financials/bank-accounts","entity":"entity/west"}),
                 ),
             ];
             let register = Register::from_documents(rows.iter().map(|(p, v)| (*p, v))).unwrap();
