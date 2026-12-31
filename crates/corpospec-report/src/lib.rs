@@ -8,7 +8,9 @@ pub mod inventory;
 pub mod lifecycle;
 pub mod links;
 pub mod loader;
+pub mod measures;
 pub mod pillars;
+mod private_html;
 pub mod stock;
 pub mod trial_balance;
 

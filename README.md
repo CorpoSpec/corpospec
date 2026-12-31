@@ -240,6 +240,19 @@ cargo run --locked -p corpospec-ontology --example dispatch |
 The [Rust component](crates/corpospec-ontology/examples/dispatch.rs) generates the courier scenarios.
 The CLI interprets only the versioned program. It never discovers or launches scripts in a company repository.
 
+## Which outcomes can you verify?
+
+Fieldwork records six acres planted and USD 48,000 of direct site work.
+Check the invoice, the bank evidence, the survey and the USD 8,000 cost per
+acre. Follow each comparison back to its source in the offline report.
+
+```sh
+corpospec report measures . --corpospec-dir examples/fieldwork --plan examples/flows/measures/fieldwork.json --check --html area.html
+```
+
+[Write a measure plan](crates/corpospec-report/MEASURES.md) or inspect the
+[eight example companies](examples/flows/measures/README.md).
+
 ## Where did the stock go?
 
 Harbor Roast received 900 kg and used 720 kg in four roasting runs. The team

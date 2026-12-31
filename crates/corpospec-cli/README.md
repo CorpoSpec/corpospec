@@ -10,6 +10,11 @@ corpospec validate <root>                    # full 7-layer validation
 corpospec report generate <root> [-o out.pdf]
 corpospec report coverage <root>
 corpospec report pillars [root] [--corpospec-dir <dir>] [--check] [--html <new.html>]
+corpospec report links [root] [--from <record>] [--to <record>] [--check] [--require-connected] [--html <new.html>]
+corpospec report trial-balance [root] [--entity <id>] [--as-of <date>] [--check] [--html <new.html>]
+corpospec report stock [root] --as-of <date> [--counts <sheet.json>] [--check] [--html <new.html>]
+corpospec report measures [root] --plan <plan.json> [--check] [--html <new.html>]
+corpospec report measures --schema
 corpospec report fields [root] [--schema <slug> | --sources]
 corpospec report fields [root] --corpospec-dir <dir> [--also <dir> ...] [--html <new.html>]
 corpospec lifecycle [root] [--plan <plan.json>] [--as-of <date>] [--require <id>] [--html <new.html>]

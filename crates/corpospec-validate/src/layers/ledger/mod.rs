@@ -1,5 +1,6 @@
 //! Exact arithmetic for decoded legacy decimal records. New account keys
 //! add traceability. An unkeyed book cannot establish a reconciliation.
+mod asset;
 mod cash;
 mod schedules;
 mod stream_breakdown;
@@ -279,6 +280,7 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
     let index = Index::new(records);
     let mut keys = BTreeSet::new();
     let mut allocated = BTreeMap::new();
+    let mut asset_postings = BTreeMap::new();
     let mut streams = stream_breakdown::Streams::new(&index, records);
     for r in records {
         let outcome = match r.slug {
@@ -291,6 +293,7 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
             "fx-rate-table" => cash::rates(r.value),
             "cash-forecast" => schedules::forecast(&index, r.value),
             "accrual-schedule" => schedules::accrual(&index, r.value, &mut allocated),
+            "fixed-asset" => asset::check(&index, r.value, &mut asset_postings),
             "bank-account" => cash::registry(r.value),
             "bank-transaction" => cash::transaction(&index, r.value),
             "cash-account" => cash::account(&index, r.value).and_then(|_| {

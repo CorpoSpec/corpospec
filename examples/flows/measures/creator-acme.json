@@ -1,0 +1,403 @@
+{
+  "version": "corpospec.measures/v1",
+  "title": "Creator ACME October receipts and PipelineCo placements",
+  "entity": "entity/creator-acme",
+  "start": "2026-10-01",
+  "end": "2026-10-31",
+  "as_of": "2026-10-31",
+  "inputs": [
+    {
+      "id": "course",
+      "label": "Course receipts",
+      "source": {
+        "kind": "field",
+        "record": "creator/revenue-streams/course-revenue",
+        "schema": "revenue-stream",
+        "pointer": "/monthly_amounts/8/amount",
+        "during": "/monthly_amounts/8/month",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/kind", "equals": "course" },
+          { "pointer": "/currency", "equals": "USD" },
+          { "pointer": "/monthly_amounts/8/month", "equals": "2026-10-01" },
+          { "pointer": "/digital_product", "equals": "creator/digital-products/agentic-os-cohort" }
+        ]
+      }
+    },
+    {
+      "id": "course-reported",
+      "label": "Course in the October statement",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-10",
+        "schema": "financial-model",
+        "pointer": "/revenue_breakdown/0/amount",
+        "require": [
+          { "pointer": "/revenue_breakdown/0/stream", "equals": "creator/revenue-streams/course-revenue" }
+        ]
+      }
+    },
+    {
+      "id": "campaign",
+      "label": "PipelineCo receipts",
+      "source": {
+        "kind": "field",
+        "record": "creator/revenue-streams/pipeline-campaign",
+        "schema": "revenue-stream",
+        "pointer": "/monthly_amounts/1/amount",
+        "during": "/monthly_amounts/1/month",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/kind", "equals": "sponsorship" },
+          { "pointer": "/currency", "equals": "USD" },
+          { "pointer": "/monthly_amounts/1/month", "equals": "2026-10-01" },
+          { "pointer": "/channel", "equals": "creator/channels/main-channel" },
+          { "pointer": "/sponsorship", "equals": "creator/sponsorships/2026-q3-pipeline-deal" }
+        ]
+      }
+    },
+    {
+      "id": "campaign-reported",
+      "label": "PipelineCo in the October statement",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-10",
+        "schema": "financial-model",
+        "pointer": "/revenue_breakdown/1/amount",
+        "require": [
+          { "pointer": "/revenue_breakdown/1/stream", "equals": "creator/revenue-streams/pipeline-campaign" }
+        ]
+      }
+    },
+    {
+      "id": "ads",
+      "label": "Advertising receipts",
+      "source": {
+        "kind": "field",
+        "record": "creator/revenue-streams/ads",
+        "schema": "revenue-stream",
+        "pointer": "/monthly_amounts/8/amount",
+        "during": "/monthly_amounts/8/month",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/kind", "equals": "ad" },
+          { "pointer": "/currency", "equals": "USD" },
+          { "pointer": "/monthly_amounts/8/month", "equals": "2026-10-01" },
+          { "pointer": "/channel", "equals": "creator/channels/main-channel" }
+        ]
+      }
+    },
+    {
+      "id": "ads-reported",
+      "label": "Advertising in the October statement",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-10",
+        "schema": "financial-model",
+        "pointer": "/revenue_breakdown/2/amount",
+        "require": [
+          { "pointer": "/revenue_breakdown/2/stream", "equals": "creator/revenue-streams/ads" }
+        ]
+      }
+    },
+    {
+      "id": "memberships",
+      "label": "Membership receipts",
+      "source": {
+        "kind": "field",
+        "record": "creator/revenue-streams/memberships",
+        "schema": "revenue-stream",
+        "pointer": "/monthly_amounts/8/amount",
+        "during": "/monthly_amounts/8/month",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/kind", "equals": "membership" },
+          { "pointer": "/currency", "equals": "USD" },
+          { "pointer": "/monthly_amounts/8/month", "equals": "2026-10-01" },
+          { "pointer": "/channel", "equals": "creator/channels/main-channel" }
+        ]
+      }
+    },
+    {
+      "id": "memberships-reported",
+      "label": "Membership in the October statement",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-10",
+        "schema": "financial-model",
+        "pointer": "/revenue_breakdown/3/amount",
+        "require": [
+          { "pointer": "/revenue_breakdown/3/stream", "equals": "creator/revenue-streams/memberships" }
+        ]
+      }
+    },
+    {
+      "id": "merch",
+      "label": "Merchandise receipts",
+      "source": {
+        "kind": "field",
+        "record": "creator/revenue-streams/merch",
+        "schema": "revenue-stream",
+        "pointer": "/monthly_amounts/8/amount",
+        "during": "/monthly_amounts/8/month",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/kind", "equals": "merch" },
+          { "pointer": "/currency", "equals": "USD" },
+          { "pointer": "/monthly_amounts/8/month", "equals": "2026-10-01" }
+        ]
+      }
+    },
+    {
+      "id": "merch-reported",
+      "label": "Merchandise in the October statement",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-10",
+        "schema": "financial-model",
+        "pointer": "/revenue_breakdown/4/amount",
+        "require": [
+          { "pointer": "/revenue_breakdown/4/stream", "equals": "creator/revenue-streams/merch" }
+        ]
+      }
+    },
+    {
+      "id": "revenue",
+      "label": "October revenue",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-10",
+        "schema": "financial-model",
+        "pointer": "/income_statement/revenue",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "course-price",
+      "label": "Course list price per seat",
+      "source": {
+        "kind": "field",
+        "record": "creator/digital-products/agentic-os-cohort",
+        "schema": "digital-product",
+        "pointer": "/price",
+        "per": "seat",
+        "require": [
+          { "pointer": "/entity_id", "equals": "entity/creator-acme" },
+          { "pointer": "/kind", "equals": "cohort" },
+          { "pointer": "/status", "equals": "launched" },
+          { "pointer": "/associated_revenue_streams/0", "equals": "creator/revenue-streams/course-revenue" }
+        ]
+      }
+    },
+    {
+      "id": "course-limit",
+      "label": "Illustrative single-intake capacity from the course description",
+      "source": {
+        "kind": "assumption",
+        "units": 80,
+        "scale": 0,
+        "unit": "seat"
+      }
+    },
+    {
+      "id": "deal",
+      "label": "Closed PipelineCo deal value",
+      "source": {
+        "kind": "field",
+        "record": "creator/sponsorships/2026-q3-pipeline-deal",
+        "schema": "sponsorship",
+        "pointer": "/deal_value",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/status", "equals": "closed" },
+          { "pointer": "/channel", "equals": "creator/channels/main-channel" },
+          { "pointer": "/period/start", "equals": "2026-07-01" },
+          { "pointer": "/period/end", "equals": "2026-09-30" },
+          { "pointer": "/contract", "equals": "legal/contracts/agreements/pipelineco" },
+          { "pointer": "/associated_revenue_stream", "equals": "creator/revenue-streams/pipeline-campaign" },
+          { "pointer": "/associated_videos/0", "equals": "creator/videos/warehouse-lag" },
+          { "pointer": "/associated_videos/1", "equals": "creator/videos/refund-ledger" },
+          { "pointer": "/associated_videos/2", "equals": "creator/videos/trial-cohorts" }
+        ]
+      }
+    },
+    {
+      "id": "invoice",
+      "label": "September invoice for the three placements",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/pipelineco-q3",
+        "schema": "invoice-issued",
+        "pointer": "/total_gross",
+        "currency": "/currency",
+        "require": [
+          { "pointer": "/customer", "equals": "commercial/customers/pipelineco" },
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/invoice_number", "equals": "CA-2026-091" },
+          { "pointer": "/issued_at", "equals": "2026-09-09" },
+          { "pointer": "/due_at", "equals": "2026-10-24" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/pipelineco-q3" }
+        ]
+      }
+    },
+    {
+      "id": "payment",
+      "label": "PipelineCo payment on October 12",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/pipelineco-q3",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "operating" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-issued/pipelineco-q3" },
+          { "pointer": "/counterparty", "equals": "commercial/customers/pipelineco" },
+          { "pointer": "/reference", "equals": "CA-2026-091" },
+          { "pointer": "/value_date", "equals": "2026-10-12" }
+        ]
+      }
+    },
+    {
+      "id": "warehouse-lag",
+      "label": "Warehouse lag views at the October 1 sync",
+      "source": {
+        "kind": "field",
+        "record": "creator/videos/warehouse-lag",
+        "schema": "video",
+        "pointer": "/statistics/view_count",
+        "unit": "view",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/channel", "equals": "creator/channels/main-channel" },
+          { "pointer": "/content_series", "equals": "creator/content-series/weekly-deepdive" },
+          { "pointer": "/published_at", "equals": "2026-07-08T16:00:00Z" },
+          { "pointer": "/provenance/synced_at", "equals": "2026-10-01T03:14:00Z" },
+          { "pointer": "/has_paid_product_placement", "equals": true },
+          { "pointer": "/privacy_status", "equals": "public" },
+          { "pointer": "/upload_status", "equals": "processed" }
+        ]
+      }
+    },
+    {
+      "id": "refund-ledger",
+      "label": "Refund ledger views at the October 1 sync",
+      "source": {
+        "kind": "field",
+        "record": "creator/videos/refund-ledger",
+        "schema": "video",
+        "pointer": "/statistics/view_count",
+        "unit": "view",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/channel", "equals": "creator/channels/main-channel" },
+          { "pointer": "/content_series", "equals": "creator/content-series/weekly-deepdive" },
+          { "pointer": "/published_at", "equals": "2026-08-12T16:00:00Z" },
+          { "pointer": "/provenance/synced_at", "equals": "2026-10-01T03:14:00Z" },
+          { "pointer": "/has_paid_product_placement", "equals": true },
+          { "pointer": "/privacy_status", "equals": "public" },
+          { "pointer": "/upload_status", "equals": "processed" }
+        ]
+      }
+    },
+    {
+      "id": "trial-cohorts",
+      "label": "Trial cohorts views at the October 1 sync",
+      "source": {
+        "kind": "field",
+        "record": "creator/videos/trial-cohorts",
+        "schema": "video",
+        "pointer": "/statistics/view_count",
+        "unit": "view",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/channel", "equals": "creator/channels/main-channel" },
+          { "pointer": "/content_series", "equals": "creator/content-series/weekly-deepdive" },
+          { "pointer": "/published_at", "equals": "2026-09-09T16:00:00Z" },
+          { "pointer": "/provenance/synced_at", "equals": "2026-10-01T03:14:00Z" },
+          { "pointer": "/has_paid_product_placement", "equals": true },
+          { "pointer": "/privacy_status", "equals": "public" },
+          { "pointer": "/upload_status", "equals": "processed" }
+        ]
+      }
+    },
+    {
+      "id": "channel-views",
+      "label": "Channel lifetime views on October 31",
+      "source": {
+        "kind": "field",
+        "record": "creator/channels/main-channel",
+        "schema": "channel",
+        "pointer": "/statistics/view_count_lifetime",
+        "unit": "view",
+        "require": [
+          { "pointer": "/entity_id", "equals": "entity/creator-acme" },
+          { "pointer": "/platform", "equals": "youtube" },
+          { "pointer": "/provenance/synced_at", "equals": "2026-10-31T03:14:00Z" }
+        ]
+      }
+    },
+    {
+      "id": "channel-subscribers",
+      "label": "Channel subscribers on October 31",
+      "source": {
+        "kind": "field",
+        "record": "creator/channels/main-channel",
+        "schema": "channel",
+        "pointer": "/statistics/subscriber_count",
+        "unit": "count",
+        "require": [
+          { "pointer": "/entity_id", "equals": "entity/creator-acme" },
+          { "pointer": "/platform", "equals": "youtube" },
+          { "pointer": "/provenance/synced_at", "equals": "2026-10-31T03:14:00Z" },
+          { "pointer": "/statistics/subscriber_count_hidden", "equals": false }
+        ]
+      }
+    },
+    {
+      "id": "subscribers",
+      "label": "Published October subscriber metric",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/subscribers-october",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/recorded_on",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/subscriber-count" },
+          { "pointer": "/end", "equals": "2026-10-31" },
+          { "pointer": "/dimensions/0/name", "equals": "channel" },
+          { "pointer": "/dimensions/0/value", "equals": "main" },
+          { "pointer": "/evidence/0", "equals": "integrations/runs/channel-october" }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    { "id": "seat-equivalents", "label": "October course receipts at list price in seat equivalents", "op": "divide", "left": "course", "right": "course-price" },
+    { "id": "platform", "label": "Ads and memberships", "op": "add", "left": "ads", "right": "memberships" },
+    { "id": "other", "label": "Ads, memberships and merchandise", "op": "add", "left": "platform", "right": "merch" },
+    { "id": "main", "label": "Course and sponsorship receipts", "op": "add", "left": "course", "right": "campaign" },
+    { "id": "streams", "label": "All five October revenue streams", "op": "add", "left": "main", "right": "other" },
+    { "id": "summer-views", "label": "Views on the July and August videos", "op": "add", "left": "warehouse-lag", "right": "refund-ledger" },
+    { "id": "video-views", "label": "Views on all three sponsored videos at October 1", "op": "add", "left": "summer-views", "right": "trial-cohorts" }
+  ],
+  "checks": [
+    { "label": "Course receipts match the October breakdown", "left": "course", "comparison": "equals", "right": "course-reported" },
+    { "label": "PipelineCo receipts match the October breakdown", "left": "campaign", "comparison": "equals", "right": "campaign-reported" },
+    { "label": "Advertising receipts match the October breakdown", "left": "ads", "comparison": "equals", "right": "ads-reported" },
+    { "label": "Membership receipts match the October breakdown", "left": "memberships", "comparison": "equals", "right": "memberships-reported" },
+    { "label": "Merchandise receipts match the October breakdown", "left": "merch", "comparison": "equals", "right": "merch-reported" },
+    { "label": "October sales alone fit the single-intake scenario", "left": "seat-equivalents", "comparison": "at_most", "right": "course-limit" },
+    { "label": "All five streams explain October revenue", "left": "streams", "comparison": "equals", "right": "revenue" },
+    { "label": "The closed sponsorship fee matches the September invoice", "left": "deal", "comparison": "equals", "right": "invoice" },
+    { "label": "The October payment covers the September invoice", "left": "invoice", "comparison": "equals", "right": "payment" },
+    { "label": "Sponsorship revenue uses the October cash receipt", "left": "campaign", "comparison": "equals", "right": "payment" },
+    { "label": "October 1 video views stay within later channel lifetime views", "left": "video-views", "comparison": "at_most", "right": "channel-views" },
+    { "label": "Published subscriber count matches the channel at month end", "left": "channel-subscribers", "comparison": "equals", "right": "subscribers" }
+  ]
+}

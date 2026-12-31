@@ -1,0 +1,295 @@
+{
+  "version": "corpospec.measures/v1",
+  "title": "Studio phase fees, delivery costs and collections",
+  "entity": "entity/studio",
+  "start": "2026-01-01",
+  "end": "2026-03-31",
+  "as_of": "2026-04-06",
+  "inputs": [
+    {
+      "id": "won",
+      "label": "Won Mill House opportunity",
+      "source": {
+        "kind": "field",
+        "record": "commercial/opportunities/mill-house",
+        "schema": "opportunity",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/stage", "equals": "closed_won" },
+          { "pointer": "/account", "equals": "commercial/customers/granite-loom" },
+          { "pointer": "/closed_at", "equals": "2025-12-18" }
+        ]
+      }
+    },
+    {
+      "id": "appointment",
+      "label": "Mill House appointment value",
+      "source": {
+        "kind": "field",
+        "record": "legal/contracts/mill-house",
+        "schema": "contract",
+        "pointer": "/value",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/counterparty", "equals": "commercial/customers/granite-loom" },
+          { "pointer": "/status", "equals": "active" },
+          { "pointer": "/effective_date", "equals": "2025-12-18" },
+          { "pointer": "/value/frequency", "equals": "per-milestone" }
+        ]
+      }
+    },
+    {
+      "id": "budget",
+      "label": "Direct cost budget",
+      "source": {
+        "kind": "field",
+        "record": "product/roadmap/mill-house",
+        "schema": "roadmap-initiative",
+        "pointer": "/budget_amount",
+        "currency": "/budget_currency",
+        "during": "/start_date",
+        "require": [
+          { "pointer": "/milestones/0/id", "equals": "survey" },
+          { "pointer": "/milestones/0/status", "equals": "achieved" },
+          { "pointer": "/milestones/0/actual_date", "equals": "2026-01-30" },
+          { "pointer": "/milestones/1/id", "equals": "design" },
+          { "pointer": "/milestones/1/status", "equals": "achieved" },
+          { "pointer": "/milestones/1/actual_date", "equals": "2026-03-24" },
+          { "pointer": "/milestones/3/id", "equals": "tender" },
+          { "pointer": "/milestones/3/status", "equals": "planned" }
+        ]
+      }
+    },
+    {
+      "id": "spent",
+      "label": "Mill House spending",
+      "source": {
+        "kind": "field",
+        "record": "product/roadmap/mill-house",
+        "schema": "roadmap-initiative",
+        "pointer": "/actual_spend",
+        "currency": "/budget_currency",
+        "during": "/start_date",
+        "require": [
+          { "pointer": "/milestones/0/id", "equals": "survey" },
+          { "pointer": "/milestones/0/status", "equals": "achieved" },
+          { "pointer": "/milestones/0/actual_date", "equals": "2026-01-30" },
+          { "pointer": "/milestones/1/id", "equals": "design" },
+          { "pointer": "/milestones/1/status", "equals": "achieved" },
+          { "pointer": "/milestones/1/actual_date", "equals": "2026-03-24" },
+          { "pointer": "/milestones/3/id", "equals": "tender" },
+          { "pointer": "/milestones/3/status", "equals": "planned" }
+        ]
+      }
+    },
+    {
+      "id": "survey",
+      "label": "Survey phase fee",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/mill-survey",
+        "schema": "invoice-issued",
+        "pointer": "/total_net",
+        "currency": "/currency",
+        "during": "/issued_at",
+        "require": [
+          { "pointer": "/customer", "equals": "commercial/customers/granite-loom" },
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/issued_at", "equals": "2026-01-30" },
+          { "pointer": "/lines/0/recognition_pattern", "equals": "point_in_time" },
+          { "pointer": "/total_vat", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "design",
+      "label": "Design phase fee",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/mill-design",
+        "schema": "invoice-issued",
+        "pointer": "/total_net",
+        "currency": "/currency",
+        "during": "/issued_at",
+        "require": [
+          { "pointer": "/customer", "equals": "commercial/customers/granite-loom" },
+          { "pointer": "/status", "equals": "issued" },
+          { "pointer": "/issued_at", "equals": "2026-03-24" },
+          { "pointer": "/lines/0/recognition_pattern", "equals": "point_in_time" },
+          { "pointer": "/total_vat", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "subcontract",
+      "label": "Survey supplier bill",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-received/sightline",
+        "schema": "invoice-received",
+        "pointer": "/total_gross",
+        "currency": "/currency",
+        "during": "/received_at",
+        "require": [
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/vendor", "equals": "vendors/sightline" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/sightline" }
+        ]
+      }
+    },
+    {
+      "id": "collected",
+      "label": "Survey payment received",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/mill-survey",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "practice" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-issued/mill-survey" },
+          { "pointer": "/counterparty", "equals": "commercial/customers/granite-loom" }
+        ]
+      }
+    },
+    {
+      "id": "supplier",
+      "label": "Survey supplier payment",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/sightline",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "practice" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-received/sightline" },
+          { "pointer": "/counterparty", "equals": "vendors/sightline" }
+        ]
+      }
+    },
+    {
+      "id": "payroll",
+      "label": "Design team payroll",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/design-payroll",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "practice" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" }
+        ]
+      }
+    },
+    {
+      "id": "overhead",
+      "label": "Administration and workspace payment",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/overhead",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "practice" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" }
+        ]
+      }
+    },
+    {
+      "id": "revenue",
+      "label": "Quarterly revenue",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-q1",
+        "schema": "financial-model",
+        "pointer": "/income_statement/revenue",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "receivables",
+      "label": "Outstanding customer balances",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-q1",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/assets/accounts_receivable",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "cost",
+      "label": "Cost of revenue",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-q1",
+        "schema": "financial-model",
+        "pointer": "/income_statement/cost_of_revenue",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "income",
+      "label": "Quarterly net income",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-q1",
+        "schema": "financial-model",
+        "pointer": "/income_statement/net_income",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "operating",
+      "label": "Cash from operations",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-q1",
+        "schema": "financial-model",
+        "pointer": "/cash_flow/operating",
+        "currency": "/currency"
+      }
+    }
+  ],
+  "steps": [
+    { "id": "fees", "label": "Accepted fees billed in the quarter", "op": "add", "left": "survey", "right": "design" },
+    { "id": "unbilled", "label": "Won fee remaining after billing", "op": "subtract", "left": "won", "right": "fees" },
+    { "id": "unspent", "label": "Remaining direct cost budget", "op": "subtract", "left": "budget", "right": "spent" },
+    { "id": "delivery", "label": "Supplier bill plus payroll cost", "op": "subtract", "left": "subcontract", "right": "payroll" },
+    { "id": "net-delivery", "label": "Cash from the survey after subcontract", "op": "add", "left": "collected", "right": "supplier" },
+    { "id": "after-payroll", "label": "Receipts less delivery payments", "op": "add", "left": "net-delivery", "right": "payroll" },
+    { "id": "cash", "label": "Net cash from four transactions", "op": "add", "left": "after-payroll", "right": "overhead" },
+    { "id": "cash-from-income", "label": "Income less outstanding design fees", "op": "subtract", "left": "income", "right": "receivables" }
+  ],
+  "checks": [
+    { "label": "The agreement value matches the won fee", "left": "appointment", "comparison": "equals", "right": "won" },
+    { "label": "The two accepted phases explain quarterly revenue", "left": "fees", "comparison": "equals", "right": "revenue" },
+    { "label": "The survey invoice cleared in full", "left": "collected", "comparison": "equals", "right": "survey" },
+    { "label": "The issued design fee explains closing receivables", "left": "design", "comparison": "equals", "right": "receivables" },
+    { "label": "Subcontract and design payroll explain project spend", "left": "delivery", "comparison": "equals", "right": "spent" },
+    { "label": "The project accounts for the quarter’s direct costs", "left": "cost", "comparison": "equals", "right": "spent" },
+    { "label": "The remaining fee covers the remaining direct cost budget", "left": "unbilled", "comparison": "at_least", "right": "unspent" },
+    { "label": "Four signed bank rows explain operating cash", "left": "cash", "comparison": "equals", "right": "operating" },
+    { "label": "The income to cash difference equals outstanding receivables", "left": "cash-from-income", "comparison": "equals", "right": "operating" }
+  ]
+}

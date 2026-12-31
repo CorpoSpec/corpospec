@@ -1,0 +1,397 @@
+{
+  "version": "corpospec.measures/v1",
+  "title": "Forge lot yield, deliveries and asset balances",
+  "entity": "entity/company",
+  "start": "2026-05-01",
+  "end": "2026-05-31",
+  "as_of": "2026-06-04",
+  "inputs": [
+    {
+      "id": "blanks",
+      "label": "Blanks received",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/receipt",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "receive" },
+          { "pointer": "/item", "equals": "product/revisions/blank" },
+          { "pointer": "/order", "equals": "market/orders/blanks" },
+          { "pointer": "/line", "equals": "blanks" }
+        ]
+      }
+    },
+    {
+      "id": "accepted",
+      "label": "Sleeves accepted",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/ff-0507",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "manufacture" },
+          { "pointer": "/item", "equals": "product/revisions/m42" },
+          { "pointer": "/procedure", "equals": "operations/sops/sleeve-release" }
+        ]
+      }
+    },
+    {
+      "id": "recovered",
+      "label": "Sleeves accepted after rework",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/ff-0507",
+        "schema": "execution",
+        "pointer": "/recovered",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "manufacture" },
+          { "pointer": "/item", "equals": "product/revisions/m42" },
+          { "pointer": "/procedure", "equals": "operations/sops/sleeve-release" }
+        ]
+      }
+    },
+    {
+      "id": "rejected",
+      "label": "Sleeves scrapped",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/ff-0507",
+        "schema": "execution",
+        "pointer": "/rejected",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "manufacture" },
+          { "pointer": "/item", "equals": "product/revisions/m42" },
+          { "pointer": "/procedure", "equals": "operations/sops/sleeve-release" }
+        ]
+      }
+    },
+    {
+      "id": "first-pass-goal-update",
+      "label": "First-pass yield in the quarterly update",
+      "source": {
+        "kind": "field",
+        "record": "governance/strategy/okrs/2026-q2",
+        "schema": "okr",
+        "pointer": "/objectives/0/key_results/0/current_value",
+        "unit": "percentage",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/period/start", "equals": "2026-04-01" },
+          { "pointer": "/period/end", "equals": "2026-06-30" },
+          { "pointer": "/status", "equals": "active" },
+          { "pointer": "/objectives/0/id", "equals": "o1" },
+          { "pointer": "/objectives/0/key_results/0/id", "equals": "kr-1" },
+          { "pointer": "/objectives/0/key_results/0/metric", "equals": "metrics/definitions/first-pass-yield" },
+          { "pointer": "/objectives/0/key_results/0/unit", "equals": "percentage" }
+        ]
+      }
+    },
+    {
+      "id": "scrap-goal-update",
+      "label": "Final scrap rate in the quarterly update",
+      "source": {
+        "kind": "field",
+        "record": "governance/strategy/okrs/2026-q2",
+        "schema": "okr",
+        "pointer": "/objectives/0/key_results/1/current_value",
+        "unit": "percentage",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/period/start", "equals": "2026-04-01" },
+          { "pointer": "/period/end", "equals": "2026-06-30" },
+          { "pointer": "/status", "equals": "active" },
+          { "pointer": "/objectives/0/id", "equals": "o1" },
+          { "pointer": "/objectives/0/key_results/1/id", "equals": "kr-2" },
+          { "pointer": "/objectives/0/key_results/1/metric", "equals": "metrics/definitions/scrap-rate" },
+          { "pointer": "/objectives/0/key_results/1/unit", "equals": "percentage" }
+        ]
+      }
+    },
+    {
+      "id": "percent-scale",
+      "label": "Percentage points per whole",
+      "source": {
+        "kind": "assumption",
+        "units": 100,
+        "scale": 0,
+        "unit": "percentage"
+      }
+    },
+    {
+      "id": "sleeves",
+      "label": "Sleeve units delivered",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/sleeves",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/m42" },
+          { "pointer": "/order", "equals": "market/orders/cedar-bend" },
+          { "pointer": "/line", "equals": "sleeves" }
+        ]
+      }
+    },
+    {
+      "id": "sleeves-price",
+      "label": "Sleeve price per piece",
+      "source": {
+        "kind": "field",
+        "record": "market/offers/m42",
+        "schema": "offer",
+        "pointer": "/unit_price",
+        "per": "piece",
+        "require": [
+          { "pointer": "/side", "equals": "sell" },
+          { "pointer": "/item", "equals": "product/revisions/m42" }
+        ]
+      }
+    },
+    {
+      "id": "rings",
+      "label": "Ring units delivered",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/rings",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/wr80" },
+          { "pointer": "/order", "equals": "market/orders/cedar-bend" },
+          { "pointer": "/line", "equals": "rings" }
+        ]
+      }
+    },
+    {
+      "id": "rings-price",
+      "label": "Ring price per piece",
+      "source": {
+        "kind": "field",
+        "record": "market/offers/wr80",
+        "schema": "offer",
+        "pointer": "/unit_price",
+        "per": "piece",
+        "require": [
+          { "pointer": "/side", "equals": "sell" },
+          { "pointer": "/item", "equals": "product/revisions/wr80" }
+        ]
+      }
+    },
+    {
+      "id": "dispatch",
+      "label": "FF-0507 in dispatch at month end",
+      "source": {
+        "kind": "stock",
+        "item": "product/revisions/m42",
+        "location": "operations/locations/dispatch",
+        "lot": "FF-0507"
+      }
+    },
+    {
+      "id": "revenue",
+      "label": "May revenue",
+      "source": {
+        "kind": "field",
+        "record": "financials/model",
+        "schema": "financial-model",
+        "pointer": "/income_statement/revenue",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "receipt",
+      "label": "Cedar Bend receipt",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/ff-0521",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "trade" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-issued/ff-0521" },
+          { "pointer": "/counterparty", "equals": "commercial/customers/cedar-bend" }
+        ]
+      }
+    },
+    {
+      "id": "asset-cost",
+      "label": "Equipment cost",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/turning-center",
+        "schema": "fixed-asset",
+        "pointer": "/acquisition_cost",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-05" }
+        ]
+      }
+    },
+    {
+      "id": "residual",
+      "label": "Salvage value",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/turning-center",
+        "schema": "fixed-asset",
+        "pointer": "/salvage_value",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-05" }
+        ]
+      }
+    },
+    {
+      "id": "instalments",
+      "label": "Monthly charges over the useful life",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/turning-center",
+        "schema": "fixed-asset",
+        "pointer": "/useful_life_months",
+        "unit": "1",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-05" }
+        ]
+      }
+    },
+    {
+      "id": "depreciation",
+      "label": "Monthly depreciation",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/turning-center",
+        "schema": "fixed-asset",
+        "pointer": "/schedule/0/depreciation",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-05" }
+        ]
+      }
+    },
+    {
+      "id": "accumulated",
+      "label": "Accumulated depreciation",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/turning-center",
+        "schema": "fixed-asset",
+        "pointer": "/schedule/0/accumulated",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-05" }
+        ]
+      }
+    },
+    {
+      "id": "book-value",
+      "label": "Equipment carrying value",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/turning-center",
+        "schema": "fixed-asset",
+        "pointer": "/schedule/0/net_book_value",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-05" }
+        ]
+      }
+    },
+    {
+      "id": "inventory",
+      "label": "Cleared inventory balance",
+      "source": {
+        "kind": "field",
+        "record": "financials/reconciliations/2026-05-stock",
+        "schema": "reconciliation",
+        "pointer": "/actual_balance",
+        "during": "/as_of",
+        "require": [
+          { "pointer": "/kind", "equals": "inventory" },
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-05" },
+          { "pointer": "/as_of", "equals": "2026-05-31" },
+          { "pointer": "/status", "equals": "cleared" },
+          { "pointer": "/reviewed_at", "equals": "2026-06-04" }
+        ]
+      }
+    },
+    {
+      "id": "cash",
+      "label": "Closing cash",
+      "source": {
+        "kind": "field",
+        "record": "financials/model",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/assets/cash_and_equivalents",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "receivables",
+      "label": "Closing receivables",
+      "source": {
+        "kind": "field",
+        "record": "financials/model",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/assets/accounts_receivable",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "assets",
+      "label": "Total assets",
+      "source": {
+        "kind": "field",
+        "record": "financials/model",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/assets/total_assets",
+        "currency": "/currency"
+      }
+    }
+  ],
+  "steps": [
+    { "id": "started", "label": "Units started", "op": "add", "left": "accepted", "right": "rejected" },
+    { "id": "first-accepts", "label": "First-pass accepts", "op": "subtract", "left": "accepted", "right": "recovered" },
+    { "id": "first-fraction", "label": "Share accepted on first pass", "op": "divide", "left": "first-accepts", "right": "started" },
+    { "id": "scrap-fraction", "label": "Share finally rejected", "op": "divide", "left": "rejected", "right": "started" },
+    { "id": "first-pass", "label": "First-pass yield for FF-0507", "op": "multiply", "left": "first-fraction", "right": "percent-scale" },
+    { "id": "scrap", "label": "Scrap rate for FF-0507", "op": "multiply", "left": "scrap-fraction", "right": "percent-scale" },
+    { "id": "sleeves-sales", "label": "Sleeve sales at the agreed price", "op": "multiply", "left": "sleeves", "right": "sleeves-price" },
+    { "id": "rings-sales", "label": "Ring sales at the agreed price", "op": "multiply", "left": "rings", "right": "rings-price" },
+    { "id": "remaining", "label": "Sleeves left after delivery", "op": "subtract", "left": "accepted", "right": "sleeves" },
+    { "id": "sales", "label": "Value of delivered sleeves and rings", "op": "add", "left": "sleeves-sales", "right": "rings-sales" },
+    { "id": "depreciable", "label": "Depreciable cost", "op": "subtract", "left": "asset-cost", "right": "residual" },
+    { "id": "monthly", "label": "Straight-line charge", "op": "divide", "left": "depreciable", "right": "instalments" },
+    { "id": "net-equipment", "label": "Equipment after depreciation", "op": "subtract", "left": "asset-cost", "right": "accumulated" },
+    { "id": "liquid", "label": "Cash and receivables", "op": "add", "left": "cash", "right": "receivables" },
+    { "id": "current", "label": "Current assets including stock", "op": "add", "left": "liquid", "right": "inventory" },
+    { "id": "identified", "label": "Assets including equipment", "op": "add", "left": "current", "right": "book-value" }
+  ],
+  "checks": [
+    { "label": "Lot starts account for the May delivery of blanks", "left": "started", "comparison": "equals", "right": "blanks" },
+    { "label": "The first-pass update reflects FF-0507", "left": "first-pass", "comparison": "equals", "right": "first-pass-goal-update" },
+    { "label": "The scrap update reflects FF-0507", "left": "scrap", "comparison": "equals", "right": "scrap-goal-update" },
+    { "label": "Dispatch holds the unshipped FF-0507 balance", "left": "remaining", "comparison": "equals", "right": "dispatch" },
+    { "label": "Priced deliveries explain all May revenue", "left": "sales", "comparison": "equals", "right": "revenue" },
+    { "label": "The customer receipt covers both deliveries", "left": "receipt", "comparison": "equals", "right": "sales" },
+    { "label": "Monthly charge matches the straight-line schedule", "left": "monthly", "comparison": "equals", "right": "depreciation" },
+    { "label": "Cost less accumulated depreciation matches carrying value", "left": "net-equipment", "comparison": "equals", "right": "book-value" },
+    { "label": "Cash, receivables, stock and equipment explain total assets", "left": "identified", "comparison": "equals", "right": "assets" }
+  ]
+}

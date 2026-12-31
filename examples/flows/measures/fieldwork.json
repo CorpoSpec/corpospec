@@ -1,0 +1,375 @@
+{
+  "version": "corpospec.measures/v1",
+  "title": "Fieldwork award spending and planted area",
+  "entity": "entity/fieldwork",
+  "start": "2026-01-01",
+  "end": "2026-03-31",
+  "as_of": "2026-04-07",
+  "inputs": [
+    {
+      "id": "award",
+      "label": "One-time restoration award",
+      "source": {
+        "kind": "field",
+        "record": "legal/contracts/springwater-award",
+        "schema": "contract",
+        "pointer": "/value",
+        "company_scope": true,
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/counterparty", "equals": "entity/company-springwater" },
+          { "pointer": "/status", "equals": "active" },
+          { "pointer": "/value/frequency", "equals": "one-time" }
+        ]
+      }
+    },
+    {
+      "id": "deposit",
+      "label": "Springwater award deposit",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/springwater-award",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "restoration" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/counterparty", "equals": "entity/company-springwater" }
+        ]
+      }
+    },
+    {
+      "id": "site-budget",
+      "label": "Site work budget",
+      "source": {
+        "kind": "field",
+        "record": "product/roadmap/bell-reach",
+        "schema": "roadmap-initiative",
+        "pointer": "/budget_amount",
+        "currency": "/budget_currency",
+        "during": "/start_date",
+        "require": [
+          { "pointer": "/milestones/1/id", "equals": "south" },
+          { "pointer": "/milestones/1/status", "equals": "achieved" },
+          { "pointer": "/milestones/1/actual_date", "equals": "2026-03-28" }
+        ]
+      }
+    },
+    {
+      "id": "site-spend",
+      "label": "Site work spend",
+      "source": {
+        "kind": "field",
+        "record": "product/roadmap/bell-reach",
+        "schema": "roadmap-initiative",
+        "pointer": "/actual_spend",
+        "currency": "/budget_currency",
+        "during": "/start_date",
+        "require": [
+          { "pointer": "/milestones/1/id", "equals": "south" },
+          { "pointer": "/milestones/1/status", "equals": "achieved" },
+          { "pointer": "/milestones/1/actual_date", "equals": "2026-03-28" }
+        ]
+      }
+    },
+    {
+      "id": "survey-budget",
+      "label": "Monitoring budget",
+      "source": {
+        "kind": "field",
+        "record": "product/roadmap/marsh-surveys",
+        "schema": "roadmap-initiative",
+        "pointer": "/budget_amount",
+        "currency": "/budget_currency",
+        "during": "/start_date",
+        "require": [
+          { "pointer": "/milestones/0/id", "equals": "baseline" },
+          { "pointer": "/milestones/0/status", "equals": "achieved" },
+          { "pointer": "/milestones/0/actual_date", "equals": "2026-02-12" }
+        ]
+      }
+    },
+    {
+      "id": "survey-spend",
+      "label": "Monitoring spend",
+      "source": {
+        "kind": "field",
+        "record": "product/roadmap/marsh-surveys",
+        "schema": "roadmap-initiative",
+        "pointer": "/actual_spend",
+        "currency": "/budget_currency",
+        "during": "/start_date",
+        "require": [
+          { "pointer": "/milestones/0/id", "equals": "baseline" },
+          { "pointer": "/milestones/0/status", "equals": "achieved" },
+          { "pointer": "/milestones/0/actual_date", "equals": "2026-02-12" }
+        ]
+      }
+    },
+    {
+      "id": "grading",
+      "label": "Grading bill",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-received/south-earthworks",
+        "schema": "invoice-received",
+        "pointer": "/total_gross",
+        "currency": "/currency",
+        "during": "/received_at",
+        "require": [
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/vendor", "equals": "vendors/siltline" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/south-earthworks" }
+        ]
+      }
+    },
+    {
+      "id": "graded",
+      "label": "Grading invoice quantity in acres",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-received/south-earthworks",
+        "schema": "invoice-received",
+        "pointer": "/lines/0/quantity",
+        "unit": "acre",
+        "during": "/received_at",
+        "require": [
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/vendor", "equals": "vendors/siltline" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/south-earthworks" },
+          { "pointer": "/supplier_invoice_number", "equals": "SL-2620" }
+        ]
+      }
+    },
+    {
+      "id": "grading-cash",
+      "label": "Grading cash outflow",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/south-earthworks",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "restoration" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-received/south-earthworks" },
+          { "pointer": "/counterparty", "equals": "vendors/siltline" }
+        ]
+      }
+    },
+    {
+      "id": "plants",
+      "label": "Sedge plugs bill",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-received/south-plants",
+        "schema": "invoice-received",
+        "pointer": "/total_gross",
+        "currency": "/currency",
+        "during": "/received_at",
+        "require": [
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/vendor", "equals": "vendors/sedge-house" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/south-plants" }
+        ]
+      }
+    },
+    {
+      "id": "plants-cash",
+      "label": "Sedge plugs cash outflow",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/south-plants",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "restoration" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-received/south-plants" },
+          { "pointer": "/counterparty", "equals": "vendors/sedge-house" }
+        ]
+      }
+    },
+    {
+      "id": "baseline",
+      "label": "Baseline survey bill",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-received/baseline-survey",
+        "schema": "invoice-received",
+        "pointer": "/total_gross",
+        "currency": "/currency",
+        "during": "/received_at",
+        "require": [
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/vendor", "equals": "vendors/reach-surveys" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/baseline-survey" }
+        ]
+      }
+    },
+    {
+      "id": "baseline-cash",
+      "label": "Baseline survey cash outflow",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/baseline-survey",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "restoration" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-received/baseline-survey" },
+          { "pointer": "/counterparty", "equals": "vendors/reach-surveys" }
+        ]
+      }
+    },
+    {
+      "id": "admin",
+      "label": "Coordination payment",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/coordination",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "restoration" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" }
+        ]
+      }
+    },
+    {
+      "id": "planted",
+      "label": "Recorded south block planting",
+      "source": {
+        "kind": "field",
+        "record": "sustainability/observations/planted-area",
+        "schema": "impact-observation",
+        "pointer": "/value",
+        "during": "/period_end",
+        "require": [
+          { "pointer": "/indicator", "equals": "Planted area" },
+          { "pointer": "/boundary", "equals": "Southern marsh plots" },
+          { "pointer": "/period_start", "equals": "2026-01-01" },
+          { "pointer": "/period_end", "equals": "2026-03-31" },
+          { "pointer": "/target/direction", "equals": "at_least" },
+          { "pointer": "/target/due_on", "equals": "2026-03-31" }
+        ]
+      }
+    },
+    {
+      "id": "target",
+      "label": "March planting target",
+      "source": {
+        "kind": "field",
+        "record": "sustainability/observations/planted-area",
+        "schema": "impact-observation",
+        "pointer": "/target/value",
+        "during": "/period_end",
+        "require": [
+          { "pointer": "/indicator", "equals": "Planted area" },
+          { "pointer": "/boundary", "equals": "Southern marsh plots" },
+          { "pointer": "/period_start", "equals": "2026-01-01" },
+          { "pointer": "/period_end", "equals": "2026-03-31" },
+          { "pointer": "/target/direction", "equals": "at_least" },
+          { "pointer": "/target/due_on", "equals": "2026-03-31" }
+        ]
+      }
+    },
+    {
+      "id": "revenue",
+      "label": "Quarterly revenue",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-q1",
+        "schema": "financial-model",
+        "pointer": "/income_statement/revenue",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "direct",
+      "label": "Reported direct costs",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-q1",
+        "schema": "financial-model",
+        "pointer": "/income_statement/cost_of_revenue",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "gross",
+      "label": "Reported gross profit",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-q1",
+        "schema": "financial-model",
+        "pointer": "/income_statement/gross_profit",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "operating",
+      "label": "Cash from operations",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-q1",
+        "schema": "financial-model",
+        "pointer": "/cash_flow/operating",
+        "currency": "/currency"
+      }
+    }
+  ],
+  "steps": [
+    { "id": "site-balance", "label": "Site work budget remaining", "op": "subtract", "left": "site-budget", "right": "site-spend" },
+    { "id": "survey-balance", "label": "Monitoring budget remaining", "op": "subtract", "left": "survey-budget", "right": "survey-spend" },
+    { "id": "budget", "label": "Allocated award", "op": "add", "left": "site-budget", "right": "survey-budget" },
+    { "id": "remaining", "label": "Total unused budget", "op": "add", "left": "site-balance", "right": "survey-balance" },
+    { "id": "site-bills", "label": "Grading and planting bills", "op": "add", "left": "grading", "right": "plants" },
+    { "id": "bills", "label": "Direct project bills", "op": "add", "left": "site-bills", "right": "baseline" },
+    { "id": "share", "label": "Fraction of award billed by suppliers", "op": "divide", "left": "bills", "right": "award" },
+    { "id": "cost-share", "label": "Direct cost share of reported income", "op": "divide", "left": "direct", "right": "revenue" },
+    { "id": "per-acre", "label": "Direct site spend per planted acre", "op": "divide", "left": "site-spend", "right": "planted" },
+    { "id": "billed-rate", "label": "Supplier costs per graded acre", "op": "divide", "left": "site-bills", "right": "graded" },
+    { "id": "site-payments", "label": "Site cash movements", "op": "add", "left": "grading-cash", "right": "plants-cash" },
+    { "id": "project-payments", "label": "All project cash movements", "op": "add", "left": "site-payments", "right": "baseline-cash" },
+    { "id": "funds", "label": "Award deposit after supplier payments", "op": "add", "left": "deposit", "right": "project-payments" },
+    { "id": "net-cash", "label": "Bank movements after coordination", "op": "add", "left": "funds", "right": "admin" }
+  ],
+  "checks": [
+    { "label": "Site work remains within its allocation", "left": "site-spend", "comparison": "at_most", "right": "site-budget" },
+    { "label": "Monitoring remains within its allocation", "left": "survey-spend", "comparison": "at_most", "right": "survey-budget" },
+    { "label": "Project budgets allocate the full award", "left": "budget", "comparison": "equals", "right": "award" },
+    { "label": "The deposit covers the agreed one-time amount", "left": "deposit", "comparison": "equals", "right": "award" },
+    { "label": "The quarter recognizes the award deposit as income", "left": "revenue", "comparison": "equals", "right": "deposit" },
+    { "label": "Site spending matches grading and planting bills", "left": "site-bills", "comparison": "equals", "right": "site-spend" },
+    { "label": "Monitoring spending matches the baseline bill", "left": "baseline", "comparison": "equals", "right": "survey-spend" },
+    { "label": "Direct costs include the three project bills", "left": "bills", "comparison": "equals", "right": "direct" },
+    { "label": "The reported direct cost share matches the award fraction spent", "left": "share", "comparison": "equals", "right": "cost-share" },
+    { "label": "Unspent project budgets match the reported gross surplus", "left": "remaining", "comparison": "equals", "right": "gross" },
+    { "label": "The deposit less paid bills matches remaining budgets", "left": "funds", "comparison": "equals", "right": "remaining" },
+    { "label": "The five cash movements explain quarterly operating cash", "left": "net-cash", "comparison": "equals", "right": "operating" },
+    { "label": "Recorded planting reaches the March target", "left": "planted", "comparison": "at_least", "right": "target" },
+    { "label": "Spending per planted acre agrees with bills per graded acre", "left": "per-acre", "comparison": "equals", "right": "billed-rate" }
+  ]
+}

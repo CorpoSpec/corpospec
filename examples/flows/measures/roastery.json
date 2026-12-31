@@ -1,0 +1,549 @@
+{
+  "version": "corpospec.measures/v1",
+  "title": "Roastery sales, inventory cost and purchased coffee",
+  "entity": "entity/company",
+  "start": "2026-09-01",
+  "end": "2026-09-30",
+  "as_of": "2026-10-05",
+  "inputs": [
+    {
+      "id": "retail-sales",
+      "label": "Counter order value",
+      "source": {
+        "kind": "field",
+        "record": "market/orders/september-retail",
+        "schema": "trade-order",
+        "pointer": "/net",
+        "during": "/due_on",
+        "require": [
+          { "pointer": "/status", "equals": "fulfilled" },
+          { "pointer": "/side", "equals": "sell" },
+          { "pointer": "/lines/0/offer", "equals": "market/offers/retail" },
+          { "pointer": "/lines/0/line", "equals": "retail" }
+        ]
+      }
+    },
+    {
+      "id": "retail-bags",
+      "label": "Counter bags sold",
+      "source": {
+        "kind": "field",
+        "record": "market/orders/september-retail",
+        "schema": "trade-order",
+        "pointer": "/lines/0/quantity",
+        "during": "/due_on",
+        "require": [
+          { "pointer": "/status", "equals": "fulfilled" },
+          { "pointer": "/side", "equals": "sell" },
+          { "pointer": "/lines/0/offer", "equals": "market/offers/retail" },
+          { "pointer": "/lines/0/line", "equals": "retail" }
+        ]
+      }
+    },
+    {
+      "id": "retail-fill",
+      "label": "Counter coffee per bag",
+      "source": {
+        "kind": "field",
+        "record": "product/revisions/pier-bag",
+        "schema": "item-revision",
+        "pointer": "/components/0/quantity",
+        "per": "count",
+        "require": [
+          { "pointer": "/sku", "equals": "PIER-0300" },
+          { "pointer": "/unit", "equals": "count" },
+          { "pointer": "/components/0/item", "equals": "product/revisions/roasted" }
+        ]
+      }
+    },
+    {
+      "id": "cafe-sales",
+      "label": "Café order value",
+      "source": {
+        "kind": "field",
+        "record": "market/orders/september-cafe",
+        "schema": "trade-order",
+        "pointer": "/net",
+        "during": "/due_on",
+        "require": [
+          { "pointer": "/status", "equals": "fulfilled" },
+          { "pointer": "/side", "equals": "sell" },
+          { "pointer": "/lines/0/offer", "equals": "market/offers/cafe" },
+          { "pointer": "/lines/0/line", "equals": "cafe" }
+        ]
+      }
+    },
+    {
+      "id": "cafe-bags",
+      "label": "Café bags sold",
+      "source": {
+        "kind": "field",
+        "record": "market/orders/september-cafe",
+        "schema": "trade-order",
+        "pointer": "/lines/0/quantity",
+        "during": "/due_on",
+        "require": [
+          { "pointer": "/status", "equals": "fulfilled" },
+          { "pointer": "/side", "equals": "sell" },
+          { "pointer": "/lines/0/offer", "equals": "market/offers/cafe" },
+          { "pointer": "/lines/0/line", "equals": "cafe" }
+        ]
+      }
+    },
+    {
+      "id": "cafe-fill",
+      "label": "Café coffee per bag",
+      "source": {
+        "kind": "field",
+        "record": "product/revisions/pier-kilo",
+        "schema": "item-revision",
+        "pointer": "/components/0/quantity",
+        "per": "count",
+        "require": [
+          { "pointer": "/sku", "equals": "PIER-1000" },
+          { "pointer": "/unit", "equals": "count" },
+          { "pointer": "/components/0/item", "equals": "product/revisions/roasted" }
+        ]
+      }
+    },
+    {
+      "id": "revenue",
+      "label": "September revenue",
+      "source": {
+        "kind": "field",
+        "record": "financials/model",
+        "schema": "financial-model",
+        "pointer": "/income_statement/revenue",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "cost",
+      "label": "Cost of coffee sold",
+      "source": {
+        "kind": "field",
+        "record": "financials/model",
+        "schema": "financial-model",
+        "pointer": "/income_statement/cost_of_revenue",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "cafe-receipt",
+      "label": "Café invoice receipt",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/hr-0923",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "trade" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-issued/hr-0923" }
+        ]
+      }
+    },
+    {
+      "id": "retail-stock",
+      "label": "Unsold retail bags",
+      "source": {
+        "kind": "stock",
+        "item": "product/revisions/pier-bag"
+      }
+    },
+    {
+      "id": "reserve",
+      "label": "Count for the remaining shelf lot",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/reserve-bags",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/recorded_on",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/reserve-bags" },
+          { "pointer": "/start", "equals": "2026-09-30" },
+          { "pointer": "/end", "equals": "2026-09-30" },
+          { "pointer": "/dimensions/0/name", "equals": "item" },
+          { "pointer": "/dimensions/0/value", "equals": "product/revisions/pier-bag" },
+          { "pointer": "/dimensions/1/name", "equals": "location" },
+          { "pointer": "/dimensions/1/value", "equals": "operations/locations/shelf" },
+          { "pointer": "/dimensions/2/name", "equals": "lot" },
+          { "pointer": "/dimensions/2/value", "equals": "PB-0922" }
+        ]
+      }
+    },
+    {
+      "id": "green-stock",
+      "label": "Green coffee on hand",
+      "source": {
+        "kind": "stock",
+        "item": "product/revisions/green"
+      }
+    },
+    {
+      "id": "green-price",
+      "label": "Green coffee price per kilogram",
+      "source": {
+        "kind": "field",
+        "record": "market/offers/green",
+        "schema": "offer",
+        "pointer": "/unit_price",
+        "per": "kg",
+        "require": [
+          { "pointer": "/side", "equals": "buy" },
+          { "pointer": "/item", "equals": "product/revisions/green" },
+          { "pointer": "/minimum/unit", "equals": "kg" }
+        ]
+      }
+    },
+    {
+      "id": "received",
+      "label": "Green coffee accepted",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/green-receipt",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "receive" },
+          { "pointer": "/item", "equals": "product/revisions/green" },
+          { "pointer": "/order", "equals": "market/orders/september-green" },
+          { "pointer": "/line", "equals": "green" }
+        ]
+      }
+    },
+    {
+      "id": "scope-three",
+      "label": "Purchased coffee in the emissions inventory",
+      "source": {
+        "kind": "field",
+        "record": "sustainability/emissions/2026-09",
+        "schema": "emissions-inventory",
+        "pointer": "/lines/2/activity_quantity",
+        "unit": "kg",
+        "during": "/reporting_period_end",
+        "require": [
+          { "pointer": "/reporting_period_start", "equals": "2026-09-01" },
+          { "pointer": "/reporting_period_end", "equals": "2026-09-30" },
+          { "pointer": "/lines/2/scope", "equals": "scope3" },
+          { "pointer": "/lines/2/scope3_category", "equals": "purchased_goods_services" },
+          { "pointer": "/lines/2/activity_unit", "equals": "kg" },
+          { "pointer": "/lines/2/activity", "equals": "Pier Blend green coffee received" }
+        ]
+      }
+    },
+    {
+      "id": "asset-cost",
+      "label": "Equipment cost",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/drum-roaster",
+        "schema": "fixed-asset",
+        "pointer": "/acquisition_cost",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-09" }
+        ]
+      }
+    },
+    {
+      "id": "residual",
+      "label": "Salvage value",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/drum-roaster",
+        "schema": "fixed-asset",
+        "pointer": "/salvage_value",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-09" }
+        ]
+      }
+    },
+    {
+      "id": "instalments",
+      "label": "Monthly charges over the useful life",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/drum-roaster",
+        "schema": "fixed-asset",
+        "pointer": "/useful_life_months",
+        "unit": "1",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-09" }
+        ]
+      }
+    },
+    {
+      "id": "depreciation",
+      "label": "Monthly depreciation",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/drum-roaster",
+        "schema": "fixed-asset",
+        "pointer": "/schedule/0/depreciation",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-09" }
+        ]
+      }
+    },
+    {
+      "id": "accumulated",
+      "label": "Accumulated depreciation",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/drum-roaster",
+        "schema": "fixed-asset",
+        "pointer": "/schedule/0/accumulated",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-09" }
+        ]
+      }
+    },
+    {
+      "id": "book-value",
+      "label": "Equipment carrying value",
+      "source": {
+        "kind": "field",
+        "record": "financials/fixed-assets/drum-roaster",
+        "schema": "fixed-asset",
+        "pointer": "/schedule/0/net_book_value",
+        "require": [
+          { "pointer": "/depreciation_method", "equals": "straight_line" },
+          { "pointer": "/schedule/0/period", "equals": "financials/accounting-periods/2026-09" }
+        ]
+      }
+    },
+    {
+      "id": "inventory",
+      "label": "Cleared inventory balance",
+      "source": {
+        "kind": "field",
+        "record": "financials/reconciliations/2026-09-stock",
+        "schema": "reconciliation",
+        "pointer": "/actual_balance",
+        "during": "/as_of",
+        "require": [
+          { "pointer": "/kind", "equals": "inventory" },
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-09" },
+          { "pointer": "/as_of", "equals": "2026-09-30" },
+          { "pointer": "/status", "equals": "cleared" },
+          { "pointer": "/reviewed_at", "equals": "2026-10-05" }
+        ]
+      }
+    },
+    {
+      "id": "cash",
+      "label": "Closing cash",
+      "source": {
+        "kind": "field",
+        "record": "financials/model",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/assets/cash_and_equivalents",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "receivables",
+      "label": "Closing receivables",
+      "source": {
+        "kind": "field",
+        "record": "financials/model",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/assets/accounts_receivable",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "assets",
+      "label": "Total assets",
+      "source": {
+        "kind": "field",
+        "record": "financials/model",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/assets/total_assets",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "retail-07",
+      "label": "Counter bags on September 7",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/retail-0907",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/pier-bag" },
+          { "pointer": "/order", "equals": "market/orders/september-retail" },
+          { "pointer": "/line", "equals": "retail" }
+        ]
+      }
+    },
+    {
+      "id": "retail-14",
+      "label": "Counter bags on September 14",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/retail-0914",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/pier-bag" },
+          { "pointer": "/order", "equals": "market/orders/september-retail" },
+          { "pointer": "/line", "equals": "retail" }
+        ]
+      }
+    },
+    {
+      "id": "retail-21",
+      "label": "Counter bags on September 21",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/retail-0921",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/pier-bag" },
+          { "pointer": "/order", "equals": "market/orders/september-retail" },
+          { "pointer": "/line", "equals": "retail" }
+        ]
+      }
+    },
+    {
+      "id": "retail-30",
+      "label": "Counter bags on September 30",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/retail-0930",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/pier-bag" },
+          { "pointer": "/order", "equals": "market/orders/september-retail" },
+          { "pointer": "/line", "equals": "retail" }
+        ]
+      }
+    },
+    {
+      "id": "cafe-02",
+      "label": "Café bags on September 2",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/cafe-0902",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/pier-kilo" },
+          { "pointer": "/order", "equals": "market/orders/september-cafe" },
+          { "pointer": "/line", "equals": "cafe" }
+        ]
+      }
+    },
+    {
+      "id": "cafe-09",
+      "label": "Café bags on September 9",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/cafe-0909",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/pier-kilo" },
+          { "pointer": "/order", "equals": "market/orders/september-cafe" },
+          { "pointer": "/line", "equals": "cafe" }
+        ]
+      }
+    },
+    {
+      "id": "cafe-16",
+      "label": "Café bags on September 16",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/cafe-0916",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/pier-kilo" },
+          { "pointer": "/order", "equals": "market/orders/september-cafe" },
+          { "pointer": "/line", "equals": "cafe" }
+        ]
+      }
+    },
+    {
+      "id": "cafe-23",
+      "label": "Café bags on September 23",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/cafe-0923",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/pier-kilo" },
+          { "pointer": "/order", "equals": "market/orders/september-cafe" },
+          { "pointer": "/line", "equals": "cafe" }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    { "id": "retail-kg", "label": "Counter coffee sold", "op": "multiply", "left": "retail-bags", "right": "retail-fill" },
+    { "id": "cafe-kg", "label": "Café coffee sold", "op": "multiply", "left": "cafe-bags", "right": "cafe-fill" },
+    { "id": "orders", "label": "Completed sales across both channels", "op": "add", "left": "retail-sales", "right": "cafe-sales" },
+    { "id": "sold-kg", "label": "Total roasted coffee sold", "op": "add", "left": "retail-kg", "right": "cafe-kg" },
+    { "id": "unit-cost", "label": "Average reported cost per kilogram sold", "op": "divide", "left": "cost", "right": "sold-kg" },
+    { "id": "retail-mass", "label": "Roasted coffee held in retail bags", "op": "multiply", "left": "retail-stock", "right": "retail-fill" },
+    { "id": "retail-value", "label": "Retail stock at the average sold cost", "op": "multiply", "left": "retail-mass", "right": "unit-cost" },
+    { "id": "green-value", "label": "Green stock at the purchase price", "op": "multiply", "left": "green-stock", "right": "green-price" },
+    { "id": "stock-cost", "label": "Green and packaged coffee value", "op": "add", "left": "green-value", "right": "retail-value" },
+    { "id": "depreciable", "label": "Depreciable cost", "op": "subtract", "left": "asset-cost", "right": "residual" },
+    { "id": "monthly", "label": "Straight-line charge", "op": "divide", "left": "depreciable", "right": "instalments" },
+    { "id": "net-equipment", "label": "Equipment after depreciation", "op": "subtract", "left": "asset-cost", "right": "accumulated" },
+    { "id": "liquid", "label": "Cash and receivables", "op": "add", "left": "cash", "right": "receivables" },
+    { "id": "current", "label": "Current assets including stock", "op": "add", "left": "liquid", "right": "inventory" },
+    { "id": "identified", "label": "Assets including equipment", "op": "add", "left": "current", "right": "book-value" },
+    { "id": "retail-through-14", "label": "Counter deliveries through September 14", "op": "add", "left": "retail-07", "right": "retail-14" },
+    { "id": "retail-through-21", "label": "Counter deliveries through September 21", "op": "add", "left": "retail-through-14", "right": "retail-21" },
+    { "id": "retail-through-30", "label": "Counter deliveries through September 30", "op": "add", "left": "retail-through-21", "right": "retail-30" },
+    { "id": "cafe-through-09", "label": "Café deliveries through September 9", "op": "add", "left": "cafe-02", "right": "cafe-09" },
+    { "id": "cafe-through-16", "label": "Café deliveries through September 16", "op": "add", "left": "cafe-through-09", "right": "cafe-16" },
+    { "id": "cafe-through-23", "label": "Café deliveries through September 23", "op": "add", "left": "cafe-through-16", "right": "cafe-23" }
+  ],
+  "checks": [
+    { "label": "Fulfilled counter and café orders match September revenue", "left": "orders", "comparison": "equals", "right": "revenue" },
+    { "label": "The café receipt covers the café order", "left": "cafe-receipt", "comparison": "equals", "right": "cafe-sales" },
+    { "label": "Purchased coffee activity matches accepted kilograms", "left": "scope-three", "comparison": "equals", "right": "received" },
+    { "label": "The recorded shelf reserve accounts for all unsold retail bags", "left": "retail-stock", "comparison": "equals", "right": "reserve" },
+    { "label": "The inventory balance agrees with the two stock valuations", "left": "stock-cost", "comparison": "equals", "right": "inventory" },
+    { "label": "Monthly charge matches the straight-line schedule", "left": "monthly", "comparison": "equals", "right": "depreciation" },
+    { "label": "Cost less accumulated depreciation matches carrying value", "left": "net-equipment", "comparison": "equals", "right": "book-value" },
+    { "label": "Cash, receivables, stock and equipment explain total assets", "left": "identified", "comparison": "equals", "right": "assets" },
+    { "label": "Counter deliveries in September cover the order quantity", "left": "retail-through-30", "comparison": "equals", "right": "retail-bags" },
+    { "label": "Café deliveries in September cover the order quantity", "left": "cafe-through-23", "comparison": "equals", "right": "cafe-bags" }
+  ]
+}

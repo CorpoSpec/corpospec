@@ -1,0 +1,236 @@
+{
+  "version": "corpospec.measures/v1",
+  "title": "Swim spring bookings, receipts and club delivery",
+  "entity": "entity/company",
+  "start": "2026-03-01",
+  "end": "2026-05-16",
+  "as_of": "2026-05-18",
+  "inputs": [
+    {
+      "id": "price",
+      "label": "Course price per place",
+      "source": {
+        "kind": "field",
+        "record": "commercial/plans/six-lessons",
+        "schema": "pricing-plan",
+        "pointer": "/base_price_per_period",
+        "currency": "/currency",
+        "per": "place",
+        "require": [
+          { "pointer": "/billing_period", "equals": "one_off" },
+          { "pointer": "/pricing_dimension", "equals": "per_seat" },
+          { "pointer": "/effective_from", "equals": "2026-02-16" },
+          { "pointer": "/effective_to", "equals": "2026-05-16" }
+        ]
+      }
+    },
+    {
+      "id": "lessons",
+      "label": "Lessons included per place",
+      "source": {
+        "kind": "field",
+        "record": "commercial/plans/six-lessons",
+        "schema": "pricing-plan",
+        "pointer": "/usage_limits/0/hard_limit",
+        "unit": "lesson",
+        "per": "place",
+        "require": [
+          { "pointer": "/billing_period", "equals": "one_off" },
+          { "pointer": "/pricing_dimension", "equals": "per_seat" },
+          { "pointer": "/effective_from", "equals": "2026-02-16" },
+          { "pointer": "/effective_to", "equals": "2026-05-16" },
+          { "pointer": "/usage_limits/0/dimension", "equals": "lessons_per_place" }
+        ]
+      }
+    },
+    {
+      "id": "size",
+      "label": "Places allowed in one class",
+      "source": {
+        "kind": "field",
+        "record": "commercial/plans/six-lessons",
+        "schema": "pricing-plan",
+        "pointer": "/usage_limits/1/hard_limit",
+        "unit": "place",
+        "require": [
+          { "pointer": "/billing_period", "equals": "one_off" },
+          { "pointer": "/pricing_dimension", "equals": "per_seat" },
+          { "pointer": "/effective_from", "equals": "2026-02-16" },
+          { "pointer": "/effective_to", "equals": "2026-05-16" },
+          { "pointer": "/usage_limits/1/dimension", "equals": "places_per_class" }
+        ]
+      }
+    },
+    {
+      "id": "family",
+      "label": "Family places billed",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/spring-guardian-17",
+        "schema": "invoice-issued",
+        "pointer": "/lines/0/quantity",
+        "unit": "place",
+        "during": "/issued_at",
+        "require": [
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/invoice_number", "equals": "TS-2026-SP-01" },
+          { "pointer": "/customer", "equals": "commercial/customers/guardian-17" },
+          { "pointer": "/lines/0/product", "equals": "product/overview" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/spring-guardian-17" },
+          { "pointer": "/total_vat", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "family-cash",
+      "label": "Family payment",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/spring-guardian-17",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "lessons" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-issued/spring-guardian-17" },
+          { "pointer": "/counterparty", "equals": "commercial/customers/guardian-17" }
+        ]
+      }
+    },
+    {
+      "id": "club",
+      "label": "Learning Club places billed",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/spring-learning-club",
+        "schema": "invoice-issued",
+        "pointer": "/lines/0/quantity",
+        "unit": "place",
+        "during": "/issued_at",
+        "require": [
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/invoice_number", "equals": "TS-2026-SP-02" },
+          { "pointer": "/customer", "equals": "commercial/customers/learning-club" },
+          { "pointer": "/lines/0/product", "equals": "product/overview" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/spring-learning-club" },
+          { "pointer": "/total_vat", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "club-cash",
+      "label": "Learning Club payment",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/spring-learning-club",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "lessons" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-issued/spring-learning-club" },
+          { "pointer": "/counterparty", "equals": "commercial/customers/learning-club" }
+        ]
+      }
+    },
+    {
+      "id": "trust",
+      "label": "Quay Trust places billed",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/spring-quay-trust",
+        "schema": "invoice-issued",
+        "pointer": "/lines/0/quantity",
+        "unit": "place",
+        "during": "/issued_at",
+        "require": [
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/invoice_number", "equals": "TS-2026-SP-03" },
+          { "pointer": "/customer", "equals": "commercial/customers/quay-trust" },
+          { "pointer": "/lines/0/product", "equals": "product/overview" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/spring-quay-trust" },
+          { "pointer": "/total_vat", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "trust-cash",
+      "label": "Quay Trust payment",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/spring-quay-trust",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "during": "/value_date",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "lessons" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-issued/spring-quay-trust" },
+          { "pointer": "/counterparty", "equals": "commercial/customers/quay-trust" }
+        ]
+      }
+    },
+    {
+      "id": "delivered",
+      "label": "Sponsored places delivered to Learning Club",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/club",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/junior" },
+          { "pointer": "/order", "equals": "market/orders/club" },
+          { "pointer": "/line", "equals": "junior" },
+          { "pointer": "/evidence/1", "equals": "financials/subledger/invoices-issued/spring-learning-club" }
+        ]
+      }
+    },
+    {
+      "id": "groups",
+      "label": "Capacity scenario with one junior and one adult class",
+      "source": {
+        "kind": "assumption",
+        "units": 2,
+        "scale": 0,
+        "unit": "1"
+      }
+    }
+  ],
+  "steps": [
+    { "id": "family-due", "label": "Family charge at the plan rate", "op": "multiply", "left": "family", "right": "price" },
+    { "id": "club-due", "label": "Learning Club charge at the plan rate", "op": "multiply", "left": "club", "right": "price" },
+    { "id": "trust-due", "label": "Quay Trust charge at the plan rate", "op": "multiply", "left": "trust", "right": "price" },
+    { "id": "junior", "label": "Junior places booked", "op": "add", "left": "family", "right": "club" },
+    { "id": "bookings", "label": "All spring places booked", "op": "add", "left": "junior", "right": "trust" },
+    { "id": "junior-paid", "label": "Junior fees received", "op": "add", "left": "family-cash", "right": "club-cash" },
+    { "id": "receipts", "label": "All three receipts", "op": "add", "left": "junior-paid", "right": "trust-cash" },
+    { "id": "scheduled-fees", "label": "Expected fees for booked places", "op": "multiply", "left": "bookings", "right": "price" },
+    { "id": "slots", "label": "Booked lesson places", "op": "multiply", "left": "bookings", "right": "lessons" },
+    { "id": "capacity", "label": "Places in two classes at the plan limit", "op": "multiply", "left": "size", "right": "groups" },
+    { "id": "max-slots", "label": "Lesson places for two full classes", "op": "multiply", "left": "capacity", "right": "lessons" }
+  ],
+  "checks": [
+    { "label": "Family payment covers the places billed", "left": "family-cash", "comparison": "equals", "right": "family-due" },
+    { "label": "Learning Club payment covers the places billed", "left": "club-cash", "comparison": "equals", "right": "club-due" },
+    { "label": "Quay Trust payment covers the places billed", "left": "trust-cash", "comparison": "equals", "right": "trust-due" },
+    { "label": "Delivery evidence covers the Learning Club places", "left": "delivered", "comparison": "equals", "right": "club" },
+    { "label": "The three receipts match total course fees", "left": "scheduled-fees", "comparison": "equals", "right": "receipts" },
+    { "label": "Junior bookings fit one class", "left": "junior", "comparison": "at_most", "right": "size" },
+    { "label": "Adult bookings fit one class", "left": "trust", "comparison": "at_most", "right": "size" },
+    { "label": "Booked lesson places fit the two-class scenario", "left": "slots", "comparison": "at_most", "right": "max-slots" }
+  ]
+}
