@@ -56,7 +56,13 @@ fn survey_response_rates_require_one_closed_sufficiently_large_survey() {
         ("response_count", json!(29)),
         (
             "cohort_results",
-            json!([{"size":7,"response_count":3,"question_rollups":[]}]),
+            json!([{"cohort":"onsite","size":7,"response_count":3,"question_rollups":[]}]),
+        ),
+        (
+            "cohort_results",
+            // The aggregate still rounds to 78.95%, but 15 outside responses
+            // cannot come from the remaining 14 invitees.
+            json!([{"cohort":"onsite","size":24,"response_count":15,"question_rollups":[]}]),
         ),
     ] {
         let mut v = survey.clone();

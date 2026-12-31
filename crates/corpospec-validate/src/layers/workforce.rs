@@ -4,6 +4,7 @@ use super::{
     commerce::{decimal, divisor},
     foundation::Record,
     organization::Index,
+    stock::visible_label,
 };
 use corpospec_types::performance_review::PerformanceRating;
 use serde_json::Value;
@@ -408,6 +409,7 @@ pub(super) fn survey(v: &Value) -> bool {
     let floor = number(v, "anonymity_floor");
     let population = number(v, "population_size");
     let responses = number(v, "response_count");
+    let mut labels = HashSet::new();
     let valid_score = |score: &Value| {
         score.is_null()
             || score
@@ -423,11 +425,21 @@ pub(super) fn survey(v: &Value) -> bool {
         && rows(&v["cohort_results"]).iter().all(|cohort| {
             let n = number(cohort, "response_count");
             let size = number(cohort, "size");
-            size <= population
+            let label = text(cohort, "cohort");
+            let mut questions = HashSet::new();
+            visible_label(label)
+                && labels.insert(label.trim())
+                && size <= population
                 && (floor..=size.min(responses)).contains(&n)
+                // Every response outside this cohort needs a distinct invitee
+                // outside it, even when two reported cohorts overlap.
+                && responses - n <= population - size
                 && valid_score(&cohort["enps"])
                 && rows(&cohort["question_rollups"]).iter().all(|q| {
-                    (floor..=n).contains(&number(q, "n"))
+                    let key = text(q, "key");
+                    visible_label(key)
+                        && questions.insert(key.trim())
+                        && (floor..=n).contains(&number(q, "n"))
                         && q["stddev"].as_f64().is_some_and(|x| x >= 0.0)
                 })
         })
@@ -451,7 +463,7 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
         let mut fail = |why: &str| errors.push(format!("Layer 4: {} {why}.", r.path));
         match r.slug {
             "engagement-survey" if !survey(v) => fail(
-                "check survey dates, scores, response counts and the anonymity floor for every result",
+                "check survey dates, scores, feasible response counts, the anonymity floor, unique cohort labels and unique question keys within each cohort",
             ),
             "job-requisition"
                 if number(v, "headcount") <= 0
@@ -815,7 +827,8 @@ mod tests {
             json!({
                 "kind":"enps","open_at":"2026-03-01","close_at":"2026-03-03","retention_until":"2028-03-03",
                 "anonymity_floor":5,"response_count":8,"population_size":10,"enps":50,
-                "cohort_results":[{"size":9,"response_count":7,"question_rollups":[{"n":5,"stddev":0}]}]
+                "cohort_results":[{"cohort":"onsite","size":9,"response_count":7,
+                    "question_rollups":[{"key":"recommend","n":5,"stddev":0}]}]
             }),
         )];
         assert!(errors(&rows).is_empty());
@@ -823,7 +836,9 @@ mod tests {
             ("/cohort_results/0/question_rollups/0/n", 4),
             ("/cohort_results/0/question_rollups/0/n", 8),
             ("/cohort_results/0/response_count", 4),
+            ("/cohort_results/0/response_count", 6),
             ("/cohort_results/0/size", 6),
+            ("/cohort_results/0/size", 10),
             ("/response_count", 11),
             ("/anonymity_floor", 0),
             ("/enps", 101),
@@ -831,6 +846,38 @@ mod tests {
             let mut bad = rows.clone();
             *bad[0].2.pointer_mut(path).unwrap() = json!(n);
             rejects(&bad, "survey");
+        }
+    }
+
+    #[test]
+    fn overlapping_survey_groups_can_share_questions_but_not_repeat_an_identity() {
+        let rows = [(
+            "engagement-survey",
+            "people/engagement/pulse.yaml",
+            json!({
+                "kind":"pulse","open_at":"2026-03-01","close_at":"2026-03-03",
+                "anonymity_floor":5,"response_count":8,"population_size":10,
+                "cohort_results":[
+                    {"cohort":"onsite","size":9,"response_count":7,
+                        "question_rollups":[{"key":"team","n":7,"stddev":0}]},
+                    {"cohort":"tenure_2y","size":8,"response_count":6,
+                        "question_rollups":[{"key":"team","n":5,"stddev":1}]}
+                ]
+            }),
+        )];
+        assert!(errors(&rows).is_empty(), "each cohort can overlap another");
+        for label in ["onsite", " onsite ", "  ", "\u{200b}"] {
+            let mut bad = rows.clone();
+            bad[0].2["cohort_results"][1]["cohort"] = json!(label);
+            rejects(&bad, "cohort");
+        }
+        for key in ["team", "team ", " ", "\u{feff}"] {
+            let mut bad = rows.clone();
+            bad[0].2["cohort_results"][0]["question_rollups"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"key":key,"n":5,"stddev":1}));
+            rejects(&bad, "question");
         }
     }
 
