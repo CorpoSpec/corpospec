@@ -170,7 +170,7 @@ impl GdprDpia {
 
     /// Evidence completeness under the assessment's own declared review path.
     pub fn is_complete(&self) -> bool {
-        use crate::security_incident::days_from_iso_date;
+        use crate::calendar::days_from_iso_date;
         let day = |date: &IsoDate| days_from_iso_date(&date.0);
         let (Some(first), Some(last)) = (day(&self.created_at), day(&self.last_reviewed)) else {
             return false;

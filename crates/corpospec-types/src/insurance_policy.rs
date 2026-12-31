@@ -1,11 +1,7 @@
-//! Insurance policy register
+//! Insurance terms, policy dates and claims.
 //!
-//! Captures the policies that protect the company. D&O (Directors &
-//! Officers) is mandatory for series-B+ rounds in the US. Cyber
-//! liability + tech E&O are SOC 2 / ISO 27001 hygiene expectations.
-//! EPLI (Employment Practices Liability) covers wrongful-termination
-//! / harassment / discrimination claims (in particular relevant under
-//! EU AGG and US Title VII).
+//! Calendar checks use the recorded coverage window and status. Assess
+//! any specific loss against the policy and endorsements separately.
 
 use serde::{Deserialize, Serialize};
 
@@ -156,25 +152,19 @@ pub struct InsurancePolicy {
 }
 
 impl InsurancePolicy {
-    /// Whether the policy is currently in force.
+    /// The current status must be active or bound and the day must fall
+    /// within the recorded policy period, including both endpoints.
     pub fn is_in_force(&self, today: &IsoDate) -> bool {
         matches!(
             self.status,
             InsurancePolicyStatus::Active | InsurancePolicyStatus::Bound
-        ) && today.0.as_str() >= self.effective_from.0.as_str()
-            && today.0.as_str() <= self.expires_at.0.as_str()
+        ) && crate::calendar::contains(&self.effective_from, Some(&self.expires_at), today)
     }
 
-    /// Whether renewal is within 60 days from `today`.
+    /// Check the recorded expiry from today through 60 calendar days ahead,
+    /// inclusive. This reminder alone cannot establish a renewal.
     pub fn renewal_within_60d(&self, today: &IsoDate) -> bool {
-        let parse = |d: &str| -> i64 {
-            let mut it = d.splitn(3, '-');
-            let y: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let m: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let day: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            y * 365 + m * 30 + day
-        };
-        (parse(self.expires_at.0.as_str()) - parse(today.0.as_str())) <= 60
+        crate::calendar::within_days(today, &self.expires_at, 60)
     }
 
     /// Total open claim exposure (sum of un-settled claim amounts).
@@ -248,5 +238,21 @@ mod tests {
     fn open_claim_exposure_zero_when_no_open_claims() {
         let p = sample_policy();
         assert_eq!(p.open_claim_exposure(), 0.0);
+    }
+
+    #[test]
+    fn renewal_window_is_sixty_actual_days_and_excludes_expired_dates() {
+        let mut p = sample_policy();
+        p.effective_from = IsoDate("2023-12-01".into());
+        p.expires_at = IsoDate("2024-03-01".into());
+        assert!(!p.renewal_within_60d(&IsoDate("2023-12-31".into())));
+        assert!(p.renewal_within_60d(&IsoDate("2024-01-01".into())));
+        assert!(p.renewal_within_60d(&p.expires_at));
+        assert!(p.is_in_force(&p.expires_at));
+        assert!(!p.renewal_within_60d(&IsoDate("2024-03-02".into())));
+        assert!(!p.is_in_force(&IsoDate("2024-02-30".into())));
+        p.expires_at = IsoDate("2024-02-30".into());
+        assert!(!p.is_in_force(&IsoDate("2024-02-29".into())));
+        assert!(!p.renewal_within_60d(&IsoDate("2024-02-29".into())));
     }
 }

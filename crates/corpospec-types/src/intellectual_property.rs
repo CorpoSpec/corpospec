@@ -1,12 +1,7 @@
-//! Intellectual-property portfolio
+//! Intellectual property records, registrations and renewal dates.
 //!
-//! Captures every IP asset that contributes to enterprise value:
-//! patents (EPC, USPTO, JPO, CNIPA), trademarks (EUTM, USPTO, WIPO
-//! Madrid Protocol), copyrights, registered designs (EU Community
-//! Design, USPTO design patents), trade secrets (UTSA / DTSA),
-//! domain names, plus open-source projects we maintain. Maps to
-//! IAS 38 (Intangible Assets) for accounting, IFRS 3 (Business
-//! Combinations) for M&A allocation.
+//! The recorded dates support reminders and a status check. They cannot
+//! establish title, enforceability or the accounting value of an asset.
 
 use serde::{Deserialize, Serialize};
 
@@ -175,35 +170,24 @@ pub struct IntellectualProperty {
 }
 
 impl IntellectualProperty {
-    /// Whether the asset is currently in force.
+    /// Screen the recorded status and dates. Require a grant or renewal,
+    /// a grant day on or after filing and a query day from grant through
+    /// any stated expiry, inclusive. A missing grant date is insufficient.
+    /// This cannot reconstruct status history or establish legal rights.
     pub fn is_in_force(&self, today: &IsoDate) -> bool {
-        if !matches!(
-            self.status,
-            IpStatus::Granted | IpStatus::Renewed | IpStatus::Pending
-        ) {
-            return false;
-        }
-        if let Some(exp) = &self.expiry_date
-            && today.0.as_str() > exp.0.as_str()
-        {
-            return false;
-        }
-        true
+        matches!(self.status, IpStatus::Granted | IpStatus::Renewed)
+            && self.grant_date.as_ref().is_some_and(|grant| {
+                crate::calendar::days_between(&self.filing_date, grant).is_some_and(|gap| gap >= 0)
+                    && crate::calendar::contains(grant, self.expiry_date.as_ref(), today)
+            })
     }
 
-    /// Whether the next renewal falls within `days` from `today`.
+    /// Check the scheduled renewal date from today through `days` ahead,
+    /// inclusive. A date reminder is independent of the current status.
     pub fn renewal_within_days(&self, today: &IsoDate, days: i64) -> bool {
-        let parse = |d: &str| -> i64 {
-            let mut it = d.splitn(3, '-');
-            let y: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let m: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let day: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            y * 365 + m * 30 + day
-        };
-        match &self.next_renewal_due {
-            Some(d) => (parse(d.0.as_str()) - parse(today.0.as_str())) <= days,
-            None => false,
-        }
+        self.next_renewal_due
+            .as_ref()
+            .is_some_and(|due| crate::calendar::within_days(today, due, days))
     }
 }
 
@@ -261,7 +245,51 @@ mod tests {
     #[test]
     fn renewal_within_180d_true_when_near() {
         let i = sample_ip();
-        // 2035-06-01 - 2035-01-01 ≈ 150 days
+        // 2035-06-01 - 2035-01-01 = 151 days
         assert!(i.renewal_within_days(&IsoDate("2035-01-01".into()), 180));
+    }
+
+    #[test]
+    fn force_requires_recorded_and_chronological_grant_evidence() {
+        let mut asset = sample_ip();
+        let today = IsoDate("2025-12-01".into());
+        assert!(!asset.is_in_force(&IsoDate("2025-11-30".into())));
+        assert!(asset.is_in_force(&today));
+        assert!(asset.is_in_force(&IsoDate("2035-06-01".into())));
+        assert!(!asset.is_in_force(&IsoDate("2035-06-02".into())));
+        assert!(!asset.is_in_force(&IsoDate("2026-02-29".into())));
+        asset.status = IpStatus::Pending;
+        assert!(!asset.is_in_force(&today));
+        asset.status = IpStatus::Renewed;
+        assert!(asset.is_in_force(&today));
+        asset.expiry_date = Some(IsoDate("2035-06-31".into()));
+        assert!(!asset.is_in_force(&today));
+        asset.expiry_date = None;
+        assert!(asset.is_in_force(&today));
+        asset.grant_date = Some(IsoDate("2025-05-31".into()));
+        assert!(!asset.is_in_force(&today));
+        asset.grant_date = None;
+        assert!(!asset.is_in_force(&today));
+    }
+
+    #[test]
+    fn renewal_is_a_forward_window_including_both_boundaries() {
+        let mut asset = sample_ip();
+        asset.next_renewal_due = Some(IsoDate("2027-01-01".into()));
+        for (today, days, expected) in [
+            ("2026-12-31", 0, false),
+            ("2026-12-31", 1, true),
+            ("2027-01-01", 0, true),
+            ("2027-01-01", -1, false),
+            ("2027-01-02", i64::MAX, false),
+            ("2026-12-32", 1, false),
+        ] {
+            assert_eq!(
+                asset.renewal_within_days(&IsoDate(today.into()), days),
+                expected
+            );
+        }
+        asset.next_renewal_due = None;
+        assert!(!asset.renewal_within_days(&IsoDate("2026-12-31".into()), 1));
     }
 }

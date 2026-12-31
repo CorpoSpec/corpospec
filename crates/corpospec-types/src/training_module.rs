@@ -152,7 +152,7 @@ impl TrainingCompletion {
     /// Waivers are distinct from training. This checks only the recorded
     /// interval. Employer, module cadence and evidence need a full review.
     pub fn is_valid_at(&self, on: &IsoDate) -> bool {
-        use crate::security_incident::days_from_iso_date as day;
+        use crate::calendar::days_from_iso_date as day;
         let Some(completed) = &self.completed_on else {
             return false;
         };

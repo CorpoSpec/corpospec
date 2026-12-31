@@ -1,11 +1,7 @@
-//! Compliance-obligation register
+//! Recurring, one-off and event-triggered obligations.
 //!
-//! Single source-of-truth catalogue of every recurring statutory or
-//! contractual obligation the entity is subject to. Maps to ISO
-//! 27001:2022 A.5.31 (identification of legal, statutory, regulatory
-//! and contractual requirements) + A.5.32 (intellectual-property
-//! rights), SOC 2 CC2.3 (external communications). Replaces ad-hoc
-//! reminder spreadsheets with a typed, queryable record.
+//! Reminders use the supplied next due date. The record owner determines
+//! applicability, supporting evidence and the next date for each cycle.
 
 use serde::{Deserialize, Serialize};
 
@@ -152,22 +148,21 @@ pub struct ComplianceObligation {
 }
 
 impl ComplianceObligation {
-    /// Whether the obligation is currently overdue.
+    /// A valid due day is past only from the following day. Satisfied
+    /// and out-of-scope obligations do not trigger this flag.
     pub fn is_overdue(&self, today: &IsoDate) -> bool {
-        today.0.as_str() > self.next_due.0.as_str()
-            && !matches!(self.status, ObligationStatus::Satisfied)
+        !matches!(
+            self.status,
+            ObligationStatus::Satisfied | ObligationStatus::NotApplicable
+        ) && crate::calendar::days_between(&self.next_due, today).is_some_and(|age| age > 0)
     }
 
-    /// Whether the obligation falls due within N days of `today`.
+    /// Check the next recorded due day from today through `days` ahead.
+    /// This includes the next cycle of a currently satisfied obligation.
+    /// Invalid dates, past dates and negative windows return false.
     pub fn due_within_days(&self, today: &IsoDate, days: i64) -> bool {
-        let parse = |d: &str| -> i64 {
-            let mut it = d.splitn(3, '-');
-            let y: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let m: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let day: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            y * 365 + m * 30 + day
-        };
-        (parse(self.next_due.0.as_str()) - parse(today.0.as_str())) <= days
+        self.status != ObligationStatus::NotApplicable
+            && crate::calendar::within_days(today, &self.next_due, days)
     }
 }
 
@@ -222,5 +217,30 @@ mod tests {
     fn due_within_30d_true_when_close() {
         let o = sample_obligation();
         assert!(o.due_within_days(&IsoDate("2027-03-15".into()), 30));
+    }
+
+    #[test]
+    fn due_window_and_overdue_are_disjoint_at_the_cutoff() {
+        let mut o = sample_obligation();
+        o.status = ObligationStatus::InRemediation;
+        let today = IsoDate("2024-01-31".into());
+        for (due, days, expected) in [
+            ("2024-01-30", 5, false),
+            ("2024-01-31", -1, false),
+            ("2024-01-31", 0, true),
+            ("2024-02-29", 28, false),
+            ("2024-02-29", 29, true),
+            ("2024-03-01", 29, false),
+            ("2024-03-01", 30, true),
+            ("2024-02-30", i64::MAX, false),
+            ("2024-01-00", i64::MAX, false),
+        ] {
+            o.next_due = IsoDate(due.into());
+            assert_eq!(o.due_within_days(&today, days), expected, "{due} {days}");
+            assert_eq!(o.is_overdue(&today), due == "2024-01-30");
+        }
+        o.next_due = IsoDate("2024-01-30".into());
+        o.status = ObligationStatus::NotApplicable;
+        assert!(!o.is_overdue(&today));
     }
 }

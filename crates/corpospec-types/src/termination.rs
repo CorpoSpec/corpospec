@@ -1,14 +1,8 @@
-//! Termination event
+//! Recorded termination, notice and severance terms.
 //!
-//! DE: KSchG (Kündigungsschutzgesetz) protection ≥6 months tenure +
-//! employer ≥10 FTE; §623 BGB written-form requirement;
-//! Aufhebungsvertrag (mutual agreement); §1a KSchG statutory severance
-//! formula (0.5 × monthly gross × tenure years) when employer waives
-//! a §4 KSchG contest; §102 BetrVG works-council consultation required
-//! before any dismissal is effective. US: at-will doctrine + WARN Act
-//! 60-day notice for mass layoffs (≥100 employees). UK: statutory
-//! minimum notice (Employment Rights Act 1996 s.86) + statutory
-//! redundancy pay (s.162).
+//! The tenure helper compares two dates using a calendar anniversary.
+//! The caller determines which dates, service periods and employment
+//! rules apply. Recorded tenure alone cannot determine dismissal rights.
 
 use serde::{Deserialize, Serialize};
 
@@ -142,27 +136,11 @@ pub struct Termination {
 }
 
 impl Termination {
-    /// Whether DE KSchG would apply on tenure alone (≥6 months between
-    /// `contract_start` and `notice_date`). Callers separately verify
-    /// the employer-size requirement (≥10 FTE).
+    /// Whether notice is on or after the six-month anniversary of the
+    /// recorded start day. Use the last day of the target month if shorter.
+    /// This tenure comparison cannot determine statutory applicability.
     pub fn meets_kschg_tenure(&self, contract_start: &IsoDate) -> bool {
-        let cs = contract_start.0.as_str();
-        let nd = self.notice_date.0.as_str();
-        if nd <= cs {
-            return false;
-        }
-        let parse = |d: &str| -> (i64, i64, i64) {
-            let mut it = d.splitn(3, '-');
-            let y = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let m = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let day = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            (y, m, day)
-        };
-        let (sy, sm, sd) = parse(cs);
-        let (ny, nm, nd_) = parse(nd);
-        let s_days = sy * 365 + sm * 30 + sd;
-        let n_days = ny * 365 + nm * 30 + nd_;
-        (n_days - s_days) >= 180
+        crate::calendar::has_elapsed(contract_start, &self.notice_date, 6)
     }
 
     /// Heuristic — whether DE §1a KSchG severance formula was applied
@@ -231,5 +209,27 @@ mod tests {
     fn detects_de_1a_severance() {
         let t = sample_termination();
         assert!(t.likely_de_1a_severance());
+    }
+
+    #[test]
+    fn tenure_uses_the_six_month_anniversary_even_at_month_end() {
+        let mut event = sample_termination();
+        for (start, notice, expected) in [
+            ("2026-01-01", "2026-06-30", false),
+            ("2026-01-01", "2026-07-01", true),
+            ("2023-08-31", "2024-02-28", false),
+            ("2023-08-31", "2024-02-29", true),
+            ("2024-08-31", "2025-02-28", true),
+            ("2026-05-01", "2026-04-30", false),
+            ("2025-04-31", "2026-04-30", false),
+            ("2025-04-30", "2026-04-31", false),
+        ] {
+            event.notice_date = IsoDate(notice.into());
+            assert_eq!(
+                event.meets_kschg_tenure(&IsoDate(start.into())),
+                expected,
+                "{start} {notice}"
+            );
+        }
     }
 }

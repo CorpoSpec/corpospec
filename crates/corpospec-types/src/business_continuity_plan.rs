@@ -1,13 +1,6 @@
-//! Business-continuity plan — ISO 22301:2019
-//! Business Continuity Management Systems (BCMS).
-//!
-//! Captures the Business Impact Analysis (BIA) output for one
-//! business process: MTPD (Maximum Tolerable Period of Disruption),
-//! RTO (Recovery Time Objective), MBCO (Minimum Business Continuity
-//! Objective). ISO 22301 Cl. 8.2.2 mandates BIAs reviewed annually.
-//! NIS2 Art. 21(2)(c) requires "business continuity" as one of the
-//! cybersecurity risk-management measures. SOC 2 CC9.1 / CC9.2 tie
-//! into this record.
+//! Continuity objectives, dependencies and exercises for one business
+//! process. An exercise date records when a test took place. Its outcome
+//! and the plan's required review cadence need separate checks.
 
 use serde::{Deserialize, Serialize};
 
@@ -135,20 +128,13 @@ impl BusinessContinuityPlan {
         self.rto_hours <= self.mtpd_hours
     }
 
-    /// Whether the plan has been tested in the last 12 months from a
-    /// given today.
+    /// A test counts from its recorded day through its first anniversary,
+    /// inclusive. A February 29 test counts through February 28 the next year.
+    /// Future or invalid dates provide no evidence. Outcomes are separate.
     pub fn tested_within_12m(&self, today: &IsoDate) -> bool {
-        let parse = |d: &str| -> i64 {
-            let mut it = d.splitn(3, '-');
-            let y: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let m: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let day: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            y * 365 + m * 30 + day
-        };
-        let today_d = parse(today.0.as_str());
         self.tests
             .iter()
-            .any(|t| (today_d - parse(t.conducted_on.0.as_str())) <= 365)
+            .any(|test| crate::calendar::within_last_year(&test.conducted_on, today))
     }
 }
 
@@ -229,5 +215,21 @@ mod tests {
     fn tested_within_12m_false_when_stale() {
         let p = sample_plan();
         assert!(!p.tested_within_12m(&IsoDate("2028-05-01".into())));
+    }
+
+    #[test]
+    fn only_observed_tests_count_through_the_first_anniversary() {
+        let mut p = sample_plan();
+        p.tests[0].conducted_on = IsoDate("2027-03-01".into());
+        assert!(!p.tested_within_12m(&IsoDate("2027-02-28".into())));
+        assert!(p.tested_within_12m(&IsoDate("2027-03-01".into())));
+        assert!(p.tested_within_12m(&IsoDate("2028-03-01".into())));
+        assert!(!p.tested_within_12m(&IsoDate("2028-03-02".into())));
+        p.tests[0].conducted_on = IsoDate("2028-02-29".into());
+        assert!(p.tested_within_12m(&IsoDate("2029-02-28".into())));
+        assert!(!p.tested_within_12m(&IsoDate("2029-03-01".into())));
+        assert!(!p.tested_within_12m(&IsoDate("2029-02-29".into())));
+        p.tests[0].conducted_on = IsoDate("2029-02-29".into());
+        assert!(!p.tested_within_12m(&IsoDate("2029-03-01".into())));
     }
 }

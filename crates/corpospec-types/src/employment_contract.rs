@@ -1,10 +1,8 @@
-//! Employment contract — instance record
+//! An employment contract for one person and role.
 //!
-//! The instance record (per-person + per-role) — distinct from the
-//! `legal/templates/<slug>.yaml` (which is the template). EU Working
-//! Conditions Directive 2019/1152 demands a written statement of
-//! essential terms within 7 calendar days of starting work; this struct
-//! is that written statement.
+//! The timing helper compares recorded signature and start dates. The
+//! record cannot establish receipt of a written statement or compliance
+//! with a particular legal requirement.
 
 use serde::{Deserialize, Serialize};
 
@@ -167,39 +165,13 @@ impl EmploymentContract {
         ) && self.end_date.is_none()
     }
 
-    /// Whether the EU 2019/1152 written-statement timing was met
-    /// (signed within 7 days of start).
+    /// Compare the recorded signature with the start day plus seven
+    /// calendar days, inclusive. Earlier signatures count. Invalid dates
+    /// return false. This checks dates alone, without assessing legal duties.
     pub fn meets_eu_2019_1152_timing(&self) -> bool {
-        // Lexicographic comparison gives a conservative day count;
-        // production deployments swap in chrono for exact day math.
-        self.signed_date.0.as_str() <= self.start_date.0.as_str()
-            || diff_days(&self.start_date, &self.signed_date) <= 7
+        crate::calendar::days_between(&self.start_date, &self.signed_date)
+            .is_some_and(|gap| gap <= 7)
     }
-}
-
-/// Naive day-diff helper. ISO 8601 YYYY-MM-DD lexicographic strings;
-/// returns approximate day count between two dates assuming both are
-/// well-formed. Production callers should use chrono.
-fn diff_days(start: &IsoDate, signed: &IsoDate) -> i64 {
-    // Trivial fallback: counts character difference. Adopters that need
-    // strict day math swap this. For the timing test the comparison is
-    // by string ordering only, so the function only matters in the
-    // signed-after-start case (rare and flagged).
-    let s = start.0.as_str();
-    let g = signed.0.as_str();
-    let parse = |d: &str| -> (i64, i64, i64) {
-        let mut it = d.splitn(3, '-');
-        let y = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-        let m = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-        let day = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-        (y, m, day)
-    };
-    let (sy, sm, sd) = parse(s);
-    let (gy, gm, gd) = parse(g);
-    // Approximate: month=30 days. Good enough for the 7-day window test.
-    let s_days = sy * 365 + sm * 30 + sd;
-    let g_days = gy * 365 + gm * 30 + gd;
-    (g_days - s_days).abs()
 }
 
 #[cfg(test)]
@@ -273,5 +245,29 @@ mod tests {
         c.start_date = IsoDate("2026-04-15".into());
         c.signed_date = IsoDate("2026-04-20".into()); // 5 days after start
         assert!(c.meets_eu_2019_1152_timing());
+    }
+
+    #[test]
+    fn signatures_before_start_and_on_day_seven_qualify_but_day_eight_does_not() {
+        let mut contract = sample_contract();
+        for (start, signed, expected) in [
+            ("2026-01-31", "2026-01-01", true),
+            ("2026-01-31", "2026-02-07", true),
+            ("2026-01-31", "2026-02-08", false),
+            ("2024-02-28", "2024-03-06", true),
+            ("2024-02-28", "2024-03-07", false),
+            ("2026-12-30", "2027-01-06", true),
+            ("2026-12-30", "2027-01-07", false),
+            ("2026-02-29", "2026-02-28", false),
+            ("2026-02-28", "", false),
+        ] {
+            contract.start_date = IsoDate(start.into());
+            contract.signed_date = IsoDate(signed.into());
+            assert_eq!(
+                contract.meets_eu_2019_1152_timing(),
+                expected,
+                "{start} {signed}"
+            );
+        }
     }
 }

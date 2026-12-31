@@ -173,20 +173,64 @@ pub struct Incident {
     pub created_at: IsoDate,
 }
 
+// EventTime preserves either a date or an offset timestamp. Normalize the
+// latter to UTC seconds. Compare trimmed decimal fractions as digit strings
+// so subsecond ordering remains exact even beyond nanosecond precision.
+fn instant(raw: &str) -> Option<(i64, &str)> {
+    fn pair(field: &str, max: i64) -> Option<i64> {
+        if field.len() != 2 || !field.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let n = field.parse().ok()?;
+        (n <= max).then_some(n)
+    }
+
+    let (date, time) = raw.split_once(['T', 't'])?;
+    let days = crate::calendar::days_from_iso_date(date)?;
+    let (clock, offset) = if let Some(clock) = time.strip_suffix(['Z', 'z']) {
+        (clock, 0)
+    } else {
+        let (clock, zone) = time.split_at_checked(time.len().checked_sub(6)?)?;
+        let (sign, offset) = zone.split_at_checked(1)?;
+        let (h, m) = offset.split_once(':')?;
+        let minutes = pair(h, 23)? * 60 + pair(m, 59)?;
+        (
+            clock,
+            match sign {
+                "+" => minutes,
+                "-" => -minutes,
+                _ => return None,
+            },
+        )
+    };
+    let (hour, rest) = clock.split_once(':')?;
+    let (minute, seconds) = rest.split_once(':')?;
+    let (second, fraction) = match seconds.split_once('.') {
+        Some((s, f)) if !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()) => {
+            (s, f.trim_end_matches('0'))
+        }
+        Some(_) => return None,
+        None => (seconds, ""),
+    };
+    let minutes = days * 1440 + pair(hour, 23)? * 60 + pair(minute, 59)? - offset;
+    Some((minutes * 60 + pair(second, 59)?, fraction))
+}
+
 impl Incident {
-    /// Resolution duration in minutes (None if not resolved).
+    /// With two offset timestamps, count complete elapsed minutes. With
+    /// two dates, return the calendar-day difference times 1,440, so a
+    /// same-day result of zero does not establish zero downtime.
+    /// Missing, reversed, malformed, leap-second or mixed-precision
+    /// endpoints return `None`.
     pub fn duration_minutes(&self) -> Option<i64> {
         let resolved = self.resolved_at.as_ref()?;
-        let parse = |d: &str| -> i64 {
-            let mut it = d.splitn(3, '-');
-            let y: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let m: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let day: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            y * 365 + m * 30 + day
-        };
-        let det = parse(self.detected_at.0.as_str());
-        let res = parse(resolved.0.as_str());
-        Some((res - det) * 24 * 60)
+        if let Some(days) = crate::calendar::days_between(&self.detected_at, resolved) {
+            return (days >= 0).then_some(days * 1440);
+        }
+        let (start, a) = instant(&self.detected_at.0)?;
+        let (end, b) = instant(&resolved.0)?;
+        let seconds = end - start - i64::from(b < a);
+        (seconds >= 0).then_some(seconds / 60)
     }
 
     /// Whether the incident triggers a postmortem (default policy:
@@ -274,8 +318,48 @@ mod tests {
     #[test]
     fn duration_minutes_when_resolved_same_day() {
         let i = sample_incident();
-        // Detected and resolved same day with our approximate diff →
-        // 0 days × 1440 = 0 minutes.
+        // No date boundary crossed. Intraday downtime is unknown.
         assert_eq!(i.duration_minutes(), Some(0));
+    }
+
+    #[test]
+    fn duration_counts_calendar_days_or_whole_minutes_between_instants() {
+        let mut incident = sample_incident();
+        for (start, end, expected) in [
+            ("2026-01-31", "2026-02-01", Some(1440)),
+            ("2024-02-28", "2024-03-01", Some(2880)),
+            ("2026-12-31", "2027-01-01", Some(1440)),
+            ("2026-12-31", "2026-12-30", None),
+            ("2026-02-29", "2026-03-31", None),
+            ("2026-01-01", "2026-01-01T10:00:00Z", None),
+            ("2026-01-01T00:00:00Z", "2026-01-01", None),
+            (
+                "2026-01-01T00:00:00+01:00",
+                "2025-12-31T23:11:59Z",
+                Some(11),
+            ),
+            ("2026-01-01T00:00:00.50Z", "2026-01-01T00:01:00.5Z", Some(1)),
+            (
+                "2026-01-01T00:00:00.5Z",
+                "2026-01-01T00:01:00.499Z",
+                Some(0),
+            ),
+            ("2026-01-01T00:00:00.1Z", "2026-01-01T00:00:00.01Z", None),
+            ("2026-01-01T23:59:30-01:30", "2026-01-02T01:30:30Z", Some(1)),
+            ("2026-01-01T01:00:00", "2026-01-01T01:00:00Z", None),
+            ("2026-01-01T24:00:00Z", "2026-01-02T01:00:00Z", None),
+            ("2026-01-01T00:60:00Z", "2026-01-02T01:00:00Z", None),
+            ("2026-01-01T00:00:00+24:00", "2026-01-02T01:00:00Z", None),
+            ("2026-01-01T00:00:00+01:60", "2026-01-02T01:00:00Z", None),
+            ("2026-01-01T00:00:00.Z", "2026-01-02T01:00:00Z", None),
+            ("2026-01-01T00:00:00.1.1Z", "2026-01-02T01:00:00Z", None),
+            ("2016-12-31T23:59:60Z", "2017-01-01T00:01:00Z", None),
+        ] {
+            incident.detected_at = IsoDate(start.into());
+            incident.resolved_at = Some(IsoDate(end.into()));
+            assert_eq!(incident.duration_minutes(), expected, "{start} {end}");
+        }
+        incident.resolved_at = None;
+        assert_eq!(incident.duration_minutes(), None);
     }
 }
