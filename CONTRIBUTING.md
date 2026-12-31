@@ -7,6 +7,7 @@ details from code, fixtures, logs and screenshots before opening a pull request.
 ## Development
 
 Use rustup with the checked-in toolchain, Python 3.11 or later, and Typst 0.15.1.
+Report checks require Poppler's `pdftotext` (`poppler-utils` on Ubuntu).
 The PDF tests need the Typst packages referenced by the templates. Typst can
 download them on first use. For offline use, populate its package cache first.
 

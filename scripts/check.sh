@@ -2,6 +2,10 @@
 # Run from any working directory. CI requires the PDF renderer and public fixtures.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Check both tools before compiling. Extraction tests inspect the rendered
+# text for missing sections and accidental disclosure of private fields.
+typst --version
+pdftotext -v
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
