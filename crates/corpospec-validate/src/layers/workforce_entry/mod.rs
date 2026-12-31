@@ -451,7 +451,7 @@ impl<'a> Directory<'a> {
                     let proof = text(row, "evidence_ref").unwrap_or_default();
                     need(
                         *claims.receipts.entry(proof).or_insert(person) == person,
-                        "use distinct onboarding receipts for different people",
+                        "use distinct private receipts for different people",
                     )?;
                     need(
                         self.task_receipt(proof) && (!done || claims.completions.insert(proof)),

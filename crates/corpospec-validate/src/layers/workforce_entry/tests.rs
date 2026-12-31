@@ -471,6 +471,12 @@ fn multiple_seats_share_approval_but_cannot_reuse_a_position_or_signed_contract(
     }
     // The second worker needs their own receipts. A single signed checklist
     // can cover several tasks for that worker with distinct line references.
+    let copied = data.0[&format!("{ENTRY}.yaml")]["tasks"][0]["evidence_ref"].clone();
+    data.set(
+        "people/hiring/entries/second",
+        "/tasks/0/evidence_ref",
+        copied,
+    );
     data.reject("different people");
     for i in 0..4 {
         data.set(
