@@ -1,4 +1,6 @@
 //! Cross-record checks for the commitments, inventory and observations in COMMERCE.md.
+pub mod stock;
+
 use super::foundation::Record;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -172,6 +174,32 @@ fn check_quantity(check: &mut Check<'_, '_>, quantity: &Value, item: &Value) {
     );
 }
 
+// A shipment or receipt can cite a bill on its posting, its execution or
+// both. Follow each explicit invoice link back to the same order.
+fn check_invoice_evidence<'a>(
+    proof: &'a Value,
+    order: &'a Value,
+    sale: bool,
+    index: &Index<'a>,
+    check: &mut Check<'_, '_>,
+) {
+    let kind = index.slug(proof);
+    if matches!(kind, "invoice-issued" | "invoice-received") {
+        let (expected, party) = if sale {
+            ("invoice-issued", "customer")
+        } else {
+            ("invoice-received", "vendor")
+        };
+        check.require(
+            kind == expected
+                && index.same(&index.get(proof)[party], &order["party"])
+                && !order["invoice"].is_null()
+                && index.same(proof, &order["invoice"]),
+            "execution invoice disagrees with order or party",
+        );
+    }
+}
+
 type MovementKey<'a> = (&'a str, &'a str, &'a str);
 type LineKey<'a> = (&'a str, &'a str);
 
@@ -182,7 +210,13 @@ struct Ledger<'a> {
 }
 
 impl<'a> Ledger<'a> {
-    fn movements(&mut self, records: &[Record<'a>], index: &Index<'a>, errors: &mut Vec<String>) {
+    fn movements(
+        &mut self,
+        records: &[Record<'a>],
+        index: &Index<'a>,
+        errors: &mut Vec<String>,
+        mut trace: Option<&mut stock::Trace<'a>>,
+    ) {
         let mut events: Vec<_> = records
             .iter()
             .filter(|r| r.slug == "stock-movement")
@@ -217,7 +251,10 @@ impl<'a> Ledger<'a> {
             check_quantity(&mut check, &v["quantity"], item);
             let qty = units(&v["quantity"]);
             let lot = text(&v["lot"]);
-            check.require(!lot.trim().is_empty(), "blank lot identifier");
+            check.require(
+                stock::visible_label(lot) && stock::visible_label(text(&v["quantity"]["unit"])),
+                "use a visible lot identifier and unit without control characters",
+            );
             let from = index.id(&v["from"]);
             let to = index.id(&v["to"]);
             if kind == "opening" {
@@ -233,13 +270,19 @@ impl<'a> Ledger<'a> {
                 _ => false,
             };
             check.require(direction, "invalid stock movement endpoints");
-            if !from.is_empty() {
-                let balance = balances.entry((id, lot, from)).or_insert(0i128);
-                *balance -= qty;
-                check.require(*balance >= 0, "negative lot stock at source location");
-            }
-            if !to.is_empty() {
-                *balances.entry((id, lot, to)).or_default() += qty;
+            for (location, delta) in [(from, -qty), (to, qty)] {
+                if location.is_empty() {
+                    continue;
+                }
+                let position = (key.0, id, lot, location);
+                let balance = balances.entry(position).or_insert(0i128);
+                *balance += delta;
+                if delta < 0 {
+                    check.require(*balance >= 0, "negative lot stock at source location");
+                }
+                if let Some(trace) = trace.as_deref_mut() {
+                    trace.post(position, v, delta, *balance);
+                }
             }
             if matches!(kind, "opening" | "transfer" | "write_off") {
                 check.require(
@@ -262,6 +305,15 @@ impl<'a> Ledger<'a> {
                 );
             }
             let exec = index.get(&v["execution"]);
+            if matches!(kind, "ship" | "receive") {
+                check_invoice_evidence(
+                    &v["evidence"],
+                    index.get(&exec["order"]),
+                    kind == "ship",
+                    index,
+                    &mut check,
+                );
+            }
             let location = index.id(&exec["location"]);
             let expected = match kind {
                 "consume" | "produce" => "manufacture",
@@ -352,16 +404,7 @@ impl<'a> Ledger<'a> {
                 let line = text(&v["line"]);
                 let sale = kind == "deliver";
                 for proof in rows(&v["evidence"]) {
-                    if matches!(index.slug(proof), "invoice-issued" | "invoice-received") {
-                        let invoice = index.get(proof);
-                        let party = if sale { "customer" } else { "vendor" };
-                        check.require(
-                            index.same(&invoice[party], &order["party"])
-                                && !order["invoice"].is_null()
-                                && index.same(proof, &order["invoice"]),
-                            "execution invoice disagrees with order or party",
-                        );
-                    }
+                    check_invoice_evidence(proof, order, sale, index, check);
                 }
                 check.require(
                     v["recovered"].is_null() && v["rejected"].is_null(),
@@ -753,6 +796,58 @@ fn check_yield<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, '_>) {
     );
 }
 
+// A physical metric names a dimension, while the observation normally
+// gives a concrete unit. Keep custom inventory units under the general
+// "units" family. Never silently convert between units or dimensions.
+fn observation_unit(family: &str, unit: &str) -> bool {
+    if family == unit {
+        return true;
+    }
+    match family {
+        "weight" => matches!(
+            unit,
+            "mg" | "g" | "kg" | "t" | "lb" | "lbm" | "oz" | "tonne"
+        ),
+        "volume" => matches!(
+            unit,
+            "mL" | "ml"
+                | "cl"
+                | "cL"
+                | "l"
+                | "L"
+                | "m3"
+                | "m³"
+                | "cm3"
+                | "cm³"
+                | "ft3"
+                | "ft³"
+                | "gal"
+                | "fl oz"
+        ),
+        "area" => matches!(
+            unit,
+            "mm2"
+                | "mm²"
+                | "cm2"
+                | "cm²"
+                | "m2"
+                | "m²"
+                | "km2"
+                | "km²"
+                | "ft2"
+                | "ft²"
+                | "ha"
+                | "acre"
+                | "acres"
+        ),
+        "units" => !matches!(
+            unit,
+            "currency" | "ratio" | "percentage" | "nps" | "bps" | "score"
+        ),
+        _ => false,
+    }
+}
+
 fn check_observation<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, '_>) {
     check.require(
         text(&v["start"]) <= text(&v["end"]) && text(&v["end"]) <= text(&v["recorded_on"]),
@@ -762,7 +857,7 @@ fn check_observation<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, 
     let unit = text(&metric["unit"]);
     let amount = &v["value"];
     check.require(
-        (matches!(unit, "weight" | "volume" | "area" | "units") || amount["unit"] == unit)
+        observation_unit(unit, text(&amount["unit"]))
             && (unit == "currency") == !v["currency"].is_null(),
         "observation unit and currency must match metric",
     );
@@ -840,9 +935,17 @@ fn check_snapshot<'a>(
 }
 
 pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
+    evaluate(records, errors, None);
+}
+
+fn evaluate<'a>(
+    records: &[Record<'a>],
+    errors: &mut Vec<String>,
+    trace: Option<&mut stock::Trace<'a>>,
+) {
     let index = Index::new(records);
     let mut ledger = Ledger::default();
-    ledger.movements(records, &index, errors);
+    ledger.movements(records, &index, errors, trace);
     for r in records.iter().filter(|r| r.slug == "execution") {
         ledger.execution(
             r.value,
@@ -1081,7 +1184,25 @@ mod tests {
     use serde_json::json;
     use std::{fs, path::Path};
 
-    fn examples(company: &str) -> BTreeMap<String, Value> {
+    #[test]
+    fn measurement_families_require_corresponding_physical_units() {
+        for (family, unit) in [
+            ("area", "ha"),
+            ("area", "m²"),
+            ("volume", "mL"),
+            ("weight", "kg"),
+        ] {
+            assert!(observation_unit(family, unit));
+            for other in ["volume", "area", "weight", "count", "currency"] {
+                assert_eq!(observation_unit(other, unit), other == family);
+            }
+            assert!(!observation_unit(family, "piece"));
+        }
+        assert!(observation_unit("units", "retail-bag"));
+        assert!(!observation_unit("units", "currency"));
+    }
+
+    pub(super) fn examples(company: &str) -> BTreeMap<String, Value> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples")
             .join(company);

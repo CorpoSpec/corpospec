@@ -61,7 +61,7 @@ corpospec report fields examples --corpospec-dir acme --also creator-acme \
 
 The same options work with `corpospec-report fields`. Select **Unused fields**
 to find gaps in the examples. The eight companies exercise all 193 types
-and 3,499 of 4,678 field paths. Their 833 registered records exclude 38
+and 3,499 of 4,678 field paths. Their 916 registered records exclude 38
 local files. Use at most 64 directories per inventory. Avoid overlapping
 directories and copies of the same records. The private `--sources` index
 operates on one directory at a time.

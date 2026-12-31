@@ -254,6 +254,8 @@ enum ReportCommand {
     TrialBalance(corpospec_report::trial_balance::Options),
     /// Trace typed record references and find evidence paths (private)
     Links(corpospec_report::links::Options),
+    /// Reconstruct and compare end-of-day stock by owner, location, item and lot (private)
+    Stock(corpospec_report::stock::Options),
     /// Compare all pillars with governance/model.yaml and the declared manifest
     Pillars {
         #[arg(default_value = ".")]
@@ -388,6 +390,7 @@ fn main() -> ExitCode {
             ),
             ReportCommand::TrialBalance(options) => cmd::report::trial_balance(&options, format),
             ReportCommand::Links(options) => cmd::report::links(&options, format),
+            ReportCommand::Stock(options) => cmd::report::stock(&options, format),
             ReportCommand::Pillars {
                 root,
                 corpospec_dir,

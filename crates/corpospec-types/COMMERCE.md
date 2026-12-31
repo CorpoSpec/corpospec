@@ -28,6 +28,10 @@ can be a customer on a sale or a vendor on a purchase.
 | Metric observation | `metrics/observations/` | Entity, interval, exact value, dimensions and supporting records |
 | Metric snapshot | `metrics/snapshots/` | Existing company-level reporting files, single readings or monthly batches |
 
+For end-of-day positions, individual movement histories and count comparisons,
+see [Stock reconciliation](../corpospec-report/STOCK.md). The SDK exposes the
+same ledger through `corpospec_validate::layers::stock::reconstruct`.
+
 ## Follow one lot
 
 Forge [buys 400 blanks](../../examples/forge/market/orders/blanks.yaml) at

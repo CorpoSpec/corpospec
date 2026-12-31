@@ -20,6 +20,7 @@ include = [
     "src/**/*.rs",
     "src/lifecycle/explorer.html",
     "src/links/explorer.html",
+    "src/stock/explorer.html",
     "template/**",
     "fonts/**",
     "Cargo.toml",

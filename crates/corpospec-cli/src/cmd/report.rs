@@ -139,3 +139,15 @@ pub fn links(options: &corpospec_report::links::Options, format: OutputFormat) -
     }
     Ok(())
 }
+
+pub fn stock(options: &corpospec_report::stock::Options, format: OutputFormat) -> Result<()> {
+    let report = options.run()?;
+    match format {
+        OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
+        _ => crate::output::render(&report, format)?,
+    }
+    if options.check {
+        report.enforce()?;
+    }
+    Ok(())
+}
