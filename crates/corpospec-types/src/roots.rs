@@ -122,7 +122,7 @@ macro_rules! register_roots {
             /// Records with path-bound identity, nonblank text and scaled decimals.
             pub fn is_operating_record(&self) -> bool {
                 match self.slug {
-                    $($slug => matches!(stringify!($module), "commerce"|"organization"|"stewardship"|"foundation"),)+
+                    $($slug => matches!(stringify!($module), "commerce"|"service_series"|"organization"|"stewardship"|"foundation"),)+
                     _ => false,
                 }
             }
@@ -281,7 +281,7 @@ mod tests {
         // Each added or removed root requires an explicit count update.
         let published = ROOTS.iter().filter(|r| r.is_published()).count();
         assert_eq!(
-            published, 193,
+            published, 194,
             "published root count drifted — bump intentionally"
         );
     }

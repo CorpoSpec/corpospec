@@ -295,6 +295,17 @@ const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
             "MetricMonth",
         ],
     ),
+    // A series owns its capacity, bookings, dated sessions and outcomes.
+    (
+        "service_series",
+        &[
+            "SeriesLimits",
+            "SeriesBooking",
+            "ServiceSession",
+            "SessionCancellation",
+            "SessionDelivery",
+        ],
+    ),
     // Publication and impact measurements and retention steps share the parent ID.
     (
         "stewardship",

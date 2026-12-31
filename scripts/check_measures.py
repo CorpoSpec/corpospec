@@ -162,6 +162,11 @@ CHANGES = {
     "swim": ([
         ("financials/subledger/invoices-issued/spring-quay-trust", "quantity: 5", "quantity: 4"),
         ("financials/subledger/invoices-issued/spring-quay-trust", "unit_price: 120", "unit_price: 150"),
+        # Match the changed number of booked places on each anonymous register.
+        *[("operations/service-series/spring-adult",
+           f'recorded_on: "2026-{day}"\n      register: [1, 2, 3, 4, 5]\n      attended: {n}',
+           f'recorded_on: "2026-{day}"\n      register: [1, 2, 3, 4]\n      attended: {n - 1}')
+          for day, n in zip(("04-04", "04-11", "04-18", "04-25", "05-02", "05-09"), (5, 4, 5, 5, 5, 5))],
     ], {"trust": 4}, {"trust-cash", "scheduled-fees"}),
 }
 

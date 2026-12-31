@@ -252,6 +252,8 @@ enum ReportCommand {
     Stock(corpospec_report::stock::Options),
     /// Review retention holds, deadlines and completions as of a date (private)
     Retention(corpospec_report::retention::Options),
+    /// Replay service bookings, cancellations and attendance as of a date (private)
+    Sessions(corpospec_report::sessions::Options),
     /// Compare all pillars with governance/model.yaml and the declared manifest
     Pillars {
         #[arg(default_value = ".")]
@@ -389,6 +391,7 @@ fn main() -> ExitCode {
             ReportCommand::Measures(options) => cmd::report::measures(&options, format),
             ReportCommand::Stock(options) => cmd::report::stock(&options, format),
             ReportCommand::Retention(options) => cmd::report::retention(&options, format),
+            ReportCommand::Sessions(options) => cmd::report::sessions(&options, format),
             ReportCommand::Pillars {
                 root,
                 corpospec_dir,

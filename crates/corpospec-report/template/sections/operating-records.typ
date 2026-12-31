@@ -288,6 +288,45 @@
     cells += row("Rejected", amount(record.at("rejected", default: none)))
     cells += row("Evidence", record.at("evidence", default: none))
   }
+  else if slug == "service-series" {
+    cells += row("Product", record.at("product"))
+    cells += row("Resource", record.at("location"))
+    cells += row("Booked", record.at("booked_on"))
+    cells += row("Capacity per session", record.at("capacity"))
+    cells += row("Visits per place", record.at("sessions_per_place"))
+    let limits = record.at("limits", default: none)
+    if limits != none {
+      cells += row("Price plan", limits.at("plan"))
+      cells += row("Capacity rule", limits.at("capacity_dimension"))
+      cells += row("Visit rule", limits.at("sessions_dimension"))
+    }
+    for booking in record.at("bookings") {
+      cells += row("Billed customer", booking.at("customer"))
+      cells += row("Invoice", booking.at("invoice") + " · line " + str(booking.at("line")))
+      cells += row("Execution", booking.at("execution", default: none))
+    }
+    for slot in record.at("sessions", default: ()) {
+      cells += group("Session " + str(slot.at("key")) + "  ·  Scheduled " + slot.at("scheduled_on"))
+      cells += row("Replaces session", slot.at("replaces", default: none))
+      cells += row("Time", slot.at("starts_at") + " – " + slot.at("ends_at"))
+      cells += row("Operator", slot.at("operator"))
+      let cancellation = slot.at("cancellation", default: none)
+      let delivery = slot.at("delivery", default: none)
+      if cancellation != none {
+        cells += row("Cancelled", cancellation.at("cancelled_on"))
+        cells += row("Incident", cancellation.at("incident", default: none))
+        cells += row("Evidence", cancellation.at("evidence"))
+      }
+      if delivery != none {
+        cells += row("Attendance", str(delivery.at("attended")) + " attended of " +
+          str(delivery.at("register").len()) + " booked · recorded " + delivery.at("recorded_on"))
+        cells += row("Evidence", delivery.at("evidence"))
+      }
+      if delivery == none and cancellation == none {
+        cells += row("Outcome", "No outcome in this selection")
+      }
+    }
+  }
   else if slug == "stock-movement" {
     cells += row("Date", record.at("date", default: none))
     cells += row("Sequence", record.at("sequence", default: none))
@@ -495,6 +534,7 @@
     ("offer", "Offers"),
     ("trade-order", "Trade orders"),
     ("execution", "Completed work"),
+    ("service-series", "Service sessions"),
     ("stock-movement", "Stock movements"),
     ("integration", "Connector configuration summary"),
     ("integration-binding", "Integration bindings"),

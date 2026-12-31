@@ -26,6 +26,7 @@ mod portfolio;
 mod privacy;
 pub mod scalar_style;
 pub mod schema_validation;
+pub mod sessions;
 mod stewardship;
 mod workforce;
 pub mod yaml_syntax;

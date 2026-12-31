@@ -106,6 +106,7 @@ pub mod security_control;
 pub mod security_incident;
 pub mod service_catalog_entry;
 pub mod service_level_agreement;
+pub mod service_series;
 pub mod share_register;
 pub mod shareholder;
 pub mod skill_framework;

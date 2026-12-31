@@ -1023,6 +1023,11 @@
       "path": "operations/executions/"
     },
     {
+      "slug": "service-series",
+      "kind": "collection",
+      "path": "operations/service-series/"
+    },
+    {
       "slug": "stock-movement",
       "kind": "collection",
       "path": "operations/stock-movements/"

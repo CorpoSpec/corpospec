@@ -382,7 +382,7 @@ fn every_example_company_yaml_document_roundtrips() {
         ("relay", 42, 0),
         ("roastery", 54, 0),
         ("studio", 47, 0),
-        ("swim", 60, 0),
+        ("swim", 62, 0),
     ] {
         let path = root.join(company);
         assert!(path.join("manifest.yaml").is_file(), "{company} is missing");
