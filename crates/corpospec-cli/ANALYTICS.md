@@ -144,8 +144,22 @@ for the separate historical register and unresolved financing conflicts.
 ## Consistency and compliance
 
 Consistency checks each available balance sheet and stock class, active contract
-expiry, metric snapshots and OKR references. It lists skipped checks, including
-payroll reconciliation. Zero checks produce `attention`.
+expiry, metric snapshots and OKR references. A key result can name a metric
+by its declared ID or file path without the extension. Ambiguous identities
+block the review. Unresolved references appear in the findings.
+
+The review date limits contract expiry checks to active contracts already
+in force. It also limits metric coverage to available readings. A corrected
+batch only supplies coverage from `restated_on`. Its original date still
+identifies duplicates. The PDF shows both dates without the correction reason.
+The other checks use the current files.
+
+Headcount and payroll recipients can refer to different employers, periods
+or groups of workers. This review skips that comparison even when the company
+has payroll data. For example, ACME supplies one payslip for a March batch
+covering 47 recipients. Use `corpospec validate` to check the available statements
+against batch totals. A sample cannot establish complete payment.
+Zero checks produce `attention`.
 
 Compliance counts nonempty regular files at expected SOC 2 or GDPR paths.
 A partial match only indicates a related path. File contents, implementation

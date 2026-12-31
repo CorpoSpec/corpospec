@@ -608,6 +608,8 @@ pub struct Reading {
     #[serde(skip_serializing)]
     pub date: String,
     pub as_of: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restated_on: Option<String>,
     pub value: f64,
 }
 
@@ -616,6 +618,17 @@ pub struct Reading {
 /// A month is a reporting bucket, never an inferred month-end observation.
 pub fn observations(source: &serde_json::Value) -> Result<Vec<Reading>> {
     let bad = || ReportError::msg("Expected a dated metric observation or a monthly batch.");
+    let restated_on = match (&source["restated_on"], &source["restated_reason"]) {
+        (serde_json::Value::Null, serde_json::Value::Null) => None,
+        (serde_json::Value::String(day), serde_json::Value::String(reason))
+            if source.get("values").is_some()
+                && !reason.trim().is_empty()
+                && date(day)? >= date(source["recorded_at"].as_str().ok_or_else(bad)?)? =>
+        {
+            Some(day.clone())
+        }
+        _ => return bail("expected a batch correction date and reason at or after recording"),
+    };
     let mut readings = Vec::new();
     let mut names = std::collections::BTreeSet::new();
     let mut add = |row: &serde_json::Value, start: &str, end: &str, batch: bool| -> Result<()> {
@@ -635,6 +648,7 @@ pub fn observations(source: &serde_json::Value) -> Result<Vec<Reading>> {
             metric: metric.to_owned(),
             date: start.to_owned(),
             as_of: end.to_owned(),
+            restated_on: restated_on.clone(),
             value,
         });
         Ok(())
@@ -657,9 +671,17 @@ pub fn observations(source: &serde_json::Value) -> Result<Vec<Reading>> {
         }
         for row in rows.as_array().ok_or_else(bad)? {
             if !row.is_object()
-                || ["as_of", "date", "period", "recorded_at", "values"]
-                    .iter()
-                    .any(|k| row.get(*k).is_some())
+                || [
+                    "as_of",
+                    "date",
+                    "period",
+                    "recorded_at",
+                    "values",
+                    "restated_on",
+                    "restated_reason",
+                ]
+                .iter()
+                .any(|k| row.get(*k).is_some())
             {
                 return Err(bad());
             }
@@ -668,8 +690,8 @@ pub fn observations(source: &serde_json::Value) -> Result<Vec<Reading>> {
     } else {
         let start = source["date"].as_str().ok_or_else(bad)?;
         let end = match source.get("as_of") {
+            None | Some(serde_json::Value::Null) => start,
             Some(v) => v.as_str().ok_or_else(bad)?,
-            None => start,
         };
         if date(end)? < date(start)? {
             return bail("reversed metric observation dates");
@@ -1038,6 +1060,24 @@ mod tests {
         }
         std::fs::write(dir.join("2026-03.yaml"), "not a model").unwrap();
         assert!(load_financials(tmp.path()).is_err());
+    }
+
+    #[test]
+    fn single_readings_accept_an_explicitly_absent_end_and_reject_malformed_corrections() {
+        let single = serde_json::json!({"metric":"metrics/definitions/count","value":1,"date":"2026-01-01","as_of":null});
+        assert_eq!(observations(&single).unwrap()[0].as_of, "2026-01-01");
+        let mut batch = serde_json::json!({"period":"2026-03","recorded_at":"2026-03-15","restated_on":"2026-03-14","restated_reason":"revision","values":[{"metric":"metrics/definitions/count","value":2}]});
+        assert!(observations(&batch).is_err());
+        batch["restated_on"] = serde_json::json!("2026-04-10");
+        assert_eq!(
+            observations(&batch).unwrap()[0].restated_on.as_deref(),
+            Some("2026-04-10")
+        );
+        batch["restated_reason"] = serde_json::json!(" ");
+        assert!(observations(&batch).is_err());
+        batch["restated_on"] = serde_json::Value::Null;
+        batch["restated_reason"] = serde_json::json!("revision");
+        assert!(observations(&batch).is_err());
     }
 
     #[test]

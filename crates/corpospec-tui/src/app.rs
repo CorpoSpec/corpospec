@@ -307,6 +307,7 @@ impl Default for ComplianceScreenState {
 #[derive(Debug, Default)]
 pub struct ConsistencyScreenState {
     pub(crate) observations: Vec<(String, String)>,
+    pub(crate) okrs: Vec<corpospec_types::governance::Okr>,
     pub(crate) skip_equity: bool,
     pub(crate) skipped: Vec<&'static str>,
     pub(crate) error: Option<String>,

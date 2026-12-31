@@ -23,20 +23,24 @@ pub fn run(
     let mut records = Records::open(root, corpospec_dir_name)?;
     let current = as_of.unwrap_or_else(today);
     let mut observations = Vec::new();
+    let mut readings = Vec::new();
     for snapshot in records.values("metrics/snapshots")? {
-        for row in corpospec_report::loader::observations(&snapshot)? {
-            observations.push((row.metric, row.as_of));
-        }
+        readings.extend(corpospec_report::loader::observations(&snapshot)?);
     }
-    if !observations.is_empty() || records.directory("metrics/observations")?.is_some() {
-        corpospec_report::inventory::Snapshot::load(&root.join(corpospec_dir_name))?
-            .append_metric_coverage(&mut observations)?;
+    let mut okrs = records.list("governance/strategy/okrs")?;
+    if !okrs.is_empty()
+        || !readings.is_empty()
+        || records.directory("metrics/observations")?.is_some()
+    {
+        let snapshot = corpospec_report::inventory::Snapshot::load(&root.join(corpospec_dir_name))?;
+        observations = snapshot.consistency_coverage(&readings)?;
+        snapshot.resolve_okr_metrics(&mut okrs)?;
     }
     let ConsistencyReview { report, skipped } = ConsistencyInputs {
         contracts: &records.list("legal/contracts")?,
         metrics: &records.list("metrics/definitions")?,
         observations: &observations,
-        okrs: &records.list("governance/strategy/okrs")?,
+        okrs: &okrs,
         equity: Some(&records.equity()?),
         statements: &records.statements(true)?.models,
     }
@@ -44,7 +48,9 @@ pub fn run(
     match format {
         OutputFormat::Text => {
             print_text(&report);
-            println!("  As of {} UTC", current);
+            println!(
+                "  Contract expiry and reading coverage through {current} UTC. Other checks use the current files."
+            );
             println!("  Skipped  {}", skipped.join(", "));
         }
         _ => output::render(

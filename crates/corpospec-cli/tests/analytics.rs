@@ -701,3 +701,80 @@ fn treasury_shares_consume_their_class_authorization_but_do_not_dilute_holders()
         .assert()
         .failure();
 }
+
+#[test]
+fn consistency_scopes_contracts_and_distinguishes_payroll_records_from_a_comparison() {
+    let before = report(command("consistency", &example("studio")).args(["--as-of", "2025-01-01"]));
+    assert!(
+        before["skipped"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("contract expiration"))
+    );
+    let active = report(command("consistency", &example("studio")).args(["--as-of", "2026-01-01"]));
+    assert!(
+        !active["skipped"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("contract expiration"))
+    );
+    let acme = report(&mut command("consistency", &example("acme")));
+    assert!(acme["skipped"].to_string().contains("outside this review"));
+    assert!(!acme.to_string().contains("no payroll records"));
+}
+
+#[test]
+fn consistency_resolves_okr_files_without_snapshots_and_rejects_identity_conflicts() {
+    let tmp = fixture();
+    let dir = tmp.path();
+    let metric = "metrics/definitions/mrr.yaml";
+    let okr = "governance/strategy/okrs/2026-q1.yaml";
+    for path in [metric, okr] {
+        fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
+        fs::copy(example("acme").join(path), dir.join(path)).unwrap();
+    }
+    let missing = || {
+        report(&mut command("consistency", dir))["violations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["check"] == "okr_metric_reference")
+    };
+    let file = dir.join(metric);
+    let renamed = fs::read_to_string(&file).unwrap().replace(
+        "id: metrics/definitions/mrr",
+        "id: metrics/definitions/monthly",
+    );
+    fs::write(&file, &renamed).unwrap();
+    assert!(!missing());
+    fs::rename(&file, dir.join("metrics/definitions/other.yaml")).unwrap();
+    assert!(missing());
+    fs::write(&file, renamed).unwrap();
+    command("consistency", dir).assert().failure().stdout("");
+}
+
+#[test]
+fn restatements_change_availability_without_changing_the_closing_date() {
+    let tmp = fixture();
+    let root = tmp.path();
+    let metric = "metrics/definitions/mrr.yaml";
+    fs::create_dir_all(root.join("metrics/definitions")).unwrap();
+    fs::copy(example("acme").join(metric), root.join(metric)).unwrap();
+    let id = "metrics/snapshots/january";
+    let mut batch = json!({"id":id,"recorded_at":"2026-01-01","period":"2026-01","restated_on":"2026-03-01","restated_reason":"private calculation","values":[{"metric":"metrics/definitions/mrr","value":12}]});
+    put(root, id, &batch);
+    let check = |day| report(command("consistency", root).args(["--as-of", day]));
+    let before = check("2026-02-28");
+    assert_eq!(before["warnings"], 1);
+    assert!(!before.to_string().contains("private calculation"));
+    assert_eq!(check("2026-03-01")["warnings"], 0);
+    let second = "metrics/snapshots/second";
+    batch["id"] = json!(second);
+    batch["recorded_at"] = json!("2026-01-02");
+    put(root, second, &batch);
+    assert_eq!(check("2026-03-01")["warnings"], 0);
+    batch["recorded_at"] = json!("2026-01-01");
+    batch["restated_on"] = json!("2026-03-02");
+    put(root, second, &batch);
+    command("consistency", root).assert().failure().stdout("");
+}

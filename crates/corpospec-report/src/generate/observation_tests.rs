@@ -214,3 +214,32 @@ fn public_projection_resolves_aliases_and_rejects_bad_evidence() {
     .unwrap();
     assert!(report().is_err());
 }
+
+#[test]
+fn a_revised_snapshot_discloses_both_dates_but_keeps_the_reason_private() {
+    if !pdf_available() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let company = dir.path().join("creator");
+    copy_dir_recursive(&companies().join("creator-acme"), &company).unwrap();
+    let file = company.join("metrics/snapshots/pipelineco-october.yaml");
+    let source = fs::read_to_string(&file).unwrap();
+    fs::write(
+        file,
+        format!("{source}\nrestated_on: '2026-11-15'\nrestated_reason: purpose-canary\n"),
+    )
+    .unwrap();
+    let text = render(
+        dir.path(),
+        "creator",
+        "monthly-update",
+        "key-metrics",
+        "2026-10",
+    );
+    assert!(
+        text.contains("2026-10-01") && text.contains("Revised 2026-11-15"),
+        "{text}"
+    );
+    assert!(!text.contains("purpose-canary"));
+}
