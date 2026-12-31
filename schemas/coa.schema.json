@@ -7,6 +7,17 @@
           "$ref": "#/$defs/AccountTypeEnum",
           "description": "Top-level classification."
         },
+        "cash_classification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CashClassification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Cash bucket for tying a closing ledger balance to the treasury snapshot.\nLeave unset for non-cash accounts."
+        },
         "closed": {
           "anyOf": [
             {
@@ -122,6 +133,18 @@
         }
       ]
     },
+    "CashClassification": {
+      "description": "Classification of cash held in an account.",
+      "enum": [
+        "operating",
+        "restricted",
+        "escrow",
+        "tax_reserve",
+        "investment",
+        "collateral"
+      ],
+      "type": "string"
+    },
     "CoaBasis": {
       "description": "Accounting basis the CoA implements.",
       "oneOf": [
@@ -206,7 +229,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/coa.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/coa.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Chart-of-Accounts record per BDR 0066 §1.\n\nOne per (entity, basis) tuple. The same entity may carry multiple CoAs\nwhen running parallel books under different frameworks (e.g. HGB local\n+ IFRS for group consolidation).",

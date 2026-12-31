@@ -426,6 +426,7 @@ fn handle_enter(app: &mut App) {
 
 fn handle_screen_key(app: &mut App, key: KeyEvent) {
     match app.screen {
+        Screen::Dilution if key.code == KeyCode::Char('i') => crate::data::cycle_issuer(app),
         Screen::Simulation => match key.code {
             KeyCode::Char('v') => app.simulation.table_only = !app.simulation.table_only,
             KeyCode::Char('e') if app.baseline.is_some() => {

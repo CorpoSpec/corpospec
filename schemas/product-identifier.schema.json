@@ -79,9 +79,14 @@
       "description": "ISO 8601 date (YYYY-MM-DD).",
       "format": "date",
       "type": "string"
+    },
+    "PathRef": {
+      "description": "Path-based cross-reference relative to .corpospec/ root.\nPattern: `^[a-z0-9_-]+(/[a-z0-9_.-]+)+$`",
+      "pattern": "^[a-z0-9_-]+(/[a-z0-9_.-]+)+$",
+      "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/product-identifier.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/product-identifier.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Typed product identifier record.",
@@ -95,6 +100,20 @@
     },
     "kind": {
       "$ref": "#/$defs/IdentifierKind"
+    },
+    "product": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Product this code identifies. Legacy identifiers can omit the link.",
+      "x-corpospec-ref": [
+        "product"
+      ]
     },
     "valid_from": {
       "anyOf": [

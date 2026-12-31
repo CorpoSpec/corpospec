@@ -65,6 +65,7 @@ impl Usage {
 /// A single read of a stable company checkout. Private record data stays in memory.
 pub struct Snapshot {
     sources: Vec<Source>,
+    paths: Vec<(String, &'static str, usize)>,
     pub(crate) inventory: Inventory,
     pub(crate) documents: BTreeMap<&'static str, Vec<Value>>,
     pub(crate) ids: BTreeMap<&'static str, BTreeSet<String>>,
@@ -200,6 +201,13 @@ pub(crate) fn matches_path<F: Fn(&Value) -> bool>(
 }
 
 impl Snapshot {
+    /// Relative registered paths and their validated values from a single scan.
+    pub(crate) fn records(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.paths
+            .iter()
+            .map(|(path, slug, i)| (path.as_str(), &self.documents[slug][*i]))
+    }
+
     pub fn inventory(&self) -> &Inventory {
         &self.inventory
     }
@@ -309,6 +317,7 @@ impl Snapshot {
         let mut documents: BTreeMap<&'static str, Vec<Value>> = BTreeMap::new();
         let mut ids: BTreeMap<&'static str, BTreeSet<String>> = BTreeMap::new();
         let records = parsed.len() - invalid.len();
+        let mut paths = Vec::with_capacity(records);
         for (i, (path, doc)) in parsed.into_iter().enumerate() {
             let relative = path
                 .strip_prefix(&dir)?
@@ -324,7 +333,9 @@ impl Snapshot {
             if let Some(id) = doc.get("id").and_then(Value::as_str) {
                 ids.entry(slug).or_default().insert(id.to_owned());
             }
-            documents.entry(slug).or_default().push(doc);
+            let group = documents.entry(slug).or_default();
+            paths.push((relative, slug, group.len()));
+            group.push(doc);
         }
         ensure!(
             documents.contains_key("manifest"),
@@ -367,6 +378,7 @@ impl Snapshot {
             );
         }
         Ok(Self {
+            paths,
             sources,
             inventory: Inventory {
                 directories: 1,

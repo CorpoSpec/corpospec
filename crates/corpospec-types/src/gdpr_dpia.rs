@@ -168,16 +168,33 @@ impl GdprDpia {
         self.max_residual_risk() >= RiskSeverity::High
     }
 
-    /// Whether the DPIA is complete (DPO signed off + Art. 36 either
-    /// not required or completed).
+    /// Evidence completeness under the assessment's own declared review path.
     pub fn is_complete(&self) -> bool {
-        if self.dpo_signoff.is_none() {
+        use crate::security_incident::days_from_iso_date;
+        let day = |date: &IsoDate| days_from_iso_date(&date.0);
+        let (Some(first), Some(last)) = (day(&self.created_at), day(&self.last_reviewed)) else {
             return false;
-        }
-        if self.art36_required {
-            return self.authority_response_ref.is_some();
-        }
-        true
+        };
+        let documented = |reference: &Option<PathRef>, date: &Option<IsoDate>| {
+            reference.as_ref().is_some_and(|r| !r.0.trim().is_empty())
+                && date
+                    .as_ref()
+                    .and_then(day)
+                    .is_some_and(|d| (first..=last).contains(&d))
+        };
+        let authority = self.art36_required
+            || self.status == DpiaStatus::AuthorityConsulted
+            || self.authority_response_ref.is_some()
+            || self.authority_response_date.is_some();
+        matches!(
+            self.status,
+            DpiaStatus::DpoReviewed
+                | DpiaStatus::AuthorityConsulted
+                | DpiaStatus::Approved
+                | DpiaStatus::Closed
+        ) && documented(&self.dpo_signoff, &self.dpo_signoff_date)
+            && (!authority
+                || documented(&self.authority_response_ref, &self.authority_response_date))
     }
 }
 
@@ -271,6 +288,21 @@ mod tests {
     fn is_incomplete_when_art36_required_but_missing() {
         let mut d = sample_dpia();
         d.art36_required = true;
+        assert!(!d.is_complete());
+        d.authority_response_ref = Some(PathRef("evidence/response".into()));
+        assert!(!d.is_complete());
+        d.authority_response_date = Some(d.last_reviewed.clone());
+        assert!(d.is_complete());
+        d.status = DpiaStatus::UnderRevision;
+        assert!(!d.is_complete());
+    }
+
+    #[test]
+    fn a_reviewer_alone_is_not_dated_sign_off() {
+        let mut d = sample_dpia();
+        d.dpo_signoff_date = None;
+        assert!(!d.is_complete());
+        d.dpo_signoff_date = Some(IsoDate("2025-03-25".into()));
         assert!(!d.is_complete());
     }
 }

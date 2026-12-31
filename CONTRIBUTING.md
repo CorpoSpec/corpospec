@@ -33,7 +33,9 @@ cargo test --locked -p corpospec-cli --test close
 ```
 
 The first matrix compares validator output, schemas, record usage, lifecycle
-reports and each PDF profile across both interfaces. It checks the analytics
+reports, trial balances and each PDF profile across both interfaces. It requires
+at least one valid example of every registered type. Update the inventory in
+[PILLARS.md](PILLARS.md) when changing the records or the registry. It checks the analytics
 commands and reports missing prerequisites separately. Its fixed review date
 keeps expired contracts reproducible. ACME's share authorization and Studio's
 expired active contracts are expected findings. Inspect changes to these

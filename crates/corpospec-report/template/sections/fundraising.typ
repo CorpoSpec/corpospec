@@ -1,5 +1,6 @@
 // Fundraising — recorded equity structure
 #import "../theme.typ": *
+#import "cap-table.typ": holder-label, direct-shareholders, share-class-label, share-authorization
 
 #let render-fundraising() = {
   let equity = data.at("equity", default: (:))
@@ -26,15 +27,17 @@
       ),
       ..for sc in stock-classes {
         (
-          text(size: 9pt, sc.at("name", default: "")),
+          share-class-label(sc),
           text(size: 9pt, sc.at("type", default: "")),
-          text(size: 9pt, fmt-number(sc.at("authorized_shares", default: 0))),
+          share-authorization(sc),
           status-badge(sc.at("status", default: "")),
         )
       }
     )
     v(8pt)
   }
+
+  direct-shareholders(equity)
 
   if stakeholders.len() > 0 {
     subsection-heading("Stakeholder Summary")
@@ -44,7 +47,7 @@
       stroke: 0.5pt + rgb(color-mist),
       fill: (_, y) => if y == 0 { rgb(color-ghost) } else { none },
       table.header(
-        text(weight: 600, size: 8pt, "PERSON"),
+        text(weight: 600, size: 8pt, "HOLDER"),
         text(weight: 600, size: 8pt, "TYPE"),
         text(weight: 600, size: 8pt, "SHARES"),
       ),
@@ -52,7 +55,7 @@
         let holdings = sh.at("stock_holdings", default: ())
         let total = holdings.fold(0, (acc, h) => acc + int(h.at("quantity", default: 0)))
         (
-          pathref(sh.at("person", default: "")),
+          holder-label(sh),
           text(size: 9pt, sh.at("type", default: "")),
           text(size: 9pt, fmt-number(total)),
         )

@@ -172,9 +172,18 @@
       "properties": {
         "account": {
           "$ref": "#/$defs/PathRef",
-          "description": "PathRef into a CoA account record. By convention this is a fully-\nqualified `financials/chart-of-accounts/<entity>-<basis>#<code>`\nreference; the validator resolves `#<code>` against the CoA\n`accounts[]`.",
+          "description": "Path to the chart of accounts document. Select a row with account_code.",
           "x-corpospec-ref": [
             "coa"
+          ]
+        },
+        "account_code": {
+          "description": "Exact chart code including leading zeroes. Unkeyed imports cannot establish a ledger tie-out.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
           ]
         },
         "credit": {
@@ -270,7 +279,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/journal.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/journal.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "The atomic posting unit.\n\nFile layout: `.corpospec/financials/journal/<YYYY>/<MM>/<entity>/<id>.yaml`.\nOne file per entry; never overwrite once `status: posted`.",
@@ -290,7 +299,7 @@
       ]
     },
     "content_hash": {
-      "description": "SHA-256 of canonicalised payload (excluding this field). The\nvalidator recomputes on every read for tamper detection.",
+      "description": "Digest of the sorted JSON payload excluding this field.\nCompute with corpospec content-hash and check with validate.",
       "type": "string"
     },
     "currency": {

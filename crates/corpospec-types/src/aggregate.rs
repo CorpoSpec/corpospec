@@ -89,13 +89,19 @@ pub struct JurisdictionData {
     pub de: Option<JurisdictionProfileDe>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct EquityData {
     pub stock_classes: Vec<StockClass>,
     pub stakeholders: Vec<Stakeholder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shareholders: Vec<crate::shareholder::Shareholder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub share_registers: Vec<crate::share_register::ShareRegister>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transactions: Vec<crate::equity_transaction::EquityTransaction>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

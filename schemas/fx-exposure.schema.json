@@ -159,7 +159,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/fx-exposure.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/fx-exposure.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "FX exposure measurement record.",

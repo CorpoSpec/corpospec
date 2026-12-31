@@ -173,12 +173,15 @@ fn prioritize_primary_entity(entities: &mut [entity::Entity], manifest: &manifes
 }
 
 fn load_equity(root: &Path) -> Result<EquityData> {
-    let stock_classes = load_yaml_collection(root, "entity/equity/stock-classes/*.yaml")?;
-    let stakeholders = load_yaml_collection(root, "entity/equity/stakeholders/*.yaml")?;
+    let stock_classes = load_yaml_collection(root, "entity/equity/stock-classes/**/*.yaml")?;
+    let stakeholders = load_yaml_collection(root, "entity/equity/stakeholders/**/*.yaml")?;
 
     Ok(EquityData {
         stock_classes,
         stakeholders,
+        shareholders: load_yaml_collection(root, "entity/shareholders/**/*.yaml")?,
+        share_registers: load_yaml_collection(root, "entity/equity/share-registers/**/*.yaml")?,
+        transactions: load_yaml_collection(root, "entity/equity/transactions/**/*.yaml")?,
     })
 }
 
@@ -270,9 +273,14 @@ fn load_people(root: &Path) -> Result<PeopleData> {
 
 fn load_products(root: &Path) -> Result<Vec<product::Product>> {
     let mut result = Vec::new();
-    for path in collect_yaml(root, "product/*.yaml")? {
-        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if fname == "feature-matrix.yaml" {
+    let base = std::path::absolute(root)?;
+    for path in collect_yaml(&base, "product/**/*.yaml")? {
+        let relative = path
+            .strip_prefix(&base)
+            .map_err(|_| ReportError::msg("unexpected product path"))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        if !corpospec_types::root_for_path(&relative).is_some_and(|r| r.slug == "product") {
             continue;
         }
         match load_yaml::<product::Product>(&path) {

@@ -120,3 +120,25 @@ pub fn show(slug: &str, format: OutputFormat) -> Result<()> {
     }
     Ok(())
 }
+
+pub fn hash(file: &Path, format: OutputFormat) -> Result<()> {
+    use anyhow::{Context, ensure};
+    use std::io::Read;
+    const LIMIT: u64 = 4 * 1024 * 1024;
+    ensure!(
+        file.symlink_metadata()?.is_file(),
+        "Supply a regular YAML file."
+    );
+    let mut data = Vec::new();
+    std::fs::File::open(file)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut data)?;
+    ensure!(data.len() as u64 <= LIMIT, "Record exceeds 4 MiB.");
+    let value = corpospec_validate::yaml::Budget::default().parse(&data)?;
+    let hash = corpospec_validate::integrity::content_hash(&value)
+        .context("Expected one YAML mapping.")?;
+    match format {
+        OutputFormat::Text => output::text(|out| writeln!(out, "{hash}")),
+        _ => output::render(&serde_json::json!({"content_hash":hash}), format),
+    }
+}

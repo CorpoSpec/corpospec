@@ -1,17 +1,13 @@
 //! Security-incident register.
 //!
-//! Encodes GDPR Art. 33 (authority notification within **72h** of
-//! awareness) + Art. 34 (data-subject notification "without undue
-//! delay" if high risk). NIS2 (Directive (EU) 2022/2555) layers on
-//! top: ≥essential entity must file **24h early warning** + **72h
-//! incident notification** + **1-month final report** with CSIRT or
-//! national competent authority. ISO 27001:2022 A.5.24 + A.5.25 +
-//! A.5.27 govern the management procedure. SOC 2 CC7.3 / CC7.4 trace
-//! to this record.
+//! Records detection, containment, affected systems and notifications.
+//! Timing helpers compare recorded events within a declared interval.
+//! The operator determines the applicable reporting obligations.
 
 use serde::{Deserialize, Serialize};
 
 use crate::common::*;
+pub use crate::gdpr_subject_request::DeadlineStatus;
 
 /// Incident severity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -194,34 +190,28 @@ pub struct SecurityIncident {
 }
 
 impl SecurityIncident {
-    /// Whether Art. 33 GDPR notification deadline was met
-    /// (`art33_notified_at` ≤ `detected_at` + 3 calendar days).
-    ///
-    /// Uses Howard Hinnant's proleptic-Gregorian "days from civil"
-    /// algorithm so the day diff is exact across month and year
-    /// boundaries — the prior `dy*365 + dm*30 + dd` approximation
-    /// produced false-positive compliance on month-end incidents
-    /// (e.g. 2026-01-31 detected, 2026-02-04 notified would compute
-    /// as 3 days and pass; the actual difference is 4 days).
-    ///
-    /// The 72h GDPR clock is hour-granular; `IsoDate` is day-granular,
-    /// so this returns true for any notification within the day count
-    /// of `detected_at + 3`. Schema migration to a date-time type is
-    /// scoped for after v1.0.0-rc.1 (see follow-up).
-    pub fn met_art33_deadline(&self) -> bool {
-        let Some(notif) = &self.art33_notified_at else {
-            return false;
-        };
-        let Some(det_days) = days_from_iso_date(self.detected_at.0.as_str()) else {
-            return false;
-        };
-        let Some(not_days) = days_from_iso_date(notif.0.as_str()) else {
-            return false;
-        };
-        (not_days - det_days) <= 3
+    /// Compare the two recorded days with a 72-hour interval, assuming a
+    /// common clock and 24-hour days. On the third day both a shorter and
+    /// a longer interval are possible. No legal conclusion is inferred.
+    pub fn art33_deadline_status(&self) -> DeadlineStatus {
+        let start = days_from_iso_date(&self.detected_at.0);
+        let end = self
+            .art33_notified_at
+            .as_ref()
+            .and_then(|d| days_from_iso_date(&d.0));
+        match start.zip(end).map(|(a, b)| b - a) {
+            Some(0..=2) => DeadlineStatus::Met,
+            Some(4..) => DeadlineStatus::Missed,
+            _ => DeadlineStatus::Unknown,
+        }
     }
 
-    /// Whether high-risk classification triggers Art. 34 duty.
+    /// True only when the recorded dates establish a notification within the interval.
+    pub fn met_art33_deadline(&self) -> bool {
+        self.art33_deadline_status() == DeadlineStatus::Met
+    }
+
+    /// Screening flag for a high-severity personal-data incident.
     pub fn art34_required(&self) -> bool {
         self.is_personal_data_breach
             && matches!(
@@ -235,14 +225,29 @@ impl SecurityIncident {
 /// based on Howard Hinnant's "days from civil" algorithm. Returns
 /// days since 1970-01-01. Exact across month and year boundaries.
 ///
-/// Returns `None` if the input is malformed (cannot be parsed as
-/// `i64-i64-i64` with positive month and day).
-fn days_from_iso_date(s: &str) -> Option<i64> {
+/// Accept only complete, calendar-valid YYYY-MM-DD values.
+pub(crate) fn days_from_iso_date(s: &str) -> Option<i64> {
+    if s.len() != 10
+        || !s.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        })
+    {
+        return None;
+    }
     let mut it = s.splitn(3, '-');
     let y: i64 = it.next()?.parse().ok()?;
     let m: i64 = it.next()?.parse().ok()?;
     let d: i64 = it.next()?.parse().ok()?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match m {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    if y == 0 || !(1..=last).contains(&d) {
         return None;
     }
     let y = if m <= 2 { y - 1 } else { y };
@@ -352,6 +357,24 @@ mod tests {
             i.met_art33_deadline(),
             "30 Dec to 1 Jan is 2 days; within 72h window"
         );
+    }
+
+    #[test]
+    fn date_only_window_is_inconclusive_at_the_boundary() {
+        let mut i = sample_incident();
+        i.detected_at = IsoDate("2024-02-28".into());
+        for (day, expected) in [
+            ("2024-02-27", DeadlineStatus::Unknown),
+            ("2024-02-28", DeadlineStatus::Met),
+            ("2024-02-30", DeadlineStatus::Unknown),
+            ("2024-03-01", DeadlineStatus::Met),
+            ("2024-03-02", DeadlineStatus::Unknown),
+            ("2024-03-03", DeadlineStatus::Missed),
+        ] {
+            i.art33_notified_at = Some(IsoDate(day.into()));
+            assert_eq!(i.art33_deadline_status(), expected, "{day}");
+            assert_eq!(i.met_art33_deadline(), expected == DeadlineStatus::Met);
+        }
     }
 
     #[test]

@@ -299,6 +299,7 @@ fn all_schema_fields_rendered_in_templates() {
         "payslip",
         "leave",
         "performance-review",
+        "performance-review-cycle",
         "onboarding-plan",
         "compensation-history",
         "termination",
@@ -307,6 +308,7 @@ fn all_schema_fields_rendered_in_templates() {
         "pricing-plan",
         // career / MCP
         "career-ladder",
+        "mcp-server",
         "mcp-tool",
         // commercial / CRM
         "lead",

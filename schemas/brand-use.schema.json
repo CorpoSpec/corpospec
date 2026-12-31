@@ -16,7 +16,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/brand-use.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/brand-use.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Permission for one entity to use one asset revision on a named medium.\nAn internal asset can be approved without a registered trademark or licence.",

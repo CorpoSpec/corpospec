@@ -191,7 +191,7 @@ mod tests {
     use super::*;
 
     /// Update this count when the published schema set changes.
-    const SCHEMA_COUNT: usize = 191;
+    const SCHEMA_COUNT: usize = 193;
 
     #[test]
     fn all_schemas_returns_expected_count() {
@@ -396,6 +396,7 @@ mod tests {
             ("entity/company.yaml", "entity"),
             ("financials/model.yaml", "financial-model"),
             ("financials/bank-accounts.yaml", "bank-account"),
+            ("financials/bank-accounts/europe.yaml", "bank-account"),
             ("metrics/definitions/x.yaml", "metric"),
             ("metrics/cohorts/x.yaml", "cohort"),
             ("people/team/x.yaml", "person"),
@@ -580,6 +581,7 @@ mod tests {
             ("financials/cash-forecasts/2026-q2.yaml", "cash-forecast"),
             ("financials/cash-positions/2026-05-01.yaml", "cash-position"),
             ("financials/chart-of-accounts.yaml", "coa"),
+            ("financials/chart-of-accounts/europe.yaml", "coa"),
             ("financials/consolidations/group-2026.yaml", "consolidation"),
             ("financials/intercompany/parent-sub.yaml", "intercompany"),
             ("financials/journal/2026-04.yaml", "journal"),
@@ -643,6 +645,10 @@ mod tests {
             ("people/payroll/payslips/member-2026-04.yaml", "payslip"),
             ("people/leave/member-2026.yaml", "leave"),
             ("people/reviews/member-2026-q2.yaml", "performance-review"),
+            (
+                "people/review-cycles/q1-2026.yaml",
+                "performance-review-cycle",
+            ),
             ("people/onboarding/eng-new-hire.yaml", "onboarding-plan"),
             ("people/compensation/member.yaml", "compensation-history"),
             ("people/terminations/2026-04-x.yaml", "termination"),
@@ -651,6 +657,8 @@ mod tests {
             ("commercial/plans/annual-2026.yaml", "pricing-plan"),
             // career / MCP
             ("people/ladders/design.yaml", "career-ladder"),
+            ("mcp/servers/operations.yaml", "mcp-server"),
+            ("product/lifecycle/mobile.yaml", "product-lifecycle"),
             ("mcp/tools/create-decision.yaml", "mcp-tool"),
             // commercial / CRM
             ("commercial/leads/sample.yaml", "lead"),

@@ -136,7 +136,15 @@ fn org_structure() {
 
 #[test]
 fn products() {
-    let count = roundtrip_glob::<Product>("product/*.yaml");
+    let root = example();
+    let mut count = 0;
+    for file in yaml_files(&root.join("product")) {
+        let path = relative_slug_path(&root, &file);
+        if corpospec_types::root_for_path(&path).is_some_and(|r| r.slug == "product") {
+            roundtrip::<Product>(&file);
+            count += 1;
+        }
+    }
     assert!(count > 0, "No product YAML files found");
 }
 
@@ -367,14 +375,14 @@ fn every_registered_root_has_a_roundtrip_entry() {
 fn every_example_company_yaml_document_roundtrips() {
     let root = examples_dir();
     for (company, minimum, extensions) in [
-        ("acme", 296, 39),
-        ("creator-acme", 60, 0),
-        ("fieldwork", 45, 0),
-        ("forge", 47, 0),
-        ("relay", 41, 0),
-        ("roastery", 49, 0),
-        ("studio", 43, 0),
-        ("swim", 45, 0),
+        ("acme", 386, 38),
+        ("creator-acme", 68, 0),
+        ("fieldwork", 52, 0),
+        ("forge", 75, 0),
+        ("relay", 42, 0),
+        ("roastery", 54, 0),
+        ("studio", 47, 0),
+        ("swim", 60, 0),
     ] {
         let path = root.join(company);
         assert!(path.join("manifest.yaml").is_file(), "{company} is missing");

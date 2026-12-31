@@ -224,6 +224,8 @@ pub struct RunwayScreenState {
 /// Dilution screen state.
 #[derive(Debug)]
 pub struct DilutionState {
+    pub issuers: Vec<String>,
+    pub issuer_index: Option<usize>,
     pub overissued: Vec<(String, u64)>,
     pub saved: Option<[String; 3]>,
     pub investment: String,
@@ -238,6 +240,8 @@ pub struct DilutionState {
 impl Default for DilutionState {
     fn default() -> Self {
         Self {
+            issuers: Vec::new(),
+            issuer_index: None,
             overissued: Vec::new(),
             saved: None,
             investment: "1000000".to_string(),

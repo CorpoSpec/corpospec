@@ -98,7 +98,29 @@ fn incomplete_share_records_disable_dilution_without_hiding_source_data() {
         press(&mut app, KeyCode::Esc);
         fs::remove_file(path).unwrap();
     }
+    let tx = "entity/equity/transactions/2025-06-15-alex-chen.yaml";
+    let target = root.join(tx);
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    let content = fs::read_to_string(acme.join(tx)).unwrap();
+    fs::write(&target, &content).unwrap();
+    load_all(&mut app);
+    assert!(app.dilution.result.is_some());
+    fs::write(target, content.replace("CA-001", "CA-002")).unwrap();
+    load_all(&mut app);
+    assert!(app.dilution.result.is_none());
+    type_in(&mut app, "6");
+    assert!(view(&app, 100, 24).contains("content_hash"));
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn dilution_respects_class_authority_and_direct_shareholders() {
+    let mut acme = load("acme");
+    type_in(&mut acme, "4");
+    let screen = view(&acme, 120, 25);
+    assert!(screen.contains("Authorize 1575000 shares"), "{screen}");
+    let roastery = load("roastery");
+    assert_eq!(roastery.dilution.scenario.unwrap().total_outstanding, 100);
 }
 
 #[test]
@@ -176,10 +198,10 @@ fn acme_round_discloses_existing_class_and_post_round_gaps() {
     press(&mut app, KeyCode::Enter);
     let after = view(&app, 98, 21);
     assert!(
-        after.contains("16194444") && after.contains("1051586"),
+        after.contains("16194444") && after.contains("3194444"),
         "{after}"
     );
-    assert!(after.contains("Issued shares only"), "{after}");
+    assert!(after.contains("Outstanding shares only"), "{after}");
     assert!(view(&app, 44, 13).contains("common-a"));
 }
 
@@ -421,4 +443,77 @@ fn unicode_multiline_scalar_wraps_without_slicing_bytes() {
     press(&mut a, KeyCode::Home);
     press(&mut a, KeyCode::Esc);
     assert_eq!(ui::data_browser::path_at_cursor(&a), Some(path));
+}
+
+#[test]
+fn nested_positions_and_issuer_selection_never_mix_authorizations() {
+    use std::{fs, time::SystemTime};
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("tui-issuer-{}-{nonce}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let acme = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/acme");
+    fs::copy(acme.join("manifest.yaml"), root.join("manifest.yaml")).unwrap();
+    let mut app = App::new(root.clone(), ".corpospec".into());
+    for (issuer, units) in [("east", 10), ("west", 20)] {
+        let class = format!("entity/equity/stock-classes/{issuer}");
+        let holder = format!("entity/shareholders/{issuer}");
+        for (dir, row) in [
+            (
+                "entity/equity/stock-classes",
+                serde_json::json!({"id":class,"entity":format!("entity/{issuer}"),"type":"common","name":"Units","authorized_shares":10,"status":"active"}),
+            ),
+            (
+                "entity/shareholders",
+                serde_json::json!({"id":holder,"entity":format!("entity/{issuer}"),"party":"people/team/owner","kind":"founder","status":"active",
+              "holdings":[{"share_class":class,"units":units,"voting_units":units,"vesting":false}],
+              "fully_diluted_voting_pct":100,"fully_diluted_economic_pct":100,"board_representation":"none",
+              "onboarded_at":"2025-01-01","confidentiality":"restricted"}),
+            ),
+        ] {
+            let folder = root.join(dir).join("nested");
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(format!("{issuer}.yaml")), row.to_string()).unwrap();
+        }
+    }
+    fs::write(root.join("entity/shareholders/treasury.yaml"), serde_json::json!({
+        "id":"entity/shareholders/treasury","entity":"entity/west","party":"entity/west","kind":"treasury",
+        "status":"active","holdings":[{"share_class":"entity/equity/stock-classes/west","units":2,"voting_units":0,"vesting":false}],
+        "fully_diluted_voting_pct":0,"fully_diluted_economic_pct":0,"board_representation":"none",
+        "onboarded_at":"2025-01-01","confidentiality":"restricted"
+    }).to_string()).unwrap();
+    load_all(&mut app);
+    type_in(&mut app, "4");
+    let screen = view(&app, 100, 22);
+    assert!(
+        app.dilution.scenario.is_none() && screen.contains("issuer"),
+        "{screen}"
+    );
+    type_in(&mut app, "i");
+    let east = view(&app, 100, 22);
+    assert!(
+        east.contains("entity/east") && app.dilution.overissued.is_empty(),
+        "{east}"
+    );
+    assert_eq!(
+        app.dilution.scenario.as_ref().unwrap().total_outstanding,
+        10
+    );
+    type_in(&mut app, "i");
+    let west = view(&app, 100, 22);
+    assert!(
+        west.contains("entity/west")
+            && west.contains("shortfall 12")
+            && west.contains("2 treasury excluded"),
+        "{west}"
+    );
+    assert_eq!(
+        app.dilution.scenario.as_ref().unwrap().total_outstanding,
+        20
+    );
+    type_in(&mut app, "i");
+    assert!(app.dilution.overissued.is_empty());
+    fs::remove_dir_all(root).unwrap();
 }

@@ -37,9 +37,18 @@
       "properties": {
         "account": {
           "$ref": "#/$defs/PathRef",
-          "description": "PathRef into a CoA Account record.",
+          "description": "Path to the chart of accounts document. Select a row with account_code.",
           "x-corpospec-ref": [
             "coa"
+          ]
+        },
+        "account_code": {
+          "description": "Exact chart code including leading zeroes. Unkeyed imports cannot establish a ledger tie-out.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
           ]
         },
         "credit_total": {
@@ -53,7 +62,7 @@
           "type": "number"
         },
         "ending_balance": {
-          "description": "Ending balance after the period. Sign follows the account's\nnormal-balance side.",
+          "description": "Signed ending balance. Debits are positive and credits negative.",
           "format": "double",
           "type": "number"
         }
@@ -67,7 +76,7 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/trial-balance.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/trial-balance.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Trial-balance snapshot.",

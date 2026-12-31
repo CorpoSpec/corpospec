@@ -596,6 +596,11 @@ pub enum AccountType {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct BankAccount {
+    /// Stable key within this registry. Keep it when a bank changes the account name.
+    /// Use an opaque identifier, never banking credentials or the full account number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 128)))]
+    pub key: Option<String>,
     pub name: String,
     pub bank: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -867,6 +872,7 @@ mod tests {
     #[test]
     fn bank_account_minimal_roundtrip() {
         let acc = BankAccount {
+            key: None,
             name: "Operating".to_string(),
             bank: "Example Savings Bank".to_string(),
             iban_last4: Some("1234".to_string()),

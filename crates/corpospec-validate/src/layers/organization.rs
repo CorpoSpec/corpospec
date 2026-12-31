@@ -27,10 +27,10 @@ fn same_unit(a: &Value, b: &Value) -> bool {
 
 /// Resolve both declared ids and physical paths, with ids taking precedence as in layer 3.
 /// Canonicalization prevents counting aliases as distinct voters or accounts.
-struct Index<'a>(HashMap<&'a str, (&'a str, &'a Value)>);
+pub(super) struct Index<'a>(HashMap<&'a str, (&'a str, &'a Value)>);
 
 impl<'a> Index<'a> {
-    fn new(records: &[Record<'a>]) -> Self {
+    pub(super) fn new(records: &[Record<'a>]) -> Self {
         let mut index = HashMap::new();
         for record in records {
             if let Some(stem) = record
@@ -49,22 +49,30 @@ impl<'a> Index<'a> {
         Self(index)
     }
 
-    fn canonical(&self, v: &'a Value, field: &str) -> &'a str {
-        let key = text(v, field);
+    pub(super) fn canonical(&self, v: &'a Value, field: &str) -> &'a str {
+        self.identity(&v[field])
+    }
+
+    pub(super) fn identity(&self, value: &'a Value) -> &'a str {
+        let key = value.as_str().unwrap_or_default();
         self.0
             .get(key)
             .and_then(|(_, target)| target["id"].as_str())
             .unwrap_or(key)
     }
 
-    fn target(&self, v: &Value, field: &str, slug: &str) -> Option<&'a Value> {
+    pub(super) fn target(&self, v: &Value, field: &str, slug: &str) -> Option<&'a Value> {
+        self.by_ref(&v[field], slug)
+    }
+
+    pub(super) fn by_ref(&self, value: &Value, slug: &str) -> Option<&'a Value> {
         self.0
-            .get(text(v, field))
+            .get(value.as_str()?)
             .filter(|(kind, _)| *kind == slug)
             .map(|(_, target)| *target)
     }
 
-    fn same_entity(&self, a: &'a Value, b: &'a Value) -> bool {
+    pub(super) fn same_entity(&self, a: &'a Value, b: &'a Value) -> bool {
         self.canonical(a, "entity") == self.canonical(b, "entity")
     }
 
@@ -231,6 +239,7 @@ impl<'a> Index<'a> {
         let sign = if v["direction"] == "inflow" { 1 } else { -1 };
         !account["registry"].is_null()
             && self.canonical(account, "registry") == self.canonical(posted, "bank_account")
+            && account["account_key"] == posted["account_key"]
             && posted["value_date"] == v["value_date"]
             && posted["currency"] == amount["currency"]
             && posted["reference"] == v["statement_reference"]
@@ -248,7 +257,13 @@ impl<'a> Index<'a> {
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|a| a["name"] == v["name"]);
+            .filter(|a| {
+                if v["account_key"].is_null() {
+                    a["name"] == v["name"]
+                } else {
+                    a["key"] == v["account_key"]
+                }
+            });
         let Some(account) = matching.next() else {
             return false;
         };
@@ -900,6 +915,26 @@ mod tests {
         rows[5].1["value"]["frequency"] = json!("one-time");
         rows[5].1["amendments"] = json!([{"date":"2026-01-15","value_change":0.25}]);
         check(&rows);
+    }
+
+    #[test]
+    fn bank_keys_distinguish_same_name_accounts_and_survive_renames() {
+        let mut rows = payment();
+        rows[0].1["account_key"] = json!("primary");
+        rows[0].1["name"] = json!("Checking for payroll");
+        rows[6].1["accounts"][0]["key"] = json!("primary");
+        let mut other = rows[6].1["accounts"][0].clone();
+        other["key"] = json!("backup");
+        rows[6].1["accounts"].as_array_mut().unwrap().push(other);
+        rows[2].1["bank_transaction"] = json!("entry");
+        rows.push((
+            "bank-transaction",
+            json!({"id":"entry","bank_account":"registry","account_key":"primary","currency":"USD",
+            "reference":"R1","amount":-1.00,"value_date":"2026-03-10"}),
+        ));
+        check(&rows);
+        rows[10].1["account_key"] = json!("backup");
+        fails(&rows, "linked bank transaction");
     }
 
     #[test]

@@ -103,6 +103,7 @@
 
 // Renders a PathRef as a clickable link if the anchor exists, otherwise styled text.
 #let pathref(path) = {
+  if path == none or path == "" { return [—] }
   let lbl = path.replace("/", "--").replace("_", "-")
   context {
     let matches = query(label(lbl))

@@ -137,6 +137,7 @@
     cells += row("Currency", record.at("currency", default: none))
     cells += row("Decimal places", record.at("scale", default: none))
     cells += row("Registry", record.at("registry", default: none))
+    cells += row("Account key", record.at("account_key", default: none))
     cells += row("Opened", record.at("opened", default: none))
     cells += row("Closed", record.at("closed", default: none))
   }

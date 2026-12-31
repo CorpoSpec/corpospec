@@ -170,7 +170,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/stock-class.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/stock-class.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Stock class definition aligned with Open Cap Format (OCF) stock class object.",
@@ -220,6 +220,20 @@
         }
       ]
     },
+    "entity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Issuer of this class. Legacy single-issuer records may omit it.",
+      "x-corpospec-ref": [
+        "entity"
+      ]
+    },
     "id": {
       "$ref": "#/$defs/PathRef",
       "x-corpospec-ref": [
@@ -252,6 +266,15 @@
         {
           "type": "null"
         }
+      ]
+    },
+    "reserved_shares": {
+      "description": "Authorized units committed to a plan or other reserve, still unissued.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
       ]
     },
     "status": {

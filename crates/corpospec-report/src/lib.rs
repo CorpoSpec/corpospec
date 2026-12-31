@@ -8,6 +8,7 @@ pub mod inventory;
 pub mod lifecycle;
 pub mod loader;
 pub mod pillars;
+pub mod trial_balance;
 
 #[cfg(test)]
 mod testenv;

@@ -85,7 +85,11 @@ pub fn draw(frame: &mut Frame, app: &App) {
             body,
             "Equity",
             &app.equity_note,
-            "Record share classes and holdings to model a round.",
+            if app.dilution.issuers.len() > 1 {
+                "Press i to cycle through issuers. Each retains its own classes and currency."
+            } else {
+                "Record share classes and holdings to model a round."
+            },
         );
     } else {
         draw_screen(frame, app, body);
@@ -98,6 +102,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
         Screen::DataBrowser if app.data_browser.reading => "↑↓ scroll  Home top  Esc return",
         Screen::DataBrowser => "/ search  ←→ tree  y YAML  a report  i inventory",
         Screen::Simulation => "v table  Tab events  e add  d remove  ←→ months",
+        Screen::Dilution if app.dilution.issuers.len() > 1 => {
+            "i issuer  ↑↓ field  Enter edit/save  Esc cancel"
+        }
         Screen::Dilution => "↑↓ field  Enter edit/save  Esc cancel",
         Screen::Runway => "↑↓ scroll  2 simulation  / search",
         Screen::Compliance => "Tab framework  Enter details  ↑↓ select",

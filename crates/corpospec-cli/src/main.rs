@@ -139,6 +139,10 @@ enum Commands {
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: String,
 
+        /// Scope the cap table to one issuing entity
+        #[arg(long)]
+        entity: Option<String>,
+
         /// Investment amount
         #[arg(long)]
         investment: f64,
@@ -197,6 +201,9 @@ enum Commands {
         corpospec_dir: String,
     },
 
+    /// Compute the expected content_hash for one YAML record without modifying it
+    ContentHash { file: PathBuf },
+
     /// JSON Schema operations
     Schema {
         #[command(subcommand)]
@@ -243,6 +250,8 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum ReportCommand {
+    /// Compare trial balances with the posted journal by account (private)
+    TrialBalance(corpospec_report::trial_balance::Options),
     /// Compare all pillars with governance/model.yaml and the declared manifest
     Pillars {
         #[arg(default_value = ".")]
@@ -375,6 +384,7 @@ fn main() -> ExitCode {
                 ),
                 format,
             ),
+            ReportCommand::TrialBalance(options) => cmd::report::trial_balance(&options, format),
             ReportCommand::Pillars {
                 root,
                 corpospec_dir,
@@ -455,12 +465,14 @@ fn main() -> ExitCode {
             investment,
             pre_money,
             option_pool,
+            entity,
         } => cmd::dilution::run(
             &root,
             &corpospec_dir,
             investment,
             pre_money,
             option_pool,
+            entity.as_deref(),
             format,
         ),
 
@@ -487,6 +499,7 @@ fn main() -> ExitCode {
             corpospec_dir,
         } => corpospec_tui::run(root, corpospec_dir).map_err(Into::into),
 
+        Commands::ContentHash { file } => cmd::schema::hash(&file, format),
         Commands::Schema { command } => match command {
             SchemaCommand::Generate { root } => cmd::schema::run_generate(&root, format),
             SchemaCommand::Show { slug } => cmd::schema::show(&slug, format),

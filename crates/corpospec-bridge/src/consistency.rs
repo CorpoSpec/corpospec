@@ -1,5 +1,5 @@
 //! Shared consistency checks for interactive and command-line reviews.
-use crate::{BridgeError::InvalidData, BridgeResult, cap_table, financial};
+use crate::{BridgeError::InvalidData, BridgeResult, cap_tables, financial};
 use corpospec_ontology::{ConsistencyCheck, ConsistencyData, ConsistencyReport, ContractSummary};
 use corpospec_types::{
     aggregate::EquityData,
@@ -83,23 +83,35 @@ impl ConsistencyInputs<'_> {
             skipped.push("OKR metric references");
         }
         let mut report = ConsistencyCheck::check(&data);
-        let table = self.equity.map(cap_table).transpose()?;
-        if let (Some(equity), Some(table)) = (self.equity, table)
-            && !table.classes.is_empty()
-            && !equity.stakeholders.is_empty()
-        {
-            for (id, class) in table.classes {
-                report.include(
-                    id,
-                    ConsistencyCheck::check(&ConsistencyData {
-                        shares_authorized: Some(class.authorized),
-                        shares_outstanding: Some(class.issued),
-                        ..Default::default()
-                    }),
-                );
-            }
-        } else {
+        let tables = self.equity.map(cap_tables).transpose()?.unwrap_or_default();
+        if tables.values().all(|table| !table.has_positions) {
             skipped.push("share authorization");
+        }
+        for table in tables.into_values().filter(|table| table.has_positions) {
+            for (id, class) in table.classes {
+                let mut check = ConsistencyCheck::check(&ConsistencyData {
+                    shares_authorized: Some(class.authorized - class.reserved),
+                    shares_outstanding: Some(class.issued),
+                    ..Default::default()
+                });
+                if (class.reserved > 0 || class.treasury > 0)
+                    && let Some(finding) = check.violations.first_mut()
+                {
+                    let treasury = if class.treasury == 0 {
+                        String::new()
+                    } else {
+                        format!(", including {} in treasury,", class.treasury)
+                    };
+                    finding.description = format!(
+                        "Issued shares ({}){treasury} and reserves ({}) exceed authorized shares ({}) by {}",
+                        class.issued,
+                        class.reserved,
+                        class.authorized,
+                        class.shortfall()
+                    );
+                }
+                report.include(id, check);
+            }
         }
         let mut sheets = 0;
         for model in self.statements {

@@ -132,6 +132,18 @@ corpospec report pillars . --corpospec-dir examples/forge --check --html review.
 corpospec report pillars . --corpospec-dir examples/acme --format json
 ```
 
+## Reconstruct a closing balance
+
+The [worked March close](PILLARS.md#reproduce-the-march-close) links five
+journal entries to twelve accounts and a cash position. Open the private
+HTML locally to review the amounts. Review ownership separately in the
+[capitalization guide](crates/corpospec-bridge/CAPITALIZATION.md).
+
+```sh
+corpospec report trial-balance . --corpospec-dir examples/acme --check --html march.html
+corpospec content-hash examples/acme/financials/trial-balances/2026-03.yaml
+```
+
 ## Find a record's schema
 
 Read [schema-paths.json](schema-paths.json) or run `corpospec schema paths --format json`.

@@ -209,7 +209,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/tax-profile.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/tax-profile.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Cross-border tax profile per entity per fiscal year.\n\nOne record per entity. The fiscal-year scoping lives on the parent\n`ConsolidationGroup.fiscal_year_end`; this profile is a steady-state\ndeclaration that gets revised on material change (CFC inclusion flip,\nnew DBA, Pillar Two threshold crossed).",

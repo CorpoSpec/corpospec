@@ -139,6 +139,7 @@ pub(super) struct Records {
     dir: PathBuf,
     budget: Budget,
     ids: BTreeSet<String>,
+    aliases: BTreeMap<String, String>,
 }
 
 impl Records {
@@ -159,6 +160,7 @@ impl Records {
             dir,
             budget,
             ids: BTreeSet::new(),
+            aliases: BTreeMap::new(),
         })
     }
     fn directory(&self, name: &str) -> Result<Option<PathBuf>> {
@@ -192,6 +194,11 @@ impl Records {
                     !kind.is_symlink(),
                     "Use local analytics directories without symlinks."
                 );
+                if section == "entity"
+                    && !entry.file_name().to_string_lossy().starts_with("company")
+                {
+                    continue;
+                }
                 if kind.is_dir() {
                     dirs.push(entry.path());
                 } else if entry.path().extension().is_some_and(|s| s == "yaml") {
@@ -206,6 +213,12 @@ impl Records {
                 let v = read(p, &mut self.budget)
                     .with_context(|| format!("Check YAML in {section}."))?;
                 ensure!(v.is_object(), "Expected an object in {section}.");
+                if section == "entity/equity/transactions" {
+                    ensure!(
+                        corpospec_validate::integrity::matches(&v),
+                        "An equity transaction content_hash disagrees with its payload. Run validation."
+                    );
+                }
                 if section != "metrics/snapshots" {
                     let id = v["id"].as_str().context("Expected document IDs.")?;
                     // Aliases may differ from the filename. A forecast may
@@ -221,6 +234,11 @@ impl Records {
                         self.ids.insert(id.to_owned()),
                         "Duplicate document ID in {section}."
                     );
+                    if section.starts_with("entity/") || matches!(section, "entity" | "people/team") {
+                        let stem = p.strip_prefix(&self.dir)?.with_extension("");
+                        self.aliases
+                            .insert(stem.to_string_lossy().replace('\\', "/"), id.to_owned());
+                    }
                 }
                 Ok(v)
             })
@@ -233,10 +251,50 @@ impl Records {
             .collect()
     }
     pub fn equity(&mut self) -> Result<EquityData> {
-        Ok(EquityData {
+        let mut data = EquityData {
             stock_classes: self.list("entity/equity/stock-classes")?,
             stakeholders: self.list("entity/equity/stakeholders")?,
-        })
+            shareholders: self.list("entity/shareholders")?,
+            share_registers: self.list("entity/equity/share-registers")?,
+            transactions: self.list("entity/equity/transactions")?,
+        };
+        // A declared party ID need not match its file path. Index only the
+        // directories that can provide issuers or parties for this extract.
+        if !data.stock_classes.is_empty()
+            || !data.shareholders.is_empty()
+            || !data.share_registers.is_empty()
+            || !data.transactions.is_empty()
+        {
+            self.values("entity")?;
+        }
+        if data.stakeholders.iter().any(|s| s.person.is_some()) || !data.shareholders.is_empty() {
+            self.values("people/team")?;
+        }
+        if data.stakeholders.iter().any(|s| s.organization.is_some()) {
+            self.values("entity/equity/investment-vehicles")?;
+        }
+        corpospec_bridge::visit_equity_refs(&mut data, |id| {
+            ensure!(
+                corpospec_validate::refs::validate_path_ref_shape(id).is_ok() && !id.contains(':'),
+                "Use a local equity reference."
+            );
+            Ok::<(), anyhow::Error>(())
+        })?;
+        corpospec_bridge::resolve_equity_refs(&mut data, &self.aliases)?;
+        Ok(data)
+    }
+
+    pub fn resolve_equity(&self, id: &mut String) -> Result<()> {
+        ensure!(
+            corpospec_validate::refs::validate_path_ref_shape(id).is_ok() && !id.contains(':'),
+            "Use a local equity reference."
+        );
+        if !self.ids.contains(id)
+            && let Some(actual) = self.aliases.get(id)
+        {
+            id.clone_from(actual);
+        }
+        Ok(())
     }
     pub fn statements(&mut self, include_forecasts: bool) -> Result<Statements> {
         let mut inputs = Vec::new();

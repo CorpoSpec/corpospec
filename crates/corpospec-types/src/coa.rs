@@ -140,6 +140,10 @@ pub struct Account {
     pub parent: Option<String>,
     /// Top-level classification.
     pub account_type: AccountTypeEnum,
+    /// Cash bucket for tying a closing ledger balance to the treasury snapshot.
+    /// Leave unset for non-cash accounts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cash_classification: Option<crate::cash_position::CashClassification>,
     /// Normal-balance side.
     pub normal_balance: NormalBalance,
     /// Currency scope.
@@ -243,6 +247,7 @@ mod tests {
     fn sample_account(code: &str, ty: AccountTypeEnum) -> Account {
         Account {
             code: code.into(),
+            cash_classification: None,
             name: format!("Account {code}"),
             parent: None,
             account_type: ty,

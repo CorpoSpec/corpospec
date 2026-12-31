@@ -126,8 +126,8 @@ pub struct Payslip {
     pub id: PathRef,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["person"])))]
     pub person: PathRef,
-    /// PathRef into the PayrollRun this payslip belongs to.
-    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["payslip", "payroll-batch"])))]
+    /// Published payroll batch for the person, currency and pay period.
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["payroll-batch"])))]
     pub run: PathRef,
     pub gross: MonetaryAmount,
     pub deductions: Vec<Deduction>,
@@ -232,7 +232,7 @@ mod tests {
         let p = Payslip {
             id: PathRef("people/payroll/payslips/member-2026-06".into()),
             person: PathRef("people/team/member".into()),
-            run: PathRef("people/payroll/2026-06".into()),
+            run: PathRef("people/payroll/batches/2026-06".into()),
             gross: MonetaryAmount {
                 amount: 8_333.0,
                 currency: IsoCurrency("EUR".into()),
@@ -288,7 +288,7 @@ mod tests {
         let p = Payslip {
             id: PathRef("people/payroll/payslips/x".into()),
             person: PathRef("people/team/x".into()),
-            run: PathRef("people/payroll/2026-06".into()),
+            run: PathRef("people/payroll/batches/2026-06".into()),
             gross: MonetaryAmount {
                 amount: 1000.0,
                 currency: IsoCurrency("EUR".into()),

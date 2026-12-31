@@ -24,6 +24,8 @@ pub fn load_all(app: &mut App) {
     app.baseline = None;
     app.dilution.scenario = None;
     app.dilution.overissued.clear();
+    app.dilution.issuers.clear();
+    app.dilution.issuer_index = None;
     app.dilution.result = None;
     app.simulation.result = None;
     app.simulation.headcount_source = None;
@@ -58,17 +60,23 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         .roots
         .values()
         .any(|u| u.invalid > 0 && u.pillar == "financials");
-    // Both cap table inputs belong to the entity pillar. A skipped holder
-    // can otherwise appear to reduce the number of outstanding shares.
-    let equity_issues = ["stock-class", "stakeholder"]
-        .iter()
-        .any(|slug| inventory.roots.get(*slug).is_some_and(|u| u.invalid > 0));
+    // Missing positions or acquisition evidence must not look like fewer issued shares.
+    let equity_issues = [
+        "stock-class",
+        "stakeholder",
+        "shareholder",
+        "share-register",
+        "equity-transaction",
+    ]
+    .iter()
+    .any(|slug| inventory.roots.get(*slug).is_some_and(|u| u.invalid > 0));
     app.consistency.skip_equity = equity_issues;
     let metadata = serde_json::to_value(inventory).map_err(|e| e.to_string())?;
     let paths = corpospec_validate::collect::collect_yaml_files(&dir).map_err(|e| e.to_string())?;
     let mut budget = corpospec_validate::yaml::Budget::with_limit(128 * 1024 * 1024);
     let mut errors = 0;
     let mut source = serde_json::json!({});
+    let mut aliases = std::collections::BTreeMap::new();
     for path in paths {
         if path.starts_with(dir.join(".git")) {
             continue;
@@ -80,6 +88,23 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         let rel = path
             .strip_prefix(&dir)
             .map_err(|_| "Unexpected document path")?;
+        if let Some(id) = value["id"].as_str()
+            && (rel.starts_with("entity") || rel.starts_with("people/team"))
+        {
+            aliases.insert(
+                rel.with_extension("").to_string_lossy().replace('\\', "/"),
+                id.to_owned(),
+            );
+        }
+        if rel.starts_with("entity/equity/transactions")
+            && !corpospec_validate::integrity::matches(&value)
+        {
+            app.consistency.skip_equity = true;
+            app.consistency.error = Some(
+                "An equity transaction content_hash disagrees with its payload. Run validation."
+                    .into(),
+            );
+        }
         if rel.starts_with("metrics/snapshots") {
             match observations(&value) {
                 Ok(rows) => app
@@ -106,7 +131,7 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
             errors
         ));
     }
-    let data = match load_company_data(&dir) {
+    let mut data = match load_company_data(&dir) {
         Ok(data) => data,
         Err(e) => {
             app.data_browser.load(source, None, metadata);
@@ -114,6 +139,10 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         }
     };
     let report = serde_json::to_value(&data).map_err(|e| e.to_string())?;
+    if let Err(e) = resolve_equity_refs(&mut data.equity, &aliases) {
+        app.consistency.skip_equity = true;
+        app.consistency.error = Some(e.to_string());
+    }
     match financial_context(&data) {
         Ok(_) if financial_issues => {
             app.financial_note = "Invalid financial records. Run validation.".into()
@@ -141,33 +170,93 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         Err(e) => app.financial_note = e.to_string(),
     }
     app.data_browser.load(source, Some(report), metadata);
-    match cap_table(&data.equity) {
-        Ok(_) if equity_issues => {
-            app.equity_note = "Invalid equity records. Run validation.".into()
-        }
-        Ok(table) if table.scenario.total_outstanding == 0 => {
-            app.equity_note = "No outstanding shares recorded.".into();
-        }
-        Ok(table) => {
-            app.equity_note = table.currency.unwrap_or("same units").to_owned();
-            for (id, class) in table.classes {
-                if class.issued > class.authorized {
-                    app.dilution
-                        .overissued
-                        .push((id.to_owned(), class.issued - class.authorized));
-                }
-            }
-            app.dilution.scenario = Some(table.scenario);
-        }
-        Err(e) => app.equity_note = e.to_string(),
-    }
     app.data = Some(data);
+    select_issuer(app, None);
     recompute_simulation(app);
     recompute_runway(app);
     recompute_dilution(app);
     recompute_compliance(app);
     recompute_consistency(app);
     Ok(())
+}
+
+/// A group never implicitly selects an issuer or combines its share classes.
+/// Reuse the loaded snapshot so switching a view cannot change the inputs.
+pub(crate) fn cycle_issuer(app: &mut App) {
+    let count = app.dilution.issuers.len();
+    if count < 2 {
+        return;
+    }
+    let next = app.dilution.issuer_index.map_or(0, |idx| (idx + 1) % count);
+    select_issuer(app, Some(next));
+    recompute_dilution(app);
+}
+
+fn select_issuer(app: &mut App, index: Option<usize>) {
+    let Some(data) = app.data.as_ref() else {
+        return;
+    };
+    let d = &mut app.dilution;
+    d.issuer_index = index;
+    d.scenario = None;
+    d.result = None;
+    d.overissued.clear();
+    if app.consistency.skip_equity {
+        app.equity_note = "Invalid equity records. Run validation.".into();
+        return;
+    }
+    let tables = match cap_tables(&data.equity) {
+        Ok(tables) => tables,
+        Err(e) => {
+            app.equity_note = e.to_string();
+            return;
+        }
+    };
+    if tables.len() > 1 {
+        d.issuers = tables.keys().flatten().map(|id| id.to_string()).collect();
+        if index.is_none() {
+            app.equity_note = format!(
+                "Multiple issuers. Press i to select an issuer.\n{}",
+                d.issuers.join(" · ")
+            );
+            return;
+        }
+    }
+    let Some(table) = tables.into_values().nth(index.unwrap_or_default()) else {
+        app.equity_note = "No outstanding shares recorded.".into();
+        return;
+    };
+    let issuer = table
+        .entity
+        .map_or_else(String::new, |id| format!("{id} · "));
+    if table.scenario.total_outstanding == 0 && table.treasury_shares > 0 {
+        app.equity_note = format!(
+            "{issuer}All {} issued shares are held in treasury.",
+            table.treasury_shares
+        );
+        return;
+    }
+    if table.scenario.total_outstanding == 0 {
+        app.equity_note = format!("{issuer}No outstanding shares recorded.");
+        return;
+    }
+    let currency = table.currency.unwrap_or("same units");
+    app.equity_note = format!("{issuer}{currency}");
+    if table.treasury_shares > 0 {
+        app.equity_note
+            .push_str(&format!(" · {} treasury excluded", table.treasury_shares));
+    }
+    if table.register_only
+        && let Some(day) = table.register_as_of
+    {
+        app.equity_note.push_str(&format!(" · register {day}"));
+    }
+    for (id, class) in table.classes {
+        if class.shortfall() > 0 {
+            d.overissued.push((id.to_owned(), class.shortfall()));
+        }
+    }
+    d.scenario = Some(table.scenario);
 }
 
 fn load_record(

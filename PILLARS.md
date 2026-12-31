@@ -20,7 +20,7 @@ the outcome. A group may need the same controls separately for each entity.
 
 1. **Can the format represent this fact?** `corpospec report coverage .`
    compares checked-in schema fields to the Rust model. The schema probe
-   exercises all 4,614 field paths, including alternatives, with synthetic values.
+   exercises all 4,678 field paths, including alternatives, with synthetic values.
 2. **Does this company record the fact?** `report fields` counts populated
    fields. `report pillars` shows declarations, records, local extensions,
    unassessed work and the company's requirements. An empty local extension
@@ -32,42 +32,43 @@ the outcome. A group may need the same controls separately for each entity.
 
 ## Audit of the fifteen pillars
 
-The table compares v0.18.2 with v0.19.0. “Types” counts registered document
+The table compares v0.19.0 with the v0.20.0 development format. “Types” counts registered document
 types in each version. “Used” counts distinct types and field paths populated
-across the eight public companies in v0.19.0. Each last column identifies a
+across the eight public companies in the development format. Each last column identifies a
 boundary for further work. Companies choose applicable records individually.
 
 | Pillar | Types before → now | Used types · fields | What can now be checked | What still requires separate work |
 | --- | ---: | ---: | --- | --- |
-| Entity | 17 → 18 | 4 · 77/614 | Direct economic and voting rights by date, holder and entity | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
-| People | 19 → 22 | 12 · 166/455 | Effective assignments, concurrent capacity, leave policy and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
-| Governance | 7 → 10 | 8 · 103/161 | Operating scope, delegation terms, separation of duties and spending decisions | Identity of actual signers, collective consent and informal authority |
-| Financials | 27 → 29 | 12 · 189/690 | Effective cash accounts, signed amounts, bank links, unique settlements and budgets | Allocation across several obligations, foreign exchange, external balances and ledger policy |
-| Legal | 21 → 22 | 18 · 316/480 | Obligations, responsible parties, due dates, one-time ceilings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
-| Product | 11 → 12 | 6 · 84/194 | Dated revisions, units, component dependencies and material consumption | Substitutions, coproducts, licensing and return rules |
-| Market | 12 → 14 | 12 · 335/580 | Offers, purchase and sale commitments, prices, totals and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
-| Operations | 15 → 18 | 18 · 363/415 | Work performed, locations, lots, rework, transfers, shipments and negative stock | Physical counts, costing, scheduling and independent inspection |
-| Metrics | 3 → 5 | 5 · 59/77 | Exact observations, dimensions, production rates, monthly records, zero and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
-| Integrations | 2 → 4 | 3 · 59/127 | Source and destination bindings, run keys, accepted and rejected rows and measurement provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
-| Brand | 10 → 11 | 10 · 248/281 | Permission to use an asset revision for a medium, territory and time | Actual creative content, implied permissions and continuing display rights |
-| Creator | 7 → 9 | 9 · 156/191 | Publishing outlets, placements and audience measurements independent of platform | Platform-specific attribution, duplicate viewers and collection from sponsors |
-| Knowledge | 3 → 4 | 3 · 59/89 | Owned definitions, aliases, effective dates and links to operational records | Tacit expertise, conflicting interpretations and quality of the underlying guidance |
-| Privacy | 7 → 8 | 4 · 57/164 | Retention triggers, holds, expiry and evidence of completed actions | Discovery of every copy, execution of erasure and verification at each processor |
-| Sustainability | 3 → 4 | 4 · 71/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
+| Entity | 18 → 18 | 18 · 375/618 | Issuer, person or institution, dated share register, posted acquisitions and reserved units | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
+| People | 22 → 23 | 23 · 342/466 | Service periods, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
+| Governance | 10 → 10 | 10 · 149/161 | Operating scope, delegation terms, separation of duties and spending decisions | Identity of actual signers, collective consent and informal authority |
+| Financials | 29 → 29 | 29 · 479/698 | Posted journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
+| Legal | 22 → 22 | 22 · 399/480 | Obligations, responsible parties, due dates, one-time ceilings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
+| Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return rules |
+| Market | 14 → 14 | 14 · 367/580 | Offers, purchase and sale commitments, prices, totals and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
+| Operations | 18 → 18 | 18 · 366/415 | Work performed, locations, lots, rework, transfers, shipments and negative stock | Physical counts, costing, scheduling and independent inspection |
+| Metrics | 5 → 5 | 5 · 59/77 | Exact observations, dimensions, production rates, monthly records, zero and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
+| Integrations | 4 → 5 | 5 · 104/158 | Server and tool agreement, source and destination bindings, run keys, row counts and provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
+| Brand | 11 → 11 | 11 · 261/282 | Permission to use an asset revision for a medium, territory and time | Actual creative content, implied permissions and continuing display rights |
+| Creator | 9 → 9 | 9 · 156/191 | Publishing outlets, placements and audience measurements independent of platform | Platform-specific attribution, duplicate viewers and collection from sponsors |
+| Knowledge | 4 → 4 | 4 · 83/89 | Owned definitions, aliases, effective dates and links to operational records | Tacit expertise, conflicting interpretations and quality of the underlying guidance |
+| Privacy | 8 → 8 | 8 · 139/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
+| Sustainability | 4 → 4 | 4 · 71/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The registry contains 191 types including the manifest. The examples use 129
-types and 2,347 paths across 727 registered documents. The manifest contributes
-one type and 5 of 11 fields. Inventory totals include the eight scope records.
-The per-company pillar view excludes both metadata types from its record counts.
+The eight companies together use **193 of 193 types** and 3,495 of 4,678
+field paths across 829 registered documents. The manifest contributes one type
+and 5 of 11 fields. The per-company pillar view excludes the manifest and
+operating scope from its record counts. In v0.19.0 the same companies used 129
+of 191 types and 2,347 of 4,614 paths across 727 registered documents.
 
-**Gaps in the examples.** Entity and financials have the most unexercised
-types. For example the companies do not populate every financing instrument,
-tax schedule or consolidation document. Several of these scenarios have
-[executable fixtures](examples/flows) in a separate format. Those do not
-count as company records. Another 39 files in ACME remain local examples
-including historic pricing, IP, investor communications, playbooks and payroll.
-Some overlap a registered concept but use different keys or paths. Inspect the
-local index and map meanings before migration. Moving files alone can lose data.
+**Gaps in the examples.** The companies leave 1,183 paths unused. Many are
+alternative states such as an unsuccessful close or a superseded agreement.
+An unused field deserves review before adding it as a requirement. ACME still
+has 38 local records, including investor communications, playbooks and pricing.
+Some overlap a registered concept but use different keys or disagree on facts.
+Read the [capitalization reconciliation](crates/corpospec-bridge/CAPITALIZATION.md)
+before moving the investor records. The separate [program inputs](examples/flows)
+do not count as company evidence.
 
 ## Define and test the scope
 
@@ -147,7 +148,7 @@ See [organization and payments](crates/corpospec-types/ORGANIZATION.md),
 [publication, retention and impact](crates/corpospec-types/STEWARDSHIP.md)
 for the wire formats, worked examples and calculation boundaries.
 
-## Adopt v0.19.0
+## Migrating from v0.18.2 to v0.19.0
 
 Inventory a copy with the previous release first. Review paths newly claimed
 by [the registry](schema-paths.json), especially `metrics/snapshots/`.
@@ -164,7 +165,100 @@ before upgrading. Event timelines accept a day or a timestamp with an offset.
 Existing decision revision dates can be retained in `last_updated`.
 
 Rebuild generated clients, then validate, run the pillar review and compare
-the new inventory with the prior one. Add a model incrementally. The public
-examples include all 15 decisions and 170 record requirements across the eight
-companies. `scripts/check_companies.py` checks each profile with both report
+the new inventory with the prior one. Add a model incrementally. The v0.19.0 examples included all 15 scope decisions per company
+and 170 requirements in total. The current examples have 188 requirements. `scripts/check_companies.py` checks each profile with both report
 interfaces. Run `scripts/check.sh` for the full workspace checks.
+
+## Reproduce the March close
+
+ACME records the [Berlin subscription release](examples/acme/financials/journal/2026-03/03-berlin.yaml)
+at EUR 3,000 × 1.10 = USD 3,300. It reduces deferred revenue (account 2100)
+and increases subscription revenue (4000). The customer paid earlier. No cash
+changes hands on this entry.
+
+Run these commands on a development checkout with matching binaries.
+
+```sh
+corpospec validate . --corpospec-dir examples/acme
+corpospec report trial-balance . --corpospec-dir examples/acme --entity entity/acme-corp --as-of 2026-03-31 --check --html march.html
+corpospec-report trial-balance . --corpospec-dir examples/acme --json
+corpospec content-hash examples/acme/financials/journal/2026-03/03-berlin.yaml
+```
+
+The [trial balance](examples/acme/financials/trial-balances/2026-03.yaml)
+covers five posted journals including opening entries. Debits and credits
+each total USD 9,765,300 across twelve accounts. Net balances use positive
+debits and negative credits. The [cash position](examples/acme/financials/cash-positions/2026-03-31.yaml)
+assigns five bank balances to those cash classifications. USD 7,300,000
+includes a USD 1,100,000 tax reserve. USD 6,200,000 remains available.
+
+| Result | What to do next |
+| --- | --- |
+| `reconciled` | Compare the journals and opening balances to independent source records. |
+| `activity_only` | Opening balances are missing or fully offset. Verify the starting position. |
+| `incomplete` | Identify the accounts and supply the posted journal range. |
+| `invalid` | Resolve validation errors, including errors elsewhere in the company. |
+| No matching trial | Check the entity and the exact snapshot date. |
+
+`--check` requires at least one match and all selected balances reconciled.
+Open an account in the HTML report to see each contributing journal,
+effective date, posting date and gross movement. The HTML and structured
+exports contain amounts and account and journal identifiers.
+Protect them as financial records. A reconciled set of books can omit a
+transaction entirely. Verify statement coverage, reporting policy and source
+authenticity separately. Consolidation, change of control and translation
+scenarios have their own [executable examples](examples/flows).
+
+To test the check, work in a disposable copy. Change both USD legs of the
+Berlin entry to 3,301. Validation should flag the stale digest. Review the
+change, recompute the digest in that copy, and validate again. The entry
+still balances but the conversion and the account totals no longer agree.
+
+## Moving to the v0.20.0 development format
+
+Review changes on a separate checkout with matching schemas and binaries.
+Keep the prior release available while migrating. Rebuild generated clients
+and inspect [path rules](schema-paths.json) before changing any IDs.
+
+* **Accounts.** Pair each chart reference with an `account_code`. Pair a bank
+  registry reference with a stable `account_key` drawn from its accounts.
+  Use an opaque business key, never a bank credential. Set `cash_classification`
+  on cash accounts in the chart and link the cash position to a trial balance
+  for comparison. Missing keys on older records can limit reconstruction.
+  Ledger checks use up to nine fractional places, at most 15 significant
+  digits for decimal inputs and a maximum magnitude of 9,007,199,254,740,991.
+  Validation rejects a decimal token if decoding would change its value.
+* **Payloads.** The CLI hashes compact UTF-8 JSON with sorted object keys,
+  original array order and the top-level `content_hash` removed. Use the
+  decoded document, including nested fields. The validator compares the
+  SHA-256 digest on cap tables, equity transactions, entity lifecycle events,
+  journals, trial balances, cash positions and cash forecasts. It accepts
+  lowercase hex with or without the `sha256:` prefix. Review the source before
+  updating any digest. Anyone able to change the record can recompute it.
+* **Holders.** Supply exactly one of `person`, `organization` and
+  `organization_name`. Identify the issuer on each class and separate
+  unissued reserves from current holdings. Review the register and the
+  dated transaction history before accepting a dilution estimate.
+* **Workforce.** Point a performance review at a [review cycle](examples/acme/people/review-cycles/q1-2026.yaml)
+  and a payslip at a payroll batch. Check service periods and distinguish
+  partial payroll evidence from a complete roster. An internal approval
+  cannot establish that a payment reached the recipient.
+* **Portfolios.** Keep singleton paths for a single offering or use separate
+  [lifecycle records](examples/forge/product/lifecycle) for distinct products.
+  Check the product link on identifiers, storefronts, localizations and flags.
+  Each [brand](examples/acme/brand/portfolio) can link to its own foundation
+  and voice. Only link assets for which the company can establish permission.
+* **Delegated work.** Connect [processor agreements](examples/swim/privacy/dpas)
+  and subprocessors. Record actual notification and response dates separately
+  from due dates. A calendar date alone can leave an hour-based deadline
+  undecided. The [assessment](examples/swim/privacy/dpia/private-progress.yaml)
+  remains under revision. A reference to an external receipt is a pointer.
+* **Tooling.** Inventory the [MCP server](examples/acme/mcp/servers/acme-api.yaml)
+  and [tools](examples/acme/mcp/tools) together. The check compares both ends
+  of the registration and declared side effects. Keep credentials outside
+  the checkout. Point a live tool at a registered server or identify its
+  external evidence with an extensionless path such as `evidence/mcp/supplier`.
+  When adopting a formerly local record under `mcp/servers/`, replace the
+  old kind marker with schema metadata. Supply a responsible owner and
+  entity, use `scopes_rpm` for custom rates and check each listed tool.
+  The inventory never connects to a server or executes a tool.
