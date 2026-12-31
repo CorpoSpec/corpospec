@@ -244,41 +244,65 @@
 }
 
 
-// Snapshot units are stored as given. A percentage need not be a fraction.
+// Keep summary snapshots separate from scoped intervals, even on the same day.
 #let metric-table() = {
   let readings = data.at("metric_readings", default: (:))
   let measured = data.metrics.filter(m => m.id in readings)
-  if measured.len() == 0 {
-    text(size: 9pt, fill: rgb(color-graphite),
-      "No observations in this window. These measures are defined in the repository.")
+  let intervals = data.at("metric_intervals", default: (:))
+  let rows = intervals.at("rows", default: ())
+  let missing = intervals.at("unavailable", default: ())
+  let head(labels) = table.header(..labels.map(h => text(weight: 600, size: 8pt, upper(h))))
+  let stripe(_, y) = if calc.even(y) { rgb(color-ghost) }
+  let cell(value) = text(size: 9pt, value)
+
+  if measured.len() > 0 {
+    subsection-heading("Latest snapshots")
     table(
-      columns: (1fr, auto, auto, auto),
-      inset: 6pt, stroke: none, fill: (_, y) => if calc.even(y) { rgb(color-ghost) },
-      table.header(..("Metric", "Unit", "Frequency", "Direction").map(h => text(weight: 600, size: 8pt, upper(h)))),
-      ..for m in data.metrics { (m.name, m.unit, m.frequency, m.direction) }
+      columns: (1fr, auto, auto, auto, auto),
+      inset: 6pt, stroke: none, align: (left, left, left, right, right), fill: stripe,
+      head(("Metric", "Unit", "Frequency", "As of", "Reading")),
+      ..for m in measured {
+        let r = readings.at(m.id)
+        (cell(m.name), cell(m.unit), cell(m.frequency), cell(r.as_of), cell(fmt-number(r.value)))
+      }
     )
-    return
+    text(size: 8pt, fill: rgb(color-graphite), "Latest complete snapshot per metric in source units.")
   }
-  table(
-    columns: (1fr, auto, auto, auto, auto),
-    inset: 7pt, stroke: none, align: (left, left, left, right, right),
-    fill: (_, y) => if calc.even(y) { rgb(color-ghost) },
-    table.header(..("Metric", "Unit", "Frequency", "As of", "Recorded").map(
-      h => text(weight: 600, size: 8pt, upper(h))
-    )),
-    ..for m in measured {
-      let r = readings.at(m.id)
-      (
-        text(size: 9pt, weight: 500, m.name),
-        text(size: 9pt, m.unit),
-        text(size: 9pt, m.frequency),
-        text(size: 9pt, font: font-mono, r.as_of),
-        text(size: 9pt, font: font-mono, fmt-number(r.value)),
-      )
+
+  if rows.len() > 0 {
+    subsection-heading("Observed intervals")
+    table(
+      columns: (1fr, auto, auto, auto, auto), inset: 5pt, stroke: none, fill: stripe,
+      align: (left, left, left, left, right),
+      head(("Metric", "Start", "End", "Recorded", "Reading or count")),
+      ..for row in rows {
+        (cell(data.metrics.at(row.index).name), cell(row.start), cell(row.end),
+          cell(row.recorded_on), cell(row.display))
+      }
+    )
+    if intervals.has_scoped {
+      text(size: 8pt, fill: rgb(color-graphite),
+        "Scoped counts show how many records cover each interval. Values and scope details are private.")
     }
-  )
-  text(size: 8pt, fill: rgb(color-graphite),
-    "Latest snapshots in source units for " + str(measured.len()) + " of " + str(data.metrics.len()) + " defined metrics.")
+    if intervals.at("late", default: false) {
+      parbreak()
+      text(size: 8pt, fill: rgb(color-graphite),
+        "Some observations were recorded after the reporting period.")
+    }
+  }
+
+  if missing.len() > 0 {
+    subsection-heading("Metrics without a complete reading")
+    table(
+      columns: (1fr, auto, auto, auto, auto), inset: 5pt, stroke: none, fill: stripe,
+      head(("Metric", "Unit", "Frequency", "Direction", "Coverage")),
+      ..for record in missing {
+        let m = data.metrics.at(record.index)
+        (cell(m.name), cell(m.unit), cell(m.frequency), cell(m.direction),
+          cell(if record.outside { "Outside window" } else { "No reading on file" }))
+      }
+    )
+  }
 }
 
 #let kr-progress(kr) = {

@@ -62,6 +62,28 @@ templates receive the full aggregate, so review their contents before sharing.
 - Progress is `(current − start) / (target − start)`. A missing or
   unchanged baseline has no progress percentage.
 
+### Read observations alongside snapshots
+
+```sh
+corpospec-report generate examples --corpospec-dir relay --profile monthly-update \
+  --period 2026-05 --sections key-metrics --output may.pdf
+```
+
+Relay reports USD 12,000 in captures for May and records that measurement
+on June 3. The May PDF shows both dates. A period selects observations
+whose entire measurement interval fits inside it. The report can therefore
+include later evidence and does not reconstruct what was known at month end.
+Snapshots remain a separate summary. The report never adds the two sources.
+
+For a single entity, unsegmented observations retain their recorded scale
+and currency or unit. A scoped count shows how many observations share the
+same metric, interval and recording date. It keeps values and identifiers
+private for dimensions, multiple entities and custom unit labels. For
+example, Relay has two scoped booking records for May. Inspect the
+confidential data-room appendix to review their values and evidence.
+“Outside window” means a reading exists but no complete interval fits.
+“No reading on file” means the checkout has no reading for that definition.
+
 ## Review the operating model
 
 [Measure plans](MEASURES.md) trace business outcomes through dated evidence,

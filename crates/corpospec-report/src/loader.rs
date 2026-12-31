@@ -15,6 +15,8 @@ use corpospec_types::{
 
 use crate::error::{ReportError, ReportResult as Result};
 
+mod metric_report;
+pub(crate) use metric_report::metric_readings;
 mod operating;
 pub(crate) use operating::operating_records;
 
@@ -161,12 +163,15 @@ fn load_entities(root: &Path) -> Result<Vec<entity::Entity>> {
     load_yaml_collection(root, "entity/*.yaml")
 }
 
-/// Reorder entities so the one matching `manifest.company_id` comes first.
+/// Prefer the manifest match, then the conventional `entity/company`. The
+/// latter sorts after subsidiary files such as `company-branch.yaml`.
 /// The cover page and layout header use `entities.first()` as the primary entity.
 fn prioritize_primary_entity(entities: &mut [entity::Entity], manifest: &manifest::Manifest) {
     let target = format!("entity/{}", manifest.company_id);
-    if let Some(pos) = entities.iter().position(|e| e.id.0 == target)
-        && pos > 0
+    if let Some(pos) = entities
+        .iter()
+        .position(|e| e.id.0 == target)
+        .or_else(|| entities.iter().position(|e| e.id.0 == "entity/company"))
     {
         entities.swap(0, pos);
     }
@@ -364,7 +369,7 @@ fn load_market(root: &Path) -> Result<MarketData> {
 }
 
 fn load_metrics(root: &Path) -> Result<Vec<metrics::MetricDefinition>> {
-    load_yaml_collection(root, "metrics/definitions/*.yaml")
+    load_yaml_collection(root, "metrics/definitions/**/*.yaml")
 }
 
 fn load_governance(root: &Path) -> Result<GovernanceData> {
@@ -674,40 +679,6 @@ pub fn observations(source: &serde_json::Value) -> Result<Vec<Reading>> {
         add(source, start, end, false)?;
     }
     Ok(readings)
-}
-
-pub(crate) fn metric_readings(
-    root: &Path,
-    definitions: &[metrics::MetricDefinition],
-    period: Option<&str>,
-) -> Result<std::collections::BTreeMap<String, Reading>> {
-    use std::collections::{BTreeMap, HashSet};
-    let window = period.map(period_to_date_range).transpose()?;
-    let ids = definitions.iter().map(|m| &m.id.0).collect::<HashSet<_>>();
-    let mut seen = HashSet::new();
-    let mut latest = BTreeMap::<String, Reading>::new();
-    for path in collect_yaml(root, "metrics/snapshots/**/*.yaml")? {
-        for row in observations(&load_evidence(&path)?)? {
-            if !ids.contains(&row.metric) {
-                continue;
-            }
-            let start = date(&row.date)?;
-            let end = date(&row.as_of)?;
-            if window.is_some_and(|(lo, hi)| start < lo || end > hi) {
-                continue;
-            }
-            if !seen.insert((row.metric.clone(), end)) {
-                return bail("duplicate metric observation for the same closing date");
-            }
-            if latest
-                .get(&row.metric)
-                .is_none_or(|old| old.as_of < row.as_of)
-            {
-                latest.insert(row.metric.clone(), row);
-            }
-        }
-    }
-    Ok(latest)
 }
 
 /// Counts from recorded bank rows only. Never infer turnover or a closing
@@ -1094,15 +1065,19 @@ mod tests {
     fn metric_readings_require_dates_and_unambiguous_values() {
         let root = crate::testenv::examples_root().join("acme");
         let metrics = load_metrics(&root).unwrap();
-        let readings = metric_readings(&root, &metrics, Some("2026-03")).unwrap();
+        let readings = metric_readings(&root, &metrics, &[], Some("2026-03"))
+            .unwrap()
+            .snapshots;
         assert_eq!(readings.len(), 6);
         assert_eq!(readings["metrics/definitions/runway"].value, 20.56);
         assert!(
-            metric_readings(&root, &metrics, Some("2025"))
+            metric_readings(&root, &metrics, &[], Some("2025"))
                 .unwrap()
+                .snapshots
                 .is_empty()
         );
         let tmp = tempfile::tempdir().unwrap();
+        std::fs::copy(root.join("manifest.yaml"), tmp.path().join("manifest.yaml")).unwrap();
         let dir = tmp.path().join("metrics/snapshots");
         std::fs::create_dir_all(&dir).unwrap();
         let write = |name, day, value| {
@@ -1111,7 +1086,9 @@ mod tests {
         write("a.yaml", "2026-03-31", "3");
         write("z.yaml", "2026-03-30", "1");
         assert_eq!(
-            metric_readings(tmp.path(), &metrics, None).unwrap()["metrics/definitions/runway"]
+            metric_readings(tmp.path(), &metrics, &[], None)
+                .unwrap()
+                .snapshots["metrics/definitions/runway"]
                 .value,
             3.
         );
@@ -1121,7 +1098,7 @@ mod tests {
             ("2026-03-30", ".nan"),
         ] {
             write("z.yaml", day, value);
-            assert!(metric_readings(tmp.path(), &metrics, None).is_err());
+            assert!(metric_readings(tmp.path(), &metrics, &[], None).is_err());
         }
     }
 

@@ -1,0 +1,216 @@
+//! Exercise the actual projections and bundled templates against company data.
+use super::{copy_dir_recursive, run_generate};
+use crate::{
+    config::build_config,
+    loader::{load_company_data, metric_readings},
+    testenv::examples_root,
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+fn companies() -> PathBuf {
+    std::env::var_os("CORPOSPEC_EXAMPLES_ROOT").map_or_else(examples_root, PathBuf::from)
+}
+
+fn pdf_available() -> bool {
+    Command::new("typst").arg("--version").output().is_ok()
+        && Command::new("pdftotext").arg("-v").output().is_ok()
+}
+
+fn render(root: &Path, company: &str, profile: &str, section: &str, period: &str) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let pdf = dir.path().join("metrics.pdf");
+    let config = build_config(profile, Some(section), None, Some(period.into())).unwrap();
+    run_generate(root, &pdf, None, None, true, &config, Some(company)).unwrap();
+    let out = Command::new("pdftotext")
+        .arg("-layout")
+        .arg(pdf)
+        .arg("-")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout)
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn measured_intervals_and_private_scopes_have_distinct_pdf_rows() {
+    if !pdf_available() {
+        return;
+    }
+    let root = companies();
+    for (profile, section) in [
+        ("monthly-update", "key-metrics"),
+        ("founder-briefing", "metrics"),
+    ] {
+        let may = render(&root, "relay", profile, section, "2026-05");
+        for marker in [
+            "USD 12,000",
+            "USD 1,710",
+            "USD 9,690",
+            "5%",
+            "2026-05-01",
+            "2026-05-31",
+            "2026-06-03",
+            "2 scoped",
+            "recorded after",
+        ] {
+            assert!(may.contains(marker), "missing {marker} in {may}");
+        }
+        for private in [
+            "No observations",
+            "copper-yard",
+            "reed-quay",
+            "knowledge/meetings",
+            "80 count",
+            "40 count",
+            "120 count",
+        ] {
+            assert!(!may.contains(private), "unexpected {private}");
+        }
+    }
+    let june = render(&root, "relay", "monthly-update", "key-metrics", "2026-06");
+    assert!(
+        june.contains("Outside window") && !june.contains("1,710") && !june.contains("2026-05-31")
+    );
+    for (company, period, day, hidden) in [
+        ("forge", "2026-05", "2026-05-25", "FF-0507"),
+        ("creator-acme", "2026-10", "2026-10-31", "73,524"),
+        ("roastery", "2026-09", "2026-09-22", "PB-0922"),
+    ] {
+        let text = render(&root, company, "monthly-update", "key-metrics", period);
+        assert!(text.contains(day) && text.contains("1 scoped"), "{text}");
+        assert!(!text.contains(hidden));
+        if company == "forge" {
+            assert!(text.contains("No reading on file"));
+        }
+        if company == "roastery" {
+            assert!(text.find("2026-09-08").unwrap() < text.find("2026-09-15").unwrap());
+            assert_eq!(text.matches("1 scoped").count(), 5);
+        }
+    }
+    let private = render(&root, "relay", "data-room", "operating-records", "2026-05");
+    assert!(private.contains("copper-yard") && private.contains("2026-06-03"));
+}
+
+#[test]
+fn pdf_separates_snapshot_values_and_hides_non_public_measurements() {
+    if !pdf_available() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let company = tmp.path().join("relay");
+    copy_dir_recursive(&companies().join("relay"), &company).unwrap();
+    let metrics = company.join("metrics");
+    let target = metrics.join("observations/may-host-payouts.yaml");
+    let source = fs::read_to_string(&target).unwrap();
+    let precise = source
+        .replace("units: 9690, scale: 0", "units: -5, scale: 4")
+        .replace("currency: USD", "currency: EUR");
+    fs::write(&target, &precise).unwrap();
+    fs::create_dir_all(metrics.join("snapshots")).unwrap();
+    fs::write(
+        metrics.join("snapshots/may.yaml"),
+        "metric: metrics/definitions/host-payouts\ndate: 2026-05-31\nvalue: 789\n",
+    )
+    .unwrap();
+    let report = || render(tmp.path(), "relay", "board-pack", "key-metrics", "2026-05");
+    let may = report();
+    assert!(
+        may.contains("EUR -0.0005") && may.contains("789") && may.contains("Latest snapshots"),
+        "{may}"
+    );
+    // An interval that only overlaps May must never appear as a May value.
+    fs::write(&target, precise.replace("2026-05-01", "2026-04-30")).unwrap();
+    assert!(!report().contains("-0.0005"));
+    fs::write(target, precise).unwrap();
+    let second = fs::read_to_string(company.join("entity/company.yaml"))
+        .unwrap()
+        .replace("entity/company", "entity/private-entity")
+        .replace("Relay Market LLC", "Secondary Private Name");
+    let branch = company.join("entity/company-private.yaml");
+    fs::write(&branch, &second).unwrap();
+    let masked = report();
+    assert!(masked.contains("Relay Market LLC"));
+    assert!(masked.contains("1 scoped") && masked.contains("2 scoped"));
+    for hidden in [
+        "-0.0005",
+        "1,710",
+        "Secondary Private Name",
+        "private-entity",
+        "copper-yard",
+    ] {
+        assert!(!masked.contains(hidden), "unexpected {hidden}");
+    }
+    // A manifest company_id match still wins over the generic entity/company.
+    fs::write(
+        branch,
+        second
+            .replace("entity/private-entity", "entity/relay")
+            .replace("Secondary Private Name", "Explicit Primary LLC"),
+    )
+    .unwrap();
+    let nominated = report();
+    assert!(nominated.contains("Explicit Primary LLC") && !nominated.contains("Relay Market LLC"));
+}
+
+#[test]
+fn public_projection_resolves_aliases_and_rejects_bad_evidence() {
+    let tmp = tempfile::tempdir().unwrap();
+    let company = tmp.path().join("relay");
+    copy_dir_recursive(&companies().join("relay"), &company).unwrap();
+    let metrics = company.join("metrics");
+    let target = metrics.join("observations/may-host-payouts.yaml");
+    fs::rename(
+        metrics.join("definitions/host-payouts.yaml"),
+        metrics.join("definitions/alias.yaml"),
+    )
+    .unwrap();
+    let source = fs::read_to_string(&target).unwrap().replace(
+        "metrics/definitions/host-payouts",
+        "metrics/definitions/alias",
+    );
+    let data = load_company_data(&company).unwrap();
+    let report = || metric_readings(&company, &data.metrics, &data.entities, Some("2026-05"));
+    fs::write(&target, &source).unwrap();
+    let json = serde_json::to_string(&report().unwrap()).unwrap();
+    assert!(json.contains("USD 9,690"));
+    for hidden in [
+        "entity/",
+        "payouts",
+        "knowledge/",
+        "2026-06-03-settlement",
+        "depot",
+        "copper-yard",
+        "metrics/",
+    ] {
+        assert!(!json.contains(hidden), "unexpected {hidden}");
+    }
+    for broken in [
+        source.replace("2026-06-03\"", "2026-05-10\""),
+        source.replace("unit: currency", "unit: count"),
+        source.replace("currency: USD", "currency: 123"),
+        source.replace(
+            "knowledge/meetings/2026-06-03-settlement",
+            "knowledge/meetings/missing",
+        ),
+    ] {
+        fs::write(&target, broken).unwrap();
+        assert!(report().is_err());
+    }
+    fs::write(&target, &source).unwrap();
+    fs::write(
+        metrics.join("observations/duplicate.yaml"),
+        source
+            .replace("observations/may-host-payouts", "observations/duplicate")
+            .replace("definitions/alias", "definitions/host-payouts"),
+    )
+    .unwrap();
+    assert!(report().is_err());
+}

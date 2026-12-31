@@ -7,9 +7,7 @@
 
   section-heading("Metrics & KPIs")
 
-  if data.at("metric_readings", default: (:)).len() > 0 {
-    metric-table()
-  }
+  metric-table()
 
   // Detailed metric definitions
   subsection-heading("Metric Definitions")
