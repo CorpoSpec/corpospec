@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "company_id": "creator-acme",
+  "populations": [
+    {
+      "schema": "publication",
+      "keys": ["$/outlet", "$/work"],
+      "values": ["$/published_on", "$/revenue_stream", "$/format"],
+      "expected": [
+        ["creator/outlets/main-video", "creator/videos/refund-ledger", "2026-08-12", "creator/revenue-streams/pipeline-campaign", "video"],
+        ["creator/outlets/main-video", "creator/videos/trial-cohorts", "2026-09-09", "creator/revenue-streams/pipeline-campaign", "video"],
+        ["creator/outlets/main-video", "creator/videos/warehouse-lag", "2026-07-08", "creator/revenue-streams/pipeline-campaign", "video"],
+        ["creator/outlets/course-letter", "creator/digital-products/agentic-os-cohort", "2026-06-02", "creator/revenue-streams/course-revenue", "newsletter"]
+      ]
+    },
+    {
+      "schema": "publication",
+      "rows": "/measurements",
+      "keys": ["$/work", "@/name", "@/period_start", "@/period_end"],
+      "values": ["@/value/units", "@/value/scale", "@/value/unit"],
+      "expected": [
+        ["creator/videos/refund-ledger", "Cumulative video views", "2026-08-12", "2026-10-01", 42107, 0, "count"],
+        ["creator/videos/trial-cohorts", "Cumulative video views", "2026-09-09", "2026-10-01", 29814, 0, "count"],
+        ["creator/videos/warehouse-lag", "Cumulative video views", "2026-07-08", "2026-10-01", 34128, 0, "count"],
+        ["creator/digital-products/agentic-os-cohort", "Confirmed deliveries", "2026-06-02", "2026-06-03", 78, 0, "messages"]
+      ]
+    },
+    {
+      "schema": "sponsorship",
+      "keys": ["$/id"],
+      "values": ["$/channel", "$/associated_revenue_stream", "$/deal_value/amount", "$/deal_value/currency", "$/status"],
+      "expected": [
+        ["creator/sponsorships/2026-q2-techbrand", "creator/channels/main-channel", "creator/revenue-streams/sponsorships-q2", 24000, "USD", "closed"],
+        ["creator/sponsorships/2026-q3-pipeline-deal", "creator/channels/main-channel", "creator/revenue-streams/pipeline-campaign", 18500, "USD", "closed"]
+      ]
+    },
+    {
+      "schema": "brand-use",
+      "keys": ["$/asset", "$/revision", "$/medium", "$/valid_from"],
+      "values": ["$/approved_by", "$/valid_until"],
+      "expected": [
+        ["cohort-masthead", "2", "email", "2026-06-01", "people/team/jamie-lee", "2026-12-31"]
+      ]
+    }
+  ]
+}

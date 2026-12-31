@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "company_id": "fieldwork",
+  "populations": [
+    {
+      "schema": "training-completion",
+      "keys": ["$/person", "$/module", "$/assigned_on"],
+      "values": ["$/status", "$/completed_on", "$/score_pct", "$/expires_on", "$/certificate_ref"],
+      "expected": [
+        ["people/team/finn", "people/training/plot-leaders", "2026-02-02", "completed", "2026-02-24", 95, "2027-02-24", "evidence/training/plot-leaders-2026/line-1"],
+        ["people/team/iris", "people/training/plot-leaders", "2026-02-02", "completed", "2026-02-24", 100, "2027-02-24", "evidence/training/plot-leaders-2026/line-2"]
+      ]
+    },
+    {
+      "schema": "roadmap-initiative",
+      "rows": "/milestones",
+      "keys": ["$/id", "@/id"],
+      "values": ["@/status", "@/target_date"],
+      "expected": [
+        ["product/roadmap/bell-reach", "grade", "achieved", "2026-01-30"],
+        ["product/roadmap/bell-reach", "south", "achieved", "2026-03-28"],
+        ["product/roadmap/bell-reach", "north", "planned", "2026-09-26"],
+        ["product/roadmap/bell-reach", "handover", "planned", "2026-10-15"],
+        ["product/roadmap/marsh-surveys", "baseline", "achieved", "2026-02-14"],
+        ["product/roadmap/marsh-surveys", "summer", "planned", "2026-06-18"],
+        ["product/roadmap/marsh-surveys", "winter", "planned", "2026-12-18"]
+      ]
+    },
+    {
+      "schema": "impact-observation",
+      "keys": ["$/entity", "$/indicator", "$/period_start", "$/period_end", "$/boundary", "$/evidence"],
+      "values": ["$/value/units", "$/value/scale", "$/value/unit", "$/owner", "$/disclosure"],
+      "expected": [
+        ["entity/fieldwork", "Planted area", "2026-01-01", "2026-03-31", "Southern marsh plots", "evidence/survey/signed-south-map", 60, 1, "acre", "people/team/iris", "sustainability/disclosures/marsh-review"],
+        ["entity/fieldwork", "Field volunteer hours", "2026-03-07", "2026-03-07", "Bell Reach volunteer field shifts", "evidence/shifts/2026-03-07", 72, 0, "hours", "people/team/finn", "sustainability/disclosures/marsh-review"],
+        ["entity/fieldwork", "Field volunteer hours", "2026-03-14", "2026-03-14", "Bell Reach volunteer field shifts", "evidence/shifts/2026-03-14", 72, 0, "hours", "people/team/finn", "sustainability/disclosures/marsh-review"],
+        ["entity/fieldwork", "Field volunteer hours", "2026-03-21", "2026-03-21", "Bell Reach volunteer field shifts", "evidence/shifts/2026-03-21", 72, 0, "hours", "people/team/finn", "sustainability/disclosures/marsh-review"],
+        ["entity/fieldwork", "Field volunteer hours", "2026-03-28", "2026-03-28", "Bell Reach volunteer field shifts", "evidence/shifts/2026-03-28", 72, 0, "hours", "people/team/finn", "sustainability/disclosures/marsh-review"]
+      ]
+    },
+    {
+      "schema": "settlement",
+      "keys": ["$/account", "$/statement_reference"],
+      "values": ["$/value_date", "$/direction", "$/amount/minor", "$/amount/scale", "$/amount/currency", "$/obligation", "$/approval"],
+      "expected": [
+        ["financials/cash-accounts/restoration", "RS-118", "2026-03-06", "outflow", 600000, 2, "USD", "legal/agreements/obligations/springwater-monitoring", "governance/approvals/baseline-survey"]
+      ]
+    }
+  ]
+}

@@ -204,6 +204,22 @@ corpospec report confirmations . --corpospec-dir examples/acme --subscriptions \
   --as-of 2026-04-01 --policy "$dir/policy.json" --evidence "$dir/evidence.json" --check
 ```
 
+## Is the register complete?
+
+A payroll batch lists 47 recipients. Its one sample payslip agrees with
+the plan. Count distinct recipients against the batch to see the remaining
+46. This [population check](examples/flows/population/) writes the review
+and exits unsuccessfully, as expected.
+
+```sh
+corpospec report population . --corpospec-dir examples/acme \
+  --plan examples/flows/population/payroll-sample.json --check --html payroll.html
+```
+
+Use `examples/flows/population/acme.json` for a passing comparison of the
+listed sample, share register, customer events and other selected records.
+Obtain expectations independently before using this check for real records.
+
 ## Did every row arrive?
 
 ACME expects three customer usage readings. A successful request can

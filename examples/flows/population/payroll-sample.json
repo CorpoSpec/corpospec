@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "company_id": "acme-corp",
+  "populations": [
+    {
+      "schema": "payslip",
+      "keys": ["$/run", "$/person"],
+      "control": {"schema": "payroll-batch", "keys": ["$/id"], "count": "$/recipient_count"},
+      "expected": [
+        ["people/payroll/batches/2026-03", "people/team/devon-hayes"]
+      ]
+    }
+  ]
+}

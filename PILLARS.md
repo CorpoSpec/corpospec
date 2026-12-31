@@ -30,7 +30,8 @@ the outcome. A group may need the same controls separately for each entity.
 3. **Is the result credible?** Run `validate` on the links and calculations.
    Use `consistency`, `lifecycle` and the [operating programs](README.md)
    to check time-dependent findings, dependencies, outcomes and reconciliations.
-   Check source completeness and use independent evidence for real-world claims.
+   Compare a separate [list of expected records and line items](examples/flows/population/)
+   with `report population`. Verify the source independently for real-world claims.
 4. **What can this review safely show?** The [private field register](crates/corpospec-report/REGISTER.md)
    separates 1,064 summary rules, 2,709 presence-only paths and 1,049 withheld
    paths. The original source is unchanged. Record totals can still reveal

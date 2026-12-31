@@ -216,6 +216,13 @@ impl Snapshot {
             .map(|(path, slug, i)| (path.as_str(), &self.documents[slug][*i]))
     }
 
+    /// Same document order and active schema branches as field coverage.
+    pub(crate) fn evidence_by_path(&self) -> impl Iterator<Item = (&str, &'static str, &Value)> {
+        self.paths
+            .iter()
+            .map(|(path, slug, i)| (path.as_str(), *slug, &self.evidence(slug)[*i]))
+    }
+
     pub(crate) fn evidence(&self, slug: &str) -> &[Value] {
         self.active
             .get(slug)

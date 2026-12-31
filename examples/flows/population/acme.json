@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "company_id": "acme-corp",
+  "populations": [
+    {
+      "schema": "ownership-link",
+      "keys": ["$/entity", "$/holder", "$/effective_from"],
+      "values": ["$/economic_bps", "$/voting_bps"],
+      "expected": [
+        ["entity/acme-eu-gmbh", "entity/acme-corp", "2025-09-18", 10000, 10000]
+      ]
+    },
+    {
+      "schema": "share-register",
+      "keys": ["$/entity", "$/as_of"],
+      "values": ["$/id"],
+      "expected": [
+        ["entity/acme-corp", "2025-09-18", "entity/equity/share-registers/2025-09-18"]
+      ]
+    },
+    {
+      "schema": "share-register",
+      "rows": "/entries",
+      "keys": ["$/entity", "@/holder", "@/stock_class", "@/acquired_date"],
+      "values": ["@/quantity"],
+      "expected": [
+        ["entity/acme-corp", "entity/equity/stakeholders/alex-chen", "entity/equity/stock-classes/common-a", "2025-06-15", 6000000],
+        ["entity/acme-corp", "entity/equity/stakeholders/sarah-kim", "entity/equity/stock-classes/common-a", "2025-06-15", 4000000]
+      ]
+    },
+    {
+      "schema": "work-assignment",
+      "keys": ["$/entity", "$/person", "$/role", "$/effective_from"],
+      "values": ["$/allocation_bps"],
+      "expected": [
+        ["entity/acme-eu-gmbh", "people/team/niko-stein", "people/roles/solutions-engineer", "2026-04-01", 10000],
+        ["entity/acme-corp", "people/team/lisa-park", "people/roles/cfo", "2025-09-01", 10000],
+        ["entity/acme-corp", "people/team/devon-hayes", "people/roles/devops-engineer", "2026-01-15", 10000]
+      ]
+    },
+    {
+      "schema": "payroll-batch",
+      "keys": ["$/entity", "$/period_start", "$/period_end"],
+      "values": ["$/recipient_count", "$/pay_date", "$/net/minor", "$/net/scale", "$/net/currency", "$/status", "$/approval"],
+      "expected": [
+        ["entity/acme-corp", "2026-03-01", "2026-03-31", 47, "2026-03-31", 55692000, 2, "USD", "paid", "governance/approvals/march-payroll"]
+      ]
+    },
+    {
+      "schema": "payslip",
+      "keys": ["$/run", "$/person"],
+      "values": ["$/gross/amount", "$/net/amount", "$/net/currency"],
+      "expected": [
+        ["people/payroll/batches/2026-03", "people/team/devon-hayes", 13000, 9360, "USD"]
+      ]
+    },
+    {
+      "schema": "bdr",
+      "keys": ["$/id"],
+      "values": ["$/date", "$/status"],
+      "expected": [
+        ["governance/decisions/0001-entity-formation", "2025-06-01", "accepted"],
+        ["governance/decisions/0002-initial-funding", "2025-06-15", "accepted"],
+        ["governance/decisions/0003-product-architecture", "2025-07-01", "accepted"],
+        ["governance/decisions/0004-pricing-model", "2025-07-15", "accepted"],
+        ["governance/decisions/0005-tech-stack", "2025-07-01", "accepted"],
+        ["governance/decisions/0006-hiring-plan", "2025-08-01", "accepted"],
+        ["governance/decisions/0007-remote-work", "2025-08-15", "accepted"],
+        ["governance/decisions/0008-data-privacy", "2025-09-01", "accepted"],
+        ["governance/decisions/0009-open-source-strategy", "2025-09-15", "accepted"],
+        ["governance/decisions/0010-brand-identity", "2025-09-15", "accepted"],
+        ["governance/decisions/0011-market-positioning", "2025-10-01", "accepted"],
+        ["governance/decisions/0012-sales-motion", "2025-10-01", "accepted"],
+        ["governance/decisions/0013-api-strategy", "2025-10-15", "accepted"],
+        ["governance/decisions/0014-investor-reporting", "2025-11-01", "accepted"],
+        ["governance/decisions/0015-equity-pool", "2025-11-01", "accepted"],
+        ["governance/decisions/0016-competitive-response", "2025-11-15", "accepted"],
+        ["governance/decisions/0017-partnership-strategy", "2025-12-01", "accepted"],
+        ["governance/decisions/0018-security-framework", "2025-12-01", "accepted"],
+        ["governance/decisions/0019-customer-success", "2025-12-15", "accepted"],
+        ["governance/decisions/0020-international-expansion", "2026-01-15", "proposed"],
+        ["governance/decisions/0021-ai-integration", "2025-12-15", "accepted"],
+        ["governance/decisions/0022-mobile-strategy", "2026-01-01", "accepted"],
+        ["governance/decisions/0023-content-strategy", "2026-01-15", "accepted"],
+        ["governance/decisions/0024-metrics-framework", "2026-01-15", "accepted"],
+        ["governance/decisions/0025-onboarding-flow", "2026-01-15", "accepted"],
+        ["governance/decisions/0026-support-model", "2026-02-01", "accepted"],
+        ["governance/decisions/0027-compliance-gdpr", "2026-02-01", "accepted"],
+        ["governance/decisions/0028-vendor-management", "2026-02-01", "accepted"],
+        ["governance/decisions/0029-incident-response", "2026-02-15", "accepted"],
+        ["governance/decisions/0030-documentation-strategy", "2026-02-15", "accepted"],
+        ["governance/decisions/0031-performance-targets", "2026-02-15", "accepted"],
+        ["governance/decisions/0032-run-latency-check", "2026-04-29", "accepted"],
+        ["governance/decisions/0033-partner-extension-review", "2026-05-04", "accepted"]
+      ]
+    },
+    {
+      "schema": "bank-account",
+      "rows": "/accounts",
+      "keys": ["$/entity", "@/key"],
+      "values": ["@/currency", "@/status"],
+      "expected": [
+        ["entity/acme-corp", "operating", "USD", "active"],
+        ["entity/acme-corp", "tax-reserve", "USD", "active"],
+        ["entity/acme-corp", "savings", "USD", "active"],
+        ["entity/acme-corp", "backup", "USD", "active"],
+        ["entity/acme-corp", "travel", "USD", "active"],
+        ["entity/acme-eu-gmbh", "berlin", "EUR", "active"],
+        ["entity/acme-corp", "pilot-eur", "EUR", "active"]
+      ]
+    },
+    {
+      "schema": "regulatory-filing",
+      "keys": ["$/entity", "$/registry", "$/accession_number"],
+      "values": ["$/kind", "$/filed_on", "$/effective_on", "$/status", "$/owner"],
+      "expected": [
+        ["entity/acme-eu-gmbh", "de_handelsregister", "HRB ACME-EXAMPLE", "incorporation", "2025-08-21", "2025-09-18", "approved", "people/team/alex-chen"]
+      ]
+    },
+    {
+      "schema": "integration-run",
+      "keys": ["$/binding", "$/run_key"],
+      "values": ["$/started_on", "$/finished_on", "$/outcome", "$/rows", "$/rejected"],
+      "expected": [
+        ["integrations/bindings/berlin-pilot", "havel-druck-2026-03-31", "2026-03-31", "2026-03-31", "succeeded", 1, 0],
+        ["integrations/bindings/berlin-pilot", "mur-atelier-2026-03-31", "2026-03-31", "2026-03-31", "succeeded", 1, 0],
+        ["integrations/bindings/berlin-pilot", "sihl-form-2026-03-31", "2026-03-31", "2026-03-31", "succeeded", 1, 0]
+      ]
+    },
+    {
+      "schema": "integration-run",
+      "rows": "/records",
+      "control": {"schema": "integration-run", "keys": ["$/binding", "$/run_key"], "count": "$/rows"},
+      "keys": ["$/binding", "$/run_key", "@"],
+      "expected": [
+        ["integrations/bindings/berlin-pilot", "havel-druck-2026-03-31", "metrics/observations/havel-druck-march"],
+        ["integrations/bindings/berlin-pilot", "mur-atelier-2026-03-31", "metrics/observations/mur-atelier-march"],
+        ["integrations/bindings/berlin-pilot", "sihl-form-2026-03-31", "metrics/observations/sihl-form-march"]
+      ]
+    },
+    {
+      "schema": "metric-observation",
+      "rows": "/dimensions",
+      "keys": ["$/metric", "$/start", "$/end", "@/name", "@/value"],
+      "values": ["$/value/units", "$/value/scale", "$/value/unit"],
+      "expected": [
+        ["metrics/definitions/workflow-runs", "2026-03-01", "2026-03-31", "customer", "commercial/customers/havel-druck", 64, 0, "count"],
+        ["metrics/definitions/workflow-runs", "2026-03-01", "2026-03-31", "customer", "commercial/customers/mur-atelier", 19, 0, "count"],
+        ["metrics/definitions/workflow-runs", "2026-03-01", "2026-03-31", "customer", "commercial/customers/sihl-form", 3, 0, "count"]
+      ]
+    },
+    {
+      "schema": "metric-observation",
+      "rows": "/evidence",
+      "keys": ["$/id", "@"],
+      "expected": [
+        ["metrics/observations/havel-druck-march", "integrations/runs/havel-druck-march"],
+        ["metrics/observations/mur-atelier-march", "integrations/runs/mur-atelier-march"],
+        ["metrics/observations/sihl-form-march", "integrations/runs/sihl-form-march"]
+      ]
+    },
+    {
+      "schema": "subscription",
+      "keys": ["$/entity", "$/customer", "$/product"],
+      "values": ["$/contract", "$/activity_metric"],
+      "expected": [
+        ["entity/acme-corp", "commercial/customers/havel-druck", "product/overview", "legal/contracts/agreements/havel-druck", "metrics/definitions/workflow-runs"],
+        ["entity/acme-corp", "commercial/customers/mur-atelier", "product/overview", "legal/contracts/agreements/mur-atelier", "metrics/definitions/workflow-runs"],
+        ["entity/acme-corp", "commercial/customers/sihl-form", "product/overview", "legal/contracts/agreements/sihl-form", "metrics/definitions/workflow-runs"]
+      ]
+    },
+    {
+      "schema": "subscription",
+      "rows": "/events",
+      "keys": ["$/customer", "@/effective_on", "@/action"],
+      "values": ["@/recorded_on"],
+      "expected": [
+        ["commercial/customers/havel-druck", "2026-02-20", "trial", "2026-02-20"],
+        ["commercial/customers/havel-druck", "2026-03-01", "activate", "2026-02-20"],
+        ["commercial/customers/havel-druck", "2026-04-01", "renew", "2026-03-25"],
+        ["commercial/customers/mur-atelier", "2026-03-01", "activate", "2026-02-20"],
+        ["commercial/customers/mur-atelier", "2026-04-01", "pause", "2026-03-26"],
+        ["commercial/customers/sihl-form", "2026-03-01", "activate", "2026-02-20"],
+        ["commercial/customers/sihl-form", "2026-04-01", "cancel", "2026-03-27"]
+      ]
+    },
+    {
+      "schema": "brand-use",
+      "keys": ["$/asset", "$/revision", "$/medium", "$/valid_from"],
+      "values": ["$/approved_by", "$/valid_until", "$/campaign"],
+      "expected": [
+        ["wordmark", "2026-04", "email", "2026-04-14", "people/team/alex-chen", "2026-07-14", "market/campaigns/product-launch-q2"]
+      ]
+    },
+    {
+      "schema": "brand-asset-catalog",
+      "rows": "/assets",
+      "keys": ["$/id", "@/slug"],
+      "values": ["@/file_ref"],
+      "expected": [
+        ["brand/asset-catalog", "primary", "brand/logos/acme-primary.svg"],
+        ["brand/asset-catalog", "wordmark", "brand/logos/acme-wordmark.svg"],
+        ["brand/asset-catalog", "symbol", "brand/logos/acme-symbol.svg"],
+        ["brand/asset-catalog", "inter-regular", "brand/fonts/Inter/Inter-Regular.ttf"],
+        ["brand/asset-catalog", "plus-jakarta-sans-bold", "brand/fonts/PlusJakartaSans/PlusJakartaSans-Bold.ttf"],
+        ["brand/asset-catalog", "jetbrains-mono-regular", "brand/fonts/JetBrainsMono/JetBrainsMono-Regular.ttf"]
+      ]
+    },
+    {
+      "schema": "knowledge-term",
+      "keys": ["$/language", "$/term"],
+      "values": ["$/maintained_by", "$/effective_from", "$/review_due"],
+      "expected": [
+        ["en", "Annual recurring revenue", "people/team/quinn-murphy", "2026-03-01", "2026-09-01"]
+      ]
+    },
+    {
+      "schema": "knowledge-term",
+      "rows": "/sources",
+      "keys": ["$/id", "@"],
+      "expected": [
+        ["knowledge/terms/annual-recurring-revenue", "metrics/definitions/arr"],
+        ["knowledge/terms/annual-recurring-revenue", "metrics/definitions/mrr"]
+      ]
+    }
+  ]
+}

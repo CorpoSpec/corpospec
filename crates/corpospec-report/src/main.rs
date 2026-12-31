@@ -20,6 +20,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum CliCommand {
+    /// Compare complete sets of records and lines with an independent list (private)
+    Population {
+        #[command(flatten)]
+        options: corpospec_report::population::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Compare import attempts with an expected set of source rows (private)
     Imports {
         #[command(flatten)]
@@ -307,6 +314,22 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Some(CliCommand::Transition { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Population { options, .. }) if options.schema => {
+            println!("{}", corpospec_report::population::Plan::schema());
+            Ok(())
+        }
+        Some(CliCommand::Population { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
                 println!();
