@@ -47,7 +47,7 @@ const AREAS: &[(&str, &str, &str)] = &[
     (
         "deliver",
         "Operate, release and support services",
-        "api-endpoint integration mcp-server mcp-tool feature-flag change-request release-record service-catalog-entry runbook process-map sop knowledge-artefact vendor vendor-risk-assessment knowledge-term location execution stock-movement integration-binding integration-run",
+        "api-endpoint integration mcp-server mcp-tool feature-flag change-request release-record service-catalog-entry runbook process-map sop knowledge-artefact vendor vendor-risk-assessment knowledge-term location execution service-series stock-movement integration-binding integration-run",
     ),
     (
         "collect",

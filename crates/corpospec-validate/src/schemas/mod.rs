@@ -191,7 +191,7 @@ mod tests {
     use super::*;
 
     /// Update this count when the published schema set changes.
-    const SCHEMA_COUNT: usize = 193;
+    const SCHEMA_COUNT: usize = 194;
 
     #[test]
     fn all_schemas_returns_expected_count() {

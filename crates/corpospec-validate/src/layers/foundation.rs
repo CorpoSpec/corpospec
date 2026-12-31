@@ -226,6 +226,7 @@ pub(crate) fn validate(parsed: &[(PathBuf, Value)], dir: &Path, errors: &mut Vec
     super::associations::validate(&records, errors);
     super::capital::validate(&records, errors);
     super::commerce::validate(&records, errors);
+    super::sessions::validate(&records, errors);
     super::delivery::validate(&records, errors);
     super::demand::validate(&records, errors);
     super::organization::validate(&records, errors);

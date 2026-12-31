@@ -137,6 +137,15 @@ provider or consent flow. Those free-text labels remain private. Other sections
 can include identity and account details. Review free text and select sections
 deliberately before sharing.
 
+## Replay booked sessions and attendance
+
+```sh
+corpospec-report sessions . --corpospec-dir examples/swim --as-of 2026-05-18 --check
+```
+
+[Service delivery](SESSIONS.md) explains how a replacement fulfils the
+original booking and how to review outstanding visits at an earlier cutoff.
+
 ## Compare inventory to a counted quantity
 
 ```sh

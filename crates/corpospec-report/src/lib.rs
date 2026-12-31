@@ -12,6 +12,7 @@ pub mod measures;
 pub mod pillars;
 mod private_html;
 pub mod retention;
+pub mod sessions;
 pub mod stock;
 pub mod trial_balance;
 

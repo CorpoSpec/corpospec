@@ -239,6 +239,58 @@ fn in_window(slug: &str, v: &mut Value, lo: &str, hi: &str) -> bool {
         "integration-run" => during(&v["finished_on"]),
         "stock-movement" => during(&v["date"]),
         "execution" => during(&v["completed_on"]),
+        "service-series" => {
+            // Period reports show the booking or a dated session outcome.
+            // Undated aggregate execution links stay in the full appendix.
+            let booked = during(&v["booked_on"]);
+            if !v["booked_on"].as_str().is_some_and(|date| date <= hi) {
+                return false;
+            }
+            if let Some(bookings) = v.get_mut("bookings").and_then(Value::as_array_mut) {
+                if booked {
+                    for booking in bookings {
+                        if let Some(row) = booking.as_object_mut() {
+                            row.remove("execution");
+                        }
+                    }
+                } else {
+                    bookings.clear();
+                }
+            }
+            if let Some(sessions) = v.get_mut("sessions").and_then(Value::as_array_mut) {
+                sessions.retain_mut(|s| {
+                    if !s["scheduled_on"].as_str().is_some_and(|date| date <= hi) {
+                        return false;
+                    }
+                    let delivery = during(&s["delivery"]["recorded_on"]);
+                    let cancellation = during(&s["cancellation"]["cancelled_on"]);
+                    // If the date is still unknown, show a slot ending in
+                    // this month without attributing a later delivery.
+                    let ends_in_period = s["ends_at"]
+                        .as_str()
+                        .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
+                        .is_some_and(|stamp| {
+                            let date = stamp.naive_utc().date().to_string();
+                            lo <= date.as_str() && date.as_str() <= hi
+                        });
+                    let prior_cancel = s["cancellation"]["cancelled_on"]
+                        .as_str()
+                        .is_some_and(|d| d < lo);
+                    if let Some(row) = s.as_object_mut() {
+                        if !delivery {
+                            row.remove("delivery");
+                        }
+                        if !cancellation {
+                            row.remove("cancellation");
+                        }
+                    }
+                    delivery || cancellation || (ends_in_period && !prior_cancel)
+                });
+                booked || !sessions.is_empty()
+            } else {
+                booked
+            }
+        }
         "payroll-batch" => during(&v["pay_date"]),
         "approval-decision" => during(&v["decided_on"]),
         "settlement" => during(&v["value_date"]),
@@ -388,6 +440,40 @@ mod tests {
         assert!(!selected("brand-use", &mut grant));
         let mut delegation = json!({"effective_from":"2026-04-05","revoked_on":"2026-04-05"});
         assert!(!selected("delegation", &mut delegation));
+    }
+
+    #[test]
+    fn series_period_filters_registers_cancellations_and_late_results_individually() {
+        let root = examples_root().join("swim");
+        let march = operating_records(&root, Some("2026-03")).unwrap();
+        let issuances = &march["service-series"];
+        assert_eq!(issuances.len(), 2);
+        assert!(issuances.iter().all(|v| v["sessions"] == json!([])));
+        assert!(
+            !serde_json::to_string(issuances)
+                .unwrap()
+                .contains("operations/executions/club")
+        );
+        let april = operating_records(&root, Some("2026-04")).unwrap();
+        let classes = &april["service-series"];
+        assert!(classes.iter().all(|v|v["sessions"].as_array().unwrap().len()==4 && v["bookings"]==json!([])));
+        let april = serde_json::to_string(classes).unwrap();
+        assert!(april.contains("2026-04-18-roster"));
+        assert!(!april.contains("2026-05-16"));
+        let mut row = json!({"booked_on":"2026-03-16","sessions":[{
+            "scheduled_on":"2026-03-16","ends_at":"2026-05-01T00:15:00+01:00",
+            "delivery":{"recorded_on":"2026-05-04","evidence":"evidence/withhold"}
+        }]});
+        assert!(in_window(
+            "service-series",
+            &mut row,
+            "2026-04-01",
+            "2026-04-30"
+        ));
+        assert_eq!(row["sessions"].as_array().unwrap().len(), 1);
+        assert!(!row.to_string().contains("withhold"));
+        let june = operating_records(&root, Some("2026-06")).unwrap();
+        assert!(!june.contains_key("service-series"));
     }
 
     #[test]

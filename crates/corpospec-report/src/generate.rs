@@ -580,6 +580,35 @@ mod tests {
                 ][..],
             ),
             (
+                "swim",
+                None,
+                &[
+                    "operations/service-series/spring-junior",
+                    "lessons_per_place",
+                    "commercial/customers/learning-club",
+                    "operations/executions/club",
+                    "Replaces session",
+                    "6 attended of 6 booked",
+                    "evidence/registers/junior-2026-05-16",
+                ][..],
+                &["1, 2, 3, 4, 5, 6"][..],
+            ),
+            (
+                "swim",
+                Some("2026-04"),
+                &[
+                    "operations/service-series/spring-adult",
+                    "4 attended of 5 booked",
+                    "operations/incidents/2026-04-18-roster",
+                    "evidence/postponements/junior-2026-04-18",
+                ][..],
+                &[
+                    "Replaces session",
+                    "evidence/registers/junior-2026-05-16",
+                    "operations/executions/club",
+                ][..],
+            ),
+            (
                 "creator-acme",
                 Some("2026-10"),
                 &[

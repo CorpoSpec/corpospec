@@ -44,6 +44,7 @@ pillars:
     requirements:
       - { schema: location, minimum: 1, fields: [name, owner] }
       - { schema: execution, minimum: 1, fields: [location, operator, order, accepted.units, evidence] }
+      - { schema: service-series, minimum: 2, fields: [location, product, bookings.invoice, sessions.starts_at, sessions.operator] }
       - { schema: runbook, minimum: 1, fields: [owner, name] }
   - pillar: metrics
     mode: maintained

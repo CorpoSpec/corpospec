@@ -231,6 +231,23 @@ class Matrix:
                     "Full count did not reconcile across interfaces")
         return len(rows)
 
+    def sessions(self, scope):
+        args = [*scope, "--as-of", "2026-05-18"]
+        report = self.cli("report", "sessions", *args)
+        other = json.loads(self.run("corpospec-report", "sessions", *args, "--json"))
+        require(report == other, "Session reports disagree")
+        totals = report["totals"]
+        if self.context == "swim":
+            require(report["passed"] and len(report["series"]) == 2 and totals == {
+                "booked_places": 11, "booked_visits": 66, "delivered_sessions": 12,
+                "cancelled_sessions": 1, "replacements_delivered": 1, "capacity_at_delivery": 72,
+                "delivered_visits": 66, "attended": 64, "absent": 2, "outstanding_visits": 0,
+            }, "Spring bookings, replacements or attendance differ")
+        else:
+            require(not report["passed"] and not report["series"] and not any(totals.values()),
+                    "Absent service registers cannot establish delivery")
+        return totals["delivered_sessions"]
+
     def company(self, name):
         self.context = name
         scope = self.scope(name)
@@ -320,6 +337,7 @@ class Matrix:
             "files": tree["files_total"], "records": fields["records"],
             "connections": self.connections(scope, fields["records"]),
             "stock_positions": self.stock(scope),
+            "delivered_sessions": self.sessions(scope),
             "scope_checks": sum(len(p["checks"]) for p in audit["pillars"].values()),
             "unmapped": fields["unmapped"], "validation_insights": insights,
             "fields_used": fields["usage"]["fields_used"], "stages": len(lifecycle["stages"]),

@@ -141,6 +141,10 @@ runbook to an 11-minute notice, service restoration and a monthly credit
 review. Read the availability commitments for each plan before applying
 a credit. The records alone cannot establish that cash was refunded.
 
+[Swim’s group register](crates/corpospec-report/SESSIONS.md) records 64
+attendances across 66 delivered visits. Move the cutoff to May 9 to see
+six junior visits still outstanding before a replacement session.
+
 [Swim’s withdrawal receipt](examples/flows/retention/README.md) has its own
 schedule after an image is removed. Review what was due on a particular
 day, including time on hold and elapsed days after release.
@@ -148,6 +152,7 @@ day, including time on hold and elapsed days after release.
 ```sh
 corpospec lifecycle . --corpospec-dir examples/acme \
   --plan examples/flows/continuity/plan.json --require credits
+corpospec report sessions . --corpospec-dir examples/swim --as-of 2026-05-18 --check
 corpospec report retention . --corpospec-dir examples/swim --as-of 2026-06-01 --check
 ```
 

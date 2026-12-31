@@ -38,7 +38,7 @@ Use the same company name in `examples/<company>` and the plan filename.
 | [Relay](relay.json) | Of USD 11,400 [settled rental volume](../relay.md), USD 1,710 cleared Relay's commission account on June 2. Reported host payouts account for USD 9,690. | Individual host shares use a uniform hire price. Provider transfers to each host require separate evidence. |
 | [Roastery](roastery.json) | Eight deliveries explain USD 26,880 in sales. [Closing inventory](../../roastery/financials/reconciliations/2026-09-stock.yaml) comprises USD 1,710 of green coffee and USD 204 in retail bags. Purchased coffee activity matches the 900 kg receipt. | Retail stock uses the average cost per kilogram sold. The activity comparison cannot verify emission factors. |
 | [Studio](studio.json) | The [two accepted phases](../../studio/product/roadmap/mill-house.yaml) explain USD 62,400 in revenue. USD 38,400 remains due. Net income of USD 22,400 reconciles to negative USD 16,000 of operating cash. | The plan treats the won fee as one project billed in phases. Open proposals are excluded. |
-| [Swim](swim.json) | Three payments total EUR 1,320 for 11 places. The [course plan](../../swim/commercial/plans/six-lessons.yaml) gives 66 booked lesson places against 72 in a two-class scenario. | The delivery record covers five sponsored places. Attendance needs a separate register. |
+| [Swim](swim.json) | Three payments total EUR 1,320 for 11 places. The [course plan](../../swim/commercial/plans/six-lessons.yaml) gives 66 booked lesson places against 72 in a two-class scenario. | The [session register](../../../crates/corpospec-report/SESSIONS.md) shows 64 attendances and one replacement across both groups. |
 
 ## Read a comparison
 
