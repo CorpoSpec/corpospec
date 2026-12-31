@@ -158,6 +158,19 @@ pub(crate) fn validate(parsed: &[(PathBuf, Value)], dir: &Path, errors: &mut Vec
         errors.push("Layer 4: manifest.yaml must list each pillar at most once.".into());
     }
     for r in &records {
+        if matches!(
+            r.slug,
+            "cap-table"
+                | "equity-transaction"
+                | "entity-lifecycle"
+                | "journal"
+                | "trial-balance"
+                | "cash-position"
+                | "cash-forecast"
+        ) && !crate::integrity::matches(r.value)
+        {
+            errors.push(format!("Layer 4: {} content_hash disagrees with the payload. Review the change and compare with corpospec content-hash.", r.path));
+        }
         if r.slug == "company-model" {
             match serde_json::from_value::<CompanyModel>(r.value.clone()) {
                 Ok(model) => {
@@ -210,7 +223,13 @@ pub(crate) fn validate(parsed: &[(PathBuf, Value)], dir: &Path, errors: &mut Vec
         }
     }
     // Cross-record rules.
+    super::capital::validate(&records, errors);
     super::commerce::validate(&records, errors);
     super::organization::validate(&records, errors);
     super::stewardship::validate(&records, errors);
+    super::workforce::validate(&records, errors);
+    super::ledger::validate(&records, errors);
+    super::legal::validate(&records, errors);
+    super::portfolio::validate(&records, errors);
+    super::privacy::validate(&records, errors);
 }

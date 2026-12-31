@@ -138,7 +138,7 @@ pub struct EntityLifecycleEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registry_reference: Option<String>,
     /// SHA-256 of the canonicalised event payload (excluding this field).
-    /// Establishes immutability outside Git.
+    /// Compare to a trusted record to establish origin.
     pub content_hash: String,
     /// Git commit SHA recorded by the pre-commit hook.
     #[serde(default, skip_serializing_if = "Option::is_none")]

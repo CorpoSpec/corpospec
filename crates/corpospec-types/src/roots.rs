@@ -281,7 +281,7 @@ mod tests {
         // Each added or removed root requires an explicit count update.
         let published = ROOTS.iter().filter(|r| r.is_published()).count();
         assert_eq!(
-            published, 191,
+            published, 193,
             "published root count drifted — bump intentionally"
         );
     }

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use colored::Colorize;
 
 use super::analytics::{self, Records};
@@ -15,14 +15,20 @@ pub fn run(
     investment: f64,
     pre_money: f64,
     option_pool: f64,
+    entity: Option<&str>,
     format: OutputFormat,
 ) -> Result<()> {
-    let equity = Records::open(root, corpospec_dir_name)?.equity()?;
-    let table = corpospec_bridge::cap_table(&equity)?;
-    let scenario = table.scenario;
+    let mut records = Records::open(root, corpospec_dir_name)?;
+    let equity = records.equity()?;
+    let mut entity = entity.map(str::to_owned);
+    if let Some(id) = &mut entity {
+        records.resolve_equity(id)?;
+    }
+    let table = corpospec_bridge::cap_table_for(&equity, entity.as_deref())?;
+    let scenario = &table.scenario;
     ensure!(
         scenario.total_outstanding > 0,
-        "Provide issued shares in stakeholder holdings and their active stock classes."
+        "Provide outstanding shares in an active class. Issuer-held treasury shares are excluded."
     );
     ensure!(
         (0.0..100.0).contains(&option_pool),
@@ -36,18 +42,36 @@ pub fn run(
 
     let result = scenario.calculate(&terms)?;
 
-    let gap = result
-        .total_post_round_shares
-        .saturating_sub(scenario.total_authorized);
+    let existing = table.authorization_deficit();
+    let gap = existing
+        .checked_add(result.new_investor_shares)
+        .and_then(|n| n.checked_add(result.new_option_pool_shares))
+        .context("The combined authorization requirement exceeds the supported total.")?;
+    let treasury = table
+        .classes
+        .iter()
+        .filter_map(|(id, c)| (c.treasury > 0).then_some((*id, c.treasury)))
+        .collect::<std::collections::BTreeMap<_, _>>();
     let overissued = table
         .classes
         .iter()
         .filter_map(|(id, c)| (c.issued > c.authorized).then_some(*id))
         .collect::<Vec<_>>();
-    let basis = "Issued shares only. Excludes existing options, convertibles and unissued reserves. New pool sized after investment.";
+    let basis = "Outstanding shares only. Excludes treasury shares, existing options, convertibles and unissued reserves. New investor shares and any additional pool require separate class authorizations. New pool sized after investment.";
     match format {
         OutputFormat::Text => {
             print_text(&result);
+            if let Some(issuer) = table.entity {
+                println!("  Issuing entity    {issuer}");
+            }
+            if let Some(date) = table.register_as_of {
+                let role = if table.register_only {
+                    "issued share basis"
+                } else {
+                    "historical evidence"
+                };
+                println!("  Register    {date} ({role})");
+            }
             println!(
                 "  Currency assumption    {}",
                 table
@@ -55,9 +79,23 @@ pub fn run(
                     .unwrap_or("amounts in one unspecified currency")
             );
             println!("  {basis}");
-            println!("  Additional authorization needed across all classes    {gap}");
-            for id in overissued {
-                println!("  WARNING  {id} already exceeds its authorized shares.");
+            println!(
+                "  Issued    {}    Treasury    {}    Outstanding    {}",
+                table.issued_shares, table.treasury_shares, scenario.total_outstanding
+            );
+            for (id, units) in &treasury {
+                println!("    {id}    {units} held in treasury");
+            }
+            println!("  Reserved and unissued    {}", table.reserved_shares);
+            println!("  Existing authorization deficit    {existing}");
+            println!("  Additional authorization needed    {gap}");
+            for (id, class) in table.classes {
+                if class.shortfall() > 0 {
+                    println!(
+                        "  WARNING  {id} lacks authorization for {} issued or reserved shares.",
+                        class.shortfall()
+                    );
+                }
             }
         }
         _ => output::render(
@@ -65,7 +103,10 @@ pub fn run(
                 &result,
                 json!({
                     "currency":table.currency,"currency_basis":"class_par_value_if_available","basis":basis,
-                    "issued_shares":scenario.total_outstanding,"authorized_shares":scenario.total_authorized,
+                    "entity":table.entity,"register_as_of":table.register_as_of,"register_only":table.register_only,
+                    "reserved_shares":table.reserved_shares,"existing_authorization_deficit":existing,
+                    "issued_shares":table.issued_shares,"authorized_shares":scenario.total_authorized,
+                    "outstanding_shares":scenario.total_outstanding,"treasury_shares":table.treasury_shares,"treasury_by_class":treasury,
                     "additional_authorization_needed":gap,"overissued_classes":overissued
                 }),
             )?,

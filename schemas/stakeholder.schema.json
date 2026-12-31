@@ -505,10 +505,45 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/stakeholder.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/stakeholder.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Equity stakeholder record aligned with OCF stakeholder schema.",
+  "description": "A holding belongs to one person, a local organization, or an outside\ninstitution identified by this stakeholder's ID.",
+  "oneOf": [
+    {
+      "properties": {
+        "person": {
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "person"
+      ]
+    },
+    {
+      "properties": {
+        "organization": {
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "organization"
+      ]
+    },
+    {
+      "properties": {
+        "organization_name": {
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "organization_name"
+      ]
+    }
+  ],
   "properties": {
     "convertibles": {
       "default": [],
@@ -542,8 +577,36 @@
       },
       "type": "array"
     },
+    "organization": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "x-corpospec-ref": [
+        "entity",
+        "investment-vehicle"
+      ]
+    },
+    "organization_name": {
+      "description": "Display name only. Never match institutions by name.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "person": {
-      "$ref": "#/$defs/PathRef",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "x-corpospec-ref": [
         "person"
       ]
@@ -565,7 +628,6 @@
   },
   "required": [
     "id",
-    "person",
     "type",
     "relationship_status"
   ],

@@ -233,6 +233,10 @@ pub struct FeatureDimension {
 pub struct FeatureMatrix {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
+    /// Product this record describes. Required for per-product files in a collection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
+    pub product: Option<PathRef>,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -453,6 +457,10 @@ pub struct FeatureFlagRegistry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: Option<crate::common::PathRef>,
+    /// Product this record describes. Required for per-product files in a collection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
+    pub product: Option<PathRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flags: Vec<FeatureFlag>,
 }
@@ -523,6 +531,10 @@ pub struct Lifecycle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: Option<crate::common::PathRef>,
+    /// Product this record describes. Required for per-product files in a collection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
+    pub product: Option<PathRef>,
     pub mode: LifecycleMode,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub milestones: Vec<LifecycleMilestone>,
@@ -583,6 +595,10 @@ pub struct AsoListings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: Option<crate::common::PathRef>,
+    /// Product this record describes. Required for per-product files in a collection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
+    pub product: Option<PathRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_store: Option<StoreListing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -639,6 +655,10 @@ pub struct LocalizationMatrix {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: Option<crate::common::PathRef>,
+    /// Product this record describes. Required for per-product files in a collection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
+    pub product: Option<PathRef>,
     pub default_language: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locales: Vec<LocaleRow>,
@@ -715,6 +735,10 @@ pub struct PlatformConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: Option<crate::common::PathRef>,
+    /// Product this record describes. Required for per-product files in a collection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
+    pub product: Option<PathRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ios: Option<IosConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

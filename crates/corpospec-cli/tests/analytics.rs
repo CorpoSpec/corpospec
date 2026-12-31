@@ -303,6 +303,137 @@ fn counts_only_supported_consistency_checks_and_separates_share_classes() {
 }
 
 #[test]
+fn dilution_counts_direct_members_and_keeps_acme_register_historical() {
+    let terms = ["--investment", "10", "--pre-money", "100"];
+    let roster = report(command("dilution", &example("roastery")).args(terms));
+    assert_eq!(roster["entity"], "entity/company");
+    assert_eq!(roster["issued_shares"], 100);
+    assert_eq!(roster["new_investor_shares"], 10);
+    assert_eq!(roster["other_pct"], 0.);
+    let check = report(&mut command("consistency", &example("roastery")));
+    assert!(
+        !check["skipped"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("share authorization"))
+    );
+
+    let acme = report(command("dilution", &example("acme")).args(terms));
+    assert_eq!(acme["entity"], "entity/acme-corp");
+    assert_eq!(acme["issued_shares"], 13_250_000);
+    assert_eq!(acme["reserved_shares"], 2_142_858);
+    assert_eq!(acme["existing_authorization_deficit"], 250_000);
+    assert_eq!(acme["additional_authorization_needed"], 1_575_000);
+    assert_eq!(acme["register_as_of"], "2025-09-18");
+    assert_eq!(
+        acme["overissued_classes"],
+        json!(["entity/equity/stock-classes/common-a"])
+    );
+    command("dilution", &example("acme"))
+        .args(terms)
+        .args(["--entity", "entity/acme-eu-gmbh"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn capitalization_aliases_use_the_canonical_party_class_and_issuer() {
+    let dir = fixture();
+    let root = dir.path();
+    put(root, "entity/company", &json!({"id":"entity/bakery"}));
+    put(root, "people/team/owner", &json!({"id":"people/team/lou"}));
+    let class = "entity/equity/stock-classes/common";
+    put(
+        root,
+        class,
+        &json!({
+            "id":"entity/equity/stock-classes/a","type":"common","name":"Units",
+            "entity":"entity/company","status":"active","authorized_shares":10
+        }),
+    );
+    let id = "entity/equity/stakeholders/owner";
+    put(
+        root,
+        id,
+        &json!({
+            "id":id,"person":"people/team/lou","type":"founder","relationship_status":"active",
+            "stock_holdings":[{"stock_class":class,"quantity":10}]
+        }),
+    );
+    let id = "entity/shareholders/owner";
+    put(
+        root,
+        id,
+        &json!({
+            "id":id,"party":"people/team/owner","entity":"entity/bakery","kind":"founder",
+            "status":"active","holdings":[{"share_class":"entity/equity/stock-classes/a",
+            "units":10,"voting_units":10,"vesting":false}],"onboarded_at":"2025-01-01",
+            "fully_diluted_voting_pct":100,"fully_diluted_economic_pct":100,
+            "board_representation":"none","confidentiality":"restricted"
+        }),
+    );
+    let out = report(command("dilution", root).args([
+        "--entity",
+        "entity/company",
+        "--investment",
+        "10",
+        "--pre-money",
+        "100",
+    ]));
+    assert_eq!(out["entity"], "entity/bakery");
+    assert_eq!(out["issued_shares"], 10);
+    assert_eq!(report(&mut command("consistency", root))["errors"], 0);
+}
+
+#[test]
+fn multiple_issuers_need_a_selection_and_separate_currencies() {
+    let dir = fixture();
+    for (issuer, units, currency) in [("east", 10, "EUR"), ("west", 11, "USD")] {
+        let id = format!("entity/equity/stock-classes/{issuer}");
+        let entity = format!("entity/{issuer}");
+        put(
+            dir.path(),
+            &id,
+            &json!({
+                "id":id, "entity":entity, "type":"common", "status":"active", "name":"Units",
+                "authorized_shares":10, "par_value":{"amount":1, "currency":currency}
+            }),
+        );
+        let holder = format!("entity/shareholders/{issuer}");
+        put(
+            dir.path(),
+            &holder,
+            &json!({
+                "id":holder, "entity":entity, "party":"people/team/founder", "kind":"founder",
+                "status":"active", "holdings":[{"share_class":id,"units":units,"voting_units":units,"vesting":false}],
+                "fully_diluted_voting_pct":100,"fully_diluted_economic_pct":100,
+                "board_representation":"none","onboarded_at":"2025-01-01","confidentiality":"restricted"
+            }),
+        );
+    }
+    let terms = ["--investment", "10", "--pre-money", "100"];
+    command("dilution", dir.path())
+        .args(terms)
+        .assert()
+        .failure();
+    let east = report(
+        command("dilution", dir.path())
+            .args(terms)
+            .args(["--entity", "entity/east"]),
+    );
+    assert_eq!(east["issued_shares"], 10);
+    assert_eq!(east["currency"], "EUR");
+    let check = report(&mut command("consistency", dir.path()));
+    assert_eq!(check["errors"], 1);
+    assert!(
+        check["violations"][0]["description"]
+            .as_str()
+            .unwrap()
+            .contains("west")
+    );
+}
+
+#[test]
 fn missing_roster_and_operating_cash_are_labeled_and_growth_applies_next_month() {
     let dir = fixture();
     let root = dir.path();
@@ -470,4 +601,103 @@ fn operating_cash_requires_complete_reconciled_split_on_the_selected_statement()
     let simulation = report(command("simulate", dir).args(opts));
     assert_eq!(simulation["months"][2]["cash_position"], 395.);
     assert_eq!(simulation["cash_basis"], "same_month_settlement");
+}
+
+#[test]
+fn compromised_equity_record_cannot_support_a_round_or_consistency_check() {
+    let dir = fixture();
+    let tx = "entity/equity/transactions/2025-06-15-alex-chen";
+    for id in [
+        "entity/equity/stock-classes/common-a",
+        "entity/equity/stakeholders/alex-chen",
+        tx,
+    ] {
+        let target = dir.path().join(format!("{id}.yaml"));
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::copy(example("acme").join(format!("{id}.yaml")), target).unwrap();
+    }
+    let terms = ["--investment", "10", "--pre-money", "100"];
+    command("dilution", dir.path())
+        .args(terms)
+        .assert()
+        .success();
+    let file = dir.path().join(format!("{tx}.yaml"));
+    let changed = fs::read_to_string(&file)
+        .unwrap()
+        .replace("CA-001", "CA-002");
+    fs::write(file, changed).unwrap();
+    command("dilution", dir.path())
+        .args(terms)
+        .assert()
+        .failure();
+    command("consistency", dir.path()).assert().failure();
+}
+
+#[test]
+fn missing_party_in_an_existing_roster_is_not_a_second_owner() {
+    let dir = fixture();
+    for id in [
+        "entity/equity/stock-classes/member-units",
+        "entity/shareholders/nia-coveley",
+    ] {
+        let target = dir.path().join(format!("{id}.yaml"));
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::copy(example("roastery").join(format!("{id}.yaml")), target).unwrap();
+    }
+    put(
+        dir.path(),
+        "people/team/other",
+        &json!({"id":"people/team/other"}),
+    );
+    command("dilution", dir.path())
+        .args(["--investment", "10", "--pre-money", "100"])
+        .assert()
+        .failure();
+    command("consistency", dir.path()).assert().failure();
+}
+
+#[test]
+fn treasury_shares_consume_their_class_authorization_but_do_not_dilute_holders() {
+    let dir = fixture();
+    for id in [
+        "entity/equity/stock-classes/member-units",
+        "entity/shareholders/nia-coveley",
+    ] {
+        let target = dir.path().join(format!("{id}.yaml"));
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::copy(example("roastery").join(format!("{id}.yaml")), target).unwrap();
+    }
+    let id = "entity/shareholders/treasury";
+    let class = "entity/equity/stock-classes/member-units";
+    let mut treasury = json!({
+        "id":id,"entity":"entity/company","party":"entity/company","kind":"treasury",
+        "status":"active","holdings":[{"share_class":class,"units":15,"voting_units":0,"vesting":false}],
+        "fully_diluted_voting_pct":0,"fully_diluted_economic_pct":0,"board_representation":"none",
+        "onboarded_at":"2025-01-01","confidentiality":"restricted"
+    });
+    let terms = ["--investment", "10", "--pre-money", "100"];
+    put(dir.path(), id, &treasury);
+    let out = report(command("dilution", dir.path()).args(terms));
+    assert_eq!(out["issued_shares"], 115);
+    assert_eq!(out["outstanding_shares"], 100);
+    assert_eq!(out["treasury_by_class"][class], 15);
+    assert_eq!(out["treasury_shares"], 15);
+    assert_eq!(out["new_investor_shares"], 10);
+    assert_eq!(out["total_post_round_shares"], 110);
+    assert_eq!(out["additional_authorization_needed"], 25);
+    let review = report(&mut command("consistency", dir.path()));
+    assert_eq!(review["errors"], 1);
+    assert!(
+        review["violations"][0]["description"]
+            .as_str()
+            .unwrap()
+            .contains("15 in treasury")
+    );
+
+    treasury["party"] = json!("entity/other");
+    put(dir.path(), id, &treasury);
+    command("dilution", dir.path())
+        .args(terms)
+        .assert()
+        .failure();
 }

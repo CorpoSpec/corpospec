@@ -28,6 +28,7 @@ glob.workspace = true
 clap = { workspace = true, features = ["string"] }
 colored.workspace = true
 regex.workspace = true
+ring.workspace = true
 thiserror.workspace = true
 ts-rs = { workspace = true, optional = true }
 

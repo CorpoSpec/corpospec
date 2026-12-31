@@ -30,7 +30,7 @@ EXPECTED_ERRORS = {
     ],
 }
 NO_STATEMENT = "Provide a completed financials/model or financials/actuals statement."
-NO_EQUITY = "Provide issued shares in stakeholder holdings and their active stock classes."
+NO_EQUITY = "Provide outstanding shares in an active class. Issuer-held treasury shares are excluded."
 
 
 def require(condition, message):
@@ -143,6 +143,20 @@ class Matrix:
                 and audit["model_present"] and audit["requirements_met"] is True
                 and all(p["mode"] and set(p["gaps"]) <= {"planned"} for p in audit["pillars"].values()),
                 "Pillar reports differ, contain invalid records or miss a requirement")
+        ledger = self.cli("report", "trial-balance", *scope)
+        standalone_ledger = json.loads(self.run("corpospec-report", "trial-balance", *scope, "--json"))
+        require(ledger == standalone_ledger and ledger["validation_errors"] == 0,
+                "Trial-balance reports differ or include validation errors")
+        if name == "acme":
+            trial = ledger["trials"][0]
+            require(ledger["reconciled"] and len(ledger["trials"]) == 1
+                    and trial["as_of"] == "2026-03-31" and trial["currency"] == "USD"
+                    and trial["journals"] == 5 and len(trial["accounts"]) == 12
+                    and trial["totals"] == {"debit": "9765300.00", "credit": "9765300.00", "net": "0.00"},
+                    "The March ledger no longer reproduces the closing trial balance")
+        else:
+            require(not ledger["reconciled"] and ledger["trials"] == [],
+                    "An absent trial balance cannot be reported as reconciled")
         fields = self.cli("report", "fields", *scope)
         standalone = json.loads(self.run("corpospec-report", "fields", *scope, "--json"))
         require(standalone == fields and fields["records"] > 0 and not fields["invalid"],
@@ -181,7 +195,11 @@ class Matrix:
                                      runway["cash_in_12_months"], abs_tol=0.01),
                     "Runway and simulation baselines differ")
         dilution = self.cli("dilution", *scope, "--investment", "100000", "--pre-money", "1000000",
-                            missing=NO_EQUITY if name != "acme" else None)
+                            missing=None if name in ("acme", "roastery") else NO_EQUITY)
+        if name == "roastery":
+            require(dilution["issued_shares"] == 100 and dilution["new_investor_shares"] == 10
+                    and "share authorization" not in consistency["skipped"],
+                    "Expected the direct shareholder's 100 issued membership units")
         if name == "acme":
             stressed = self.cli("runway", *scope, "--cash-basis", "operating", "--extra-burn", "100000")
             require(stressed["cash_scope"] == "operating"
@@ -190,8 +208,10 @@ class Matrix:
                     and math.isclose(stressed["cash_in_12_months"],
                                      runway["cash_in_12_months"] - runway["restricted_cash"] - 1_200_000,
                                      abs_tol=0.01), "Restricted cash or additional burn counted incorrectly")
-            require(dilution["total_post_round_shares"] > dilution["issued_shares"] > 0,
-                    "Expected dilution of issued shares")
+            require(dilution["issued_shares"] == 13_250_000 and dilution["reserved_shares"] == 2_142_858
+                    and dilution["existing_authorization_deficit"] == 250_000
+                    and dilution["additional_authorization_needed"] == 1_575_000,
+                    "Check class authorizations, historical register and unissued reserves")
         divergence = self.cli("divergence", *scope)
         require((divergence["status"] == "no_comparable_periods") == (not divergence["periods"]),
                 "Divergence status and periods disagree")
@@ -225,6 +245,8 @@ class Matrix:
         combined = self.cli("report", "fields", *scope, "--html", html)
         require(combined["directories"] == len(COMPANIES) and explorer(html)[1] == combined
                 and combined["usage"]["fields"] == registry["fields"]
+                and combined["usage"]["schemas_used"] == registry["schemas"]
+                and all(v["records"] > 0 and not v["invalid"] for v in combined["roots"].values())
                 and combined["records"] == sum(c["records"] for c in companies.values()),
                 "Combined inventory differs from the individual company reports")
         return {

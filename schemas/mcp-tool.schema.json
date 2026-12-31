@@ -112,7 +112,7 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/mcp-tool.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/mcp-tool.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "MCP tool record.",
@@ -239,6 +239,7 @@
       "$ref": "#/$defs/PathRef",
       "description": "PathRef to the MCP server hosting this tool.",
       "x-corpospec-ref": [
+        "mcp-server",
         "artefact"
       ]
     },

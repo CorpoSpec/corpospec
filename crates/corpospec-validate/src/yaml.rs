@@ -1,5 +1,7 @@
 //! Bounded YAML decoding for executable inputs. Callers must also cap file reads.
 
+mod precision;
+
 use crate::{ValidationError, ValidationResult};
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
@@ -24,10 +26,17 @@ impl Budget {
     /// Share a budget across all source documents for a run.
     pub fn parse(&mut self, bytes: &[u8]) -> ValidationResult<Value> {
         // Suppress parser details, which may contain company data.
-        self.deserialize(serde_yaml::Deserializer::from_slice(bytes))
+        let value = self
+            .deserialize(serde_yaml::Deserializer::from_slice(bytes))
             .map_err(|_| {
                 ValidationError::msg("Check the source YAML, duplicate keys and expansion limits.")
-            })
+            })?;
+        if !precision::check(bytes, &value) {
+            return Err(ValidationError::msg(
+                "A decimal loses precision during decoding. Use fewer significant digits or scaled integers.",
+            ));
+        }
+        Ok(value)
     }
 
     fn charge<E: de::Error>(&mut self, amount: usize) -> Result<(), E> {

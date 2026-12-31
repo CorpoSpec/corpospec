@@ -37,7 +37,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/cohort.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/cohort.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Retention cohort — a group of users acquired in a specific period, tracked\nthrough their lifecycle. Each row in `retention` records how many of the\noriginal cohort were still active at a given period offset (month 0, 1,\n2, …) and the implied retention rate. Used to build retention curves and\nderive metrics like net dollar retention.\n\nScope: many per company, one file per cohort. Lives at\n`metrics/cohorts/<slug>.yaml`.",

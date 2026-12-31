@@ -78,7 +78,7 @@ fn checks_local_scope_and_writes_a_value_free_review_once() {
     assert_eq!(ok["pillars"]["governance"]["records"], 4);
     cli(&d).arg("--html").arg(&html).assert().success();
     let body = fs::read_to_string(&html).unwrap();
-    assert!(body.contains("19 of 19") && body.contains("lines.quantity.unit"));
+    assert!(body.contains("21 of 21") && body.contains("lines.quantity.unit"));
     assert!(!body.contains("PRIVATE_VALUE") && !body.contains("general-manager"));
     cli(&d).arg("--html").arg(&html).assert().failure();
     assert_eq!(body, fs::read_to_string(html).unwrap());

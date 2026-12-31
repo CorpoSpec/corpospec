@@ -20,6 +20,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum CliCommand {
+    /// Compare trial balances with the posted journal by account (private)
+    TrialBalance {
+        #[command(flatten)]
+        options: corpospec_report::trial_balance::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Compare all pillars with governance/model.yaml and the declared manifest
     Pillars {
         #[arg(default_value = ".")]
@@ -113,6 +120,18 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     let result = match cli.command {
+        Some(CliCommand::TrialBalance { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
         Some(CliCommand::Pillars {
             root,
             corpospec_dir,

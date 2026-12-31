@@ -1,6 +1,7 @@
 pub mod collect;
 pub mod error;
 pub mod frontmatter;
+pub mod integrity;
 pub mod layers;
 pub mod refs;
 pub mod runner;

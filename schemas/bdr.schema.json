@@ -104,7 +104,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/bdr.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/bdr.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "YAML frontmatter schema for Business Decision Records (extended MADR format).\nIncludes `related` field from report types (D7).",

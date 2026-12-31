@@ -316,6 +316,10 @@ pub struct BankTransaction {
     pub id: PathRef,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["bank-account"])))]
     pub bank_account: PathRef,
+    /// Key of the referenced registry account. Legacy imports can omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 128)))]
+    pub account_key: Option<String>,
     /// When the bank posted the transaction.
     pub booking_date: IsoDate,
     /// When the transaction cleared.
@@ -445,6 +449,7 @@ mod tests {
     fn bank_transaction_roundtrip_and_flow() {
         let tx = BankTransaction {
             id: PathRef("financials/cash/demo-eur/2026/05/0001".into()),
+            account_key: None,
             bank_account: PathRef("integrations/assets/demo-eur-account".into()),
             booking_date: IsoDate("2026-05-25".into()),
             value_date: IsoDate("2026-05-25".into()),

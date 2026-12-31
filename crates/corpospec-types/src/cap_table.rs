@@ -98,9 +98,13 @@ impl CapTableSnapshot {
     /// Whether class totals sum to total_basic and total_fd within
     /// rounding tolerance.
     pub fn totals_reconcile(&self) -> bool {
-        let basic_sum: i64 = self.classes.iter().map(|c| c.issued_basic).sum();
+        let basic_sum: i128 = self
+            .classes
+            .iter()
+            .map(|c| i128::from(c.issued_basic))
+            .sum();
         let fd_sum: f64 = self.classes.iter().map(|c| c.issued_fd).sum();
-        basic_sum == self.total_basic && (fd_sum - self.total_fd).abs() < 0.01
+        basic_sum == i128::from(self.total_basic) && (fd_sum - self.total_fd).abs() < 0.01
     }
 
     /// Whether percent_basic across classes sums to 100% within
@@ -284,6 +288,15 @@ mod tests {
         assert_eq!(s, parsed);
         assert!(s.totals_reconcile());
         assert!(s.percent_basic_sums_to_100());
+    }
+
+    #[test]
+    fn inconsistent_class_totals_cannot_overflow() {
+        let mut s = sample_snapshot();
+        let mut extra = s.classes[0].clone();
+        extra.issued_basic = i64::MAX;
+        s.classes.push(extra);
+        assert!(!s.totals_reconcile());
     }
 
     #[test]

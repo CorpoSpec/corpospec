@@ -16,22 +16,28 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
             ""
         };
         notes.push(Line::styled(
-            format!(" {short} overissued by {excess}{more}"),
+            format!(" {short} authorization shortfall {excess}{more}"),
             Style::new().red().bold(),
         ));
     }
-    if let (Some(s), Some(r)) = (&d.scenario, &d.result) {
-        let gap = r.total_post_round_shares.saturating_sub(s.total_authorized);
+    if let Some(r) = &d.result {
+        let gap = d
+            .overissued
+            .iter()
+            .map(|(_, n)| u128::from(*n))
+            .sum::<u128>()
+            + u128::from(r.new_investor_shares)
+            + u128::from(r.new_option_pool_shares);
         if gap > 0 {
             notes.push(Line::styled(
-                format!(" Authorization gap {gap} shares across all classes"),
+                format!(" Authorize {gap} shares to cover shortfalls and new classes"),
                 Style::new().yellow(),
             ));
         }
     }
     if area.height >= 16 {
         notes.push(Line::raw(
-            " Issued shares only. Excludes existing options, convertibles and reserves.",
+            " Outstanding shares only. Excludes treasury, options, convertibles and reserves.",
         ));
     }
     let [terms, warnings, ownership] = Layout::vertical([

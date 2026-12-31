@@ -40,7 +40,7 @@ Use arrow keys or `j` and `k` to move. A smaller terminal shows one dashboard pa
 | 1 Dashboard | Tab selects a panel. Enter opens its records or the related screen. |
 | 2 Simulation | Left and Right adjust the horizon. Use `v` for the full monthly table, `e` to add an event, Tab to select events and `d` to delete a selected event. |
 | 3 Runway | Compare closing cash with projections for months 3, 6 and 12. Scroll for assumptions. |
-| 4 Dilution | Choose round terms with the arrows. Enter edits or confirms. Esc restores the previous terms. |
+| 4 Dilution | Press `i` to select or change issuer in a group. Choose terms with the arrows. Enter edits or confirms. Esc restores the previous terms. |
 | 5 Compliance | Tab switches between SOC 2 and GDPR file checks. Enter displays control details. |
 | 6 Consistency | Select a finding to read its explanation. |
 | 7 Validation | Enter runs all layers. Choose a layer and use Page Up and Page Down for details. |
@@ -59,10 +59,13 @@ Simulation and round edits remain in memory. Treat the screen and generated PDFs
   when available. Otherwise the projection assumes same-month collection and payment. The table
   labels headcount from the statement's `custom.headcount` or the current active and on-leave roster.
   Without either source, the simulation counts only new hires.
-- A new option pool defaults to 0%. Enter 10 for ten percent of post-round shares. Existing options,
-  convertibles and unissued reserves are excluded. The authorization gap combines all classes.
-  Screen 6 also checks each class separately. Acme's common-a class exceeds authorization by 250,000
-  shares even when other classes have spare capacity.
+- A new option pool defaults to 0%. Enter 10 for ten percent of post-round shares. Treasury stock,
+  existing options, convertibles and unissued reserves are excluded. Treasury shares still consume
+  class authorization. The authorization gap adds class shortfalls
+  and proposed new authorizations for the selected issuer. Screen 6 checks all issuers.
+  ACME's common-a class exceeds authorization by 250,000 shares even when other classes
+  have spare capacity. Reloading clears the issuer selection. Round terms stay in memory,
+  so check the currency before reusing them for a different issuer.
 - Consistency checks each balance sheet, including forecasts, and counts metric observations through
   the current UTC date. Skipped checks lack input data. The terminal uses the report loader, which can
   omit invalid records. Check the dashboard and validation screen before relying on a result.

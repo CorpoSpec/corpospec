@@ -113,6 +113,10 @@ impl IdentifierKind {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct ProductIdentifier {
+    /// Product this code identifies. Legacy identifiers can omit the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
+    pub product: Option<PathRef>,
     pub kind: IdentifierKind,
     /// The identifier value. Validation is per-kind: GTIN values must
     /// match the expected digit length; PURL values must parse per the
@@ -199,6 +203,7 @@ mod tests {
     #[test]
     fn looks_valid_for_gtin13() {
         let valid = ProductIdentifier {
+            product: None,
             kind: IdentifierKind::Gtin13,
             value: "1234567890123".into(),
             issued_by: None,
@@ -208,6 +213,7 @@ mod tests {
         assert!(valid.looks_valid());
 
         let invalid = ProductIdentifier {
+            product: None,
             kind: IdentifierKind::Gtin13,
             value: "12345".into(),
             issued_by: None,
@@ -220,6 +226,7 @@ mod tests {
     #[test]
     fn looks_valid_for_purl() {
         let valid = ProductIdentifier {
+            product: None,
             kind: IdentifierKind::Purl,
             value: "pkg:generic/demo@1.0.0".into(),
             issued_by: None,
@@ -229,6 +236,7 @@ mod tests {
         assert!(valid.looks_valid());
 
         let invalid = ProductIdentifier {
+            product: None,
             kind: IdentifierKind::Purl,
             value: "demo".into(),
             issued_by: None,
@@ -241,6 +249,7 @@ mod tests {
     #[test]
     fn looks_valid_for_isbn_10_and_13() {
         let isbn10 = ProductIdentifier {
+            product: None,
             kind: IdentifierKind::Isbn,
             value: "0-306-40615-2".into(),
             issued_by: None,
@@ -250,6 +259,7 @@ mod tests {
         assert!(isbn10.looks_valid());
 
         let isbn13 = ProductIdentifier {
+            product: None,
             kind: IdentifierKind::Isbn,
             value: "978-0-306-40615-7".into(),
             issued_by: None,
@@ -259,6 +269,7 @@ mod tests {
         assert!(isbn13.looks_valid());
 
         let invalid = ProductIdentifier {
+            product: None,
             kind: IdentifierKind::Isbn,
             value: "X".into(),
             issued_by: None,
@@ -271,6 +282,7 @@ mod tests {
     #[test]
     fn is_active_when_no_valid_to() {
         let id = ProductIdentifier {
+            product: None,
             kind: IdentifierKind::Sku,
             value: "INT-001".into(),
             issued_by: None,

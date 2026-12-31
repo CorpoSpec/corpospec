@@ -64,6 +64,17 @@
             "null"
           ]
         },
+        "responded_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Actual response delivery date. Pair with response_ref for a dated decision.\nLegacy files without a date have unknown delivery timing."
+        },
         "response_ref": {
           "anyOf": [
             {
@@ -182,7 +193,7 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.19.0/gdpr-subject-request.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.20.0/gdpr-subject-request.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Subject request record.",

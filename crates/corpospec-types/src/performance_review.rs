@@ -56,8 +56,8 @@ pub enum CalibrationOutcome {
     NoCalibration,
 }
 
-/// Performance rating bands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Performance rating bands, ordered from lowest to highest for calibration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
@@ -144,7 +144,7 @@ pub struct PeerInput {
 pub struct Review {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
-    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["performance-review"])))]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["performance-review-cycle"])))]
     pub cycle: PathRef,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["person"])))]
     pub person: PathRef,

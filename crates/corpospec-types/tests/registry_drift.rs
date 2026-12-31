@@ -311,13 +311,13 @@ const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
     ("fx", &[]),
     ("subledger", &[]),
     ("skill_framework", &[]),
+    ("performance_review", &[]),
     // multi-doc files with one root + one embedded secondary
     ("benefit_plan", &["BenefitEnrollment"]),
     ("debt", &["Covenant"]),
     ("leave", &["LeavePolicy"]),
     ("onboarding_plan", &["OnboardingExecution"]),
     ("payslip", &["PayrollRun"]),
-    ("performance_review", &["ReviewCycle"]),
     ("share_register", &["ShareCertificate"]),
     ("training_module", &["TrainingCompletion"]),
     ("works_council", &["WorksCouncilConsultation"]),
@@ -356,6 +356,17 @@ const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
         &["JurisdictionProfileGb", "JurisdictionProfileUs"],
     ),
     ("legal", &["AgeGate"]),
+    // Server configuration sections are owned by the mcp-server document.
+    (
+        "mcp_tool",
+        &[
+            "McpDeployment",
+            "McpAuthentication",
+            "McpRateLimits",
+            "McpAuditLogging",
+            "McpObservability",
+        ],
+    ),
     (
         "market",
         &[

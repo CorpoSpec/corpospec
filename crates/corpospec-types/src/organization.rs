@@ -204,6 +204,10 @@ pub struct CashAccount {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["bank-account"])))]
     pub registry: Option<PathRef>,
+    /// Key of the referenced registry account. Legacy imports can omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 128)))]
+    pub account_key: Option<String>,
     #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 160)))]
     pub name: String,
     pub currency: IsoCurrency,

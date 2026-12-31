@@ -1,15 +1,9 @@
 //! Journal entries — the atomic posting unit
 //!
-//! Append-only. Double-entry invariant (Σ debits = Σ credits per currency
-//! leg) enforced by `AccountingJournalEntry::is_balanced()`. Content-hashed for
-//! tamper detection. Git-anchored via `git_commit_sha`. Corrections post
-//! as reversing entries with `reversal_of: PathRef`; existing entries are
-//! never edited after status: posted. GoBD §239 / Vollständigkeit /
-//! Richtigkeit / Zeitgerechtheit / Ordnung / Unveränderbarkeit /
-//! Nachvollziehbarkeit / Nachprüfbarkeit all enforced jointly with
-//! validator rules.
-
-use std::collections::HashMap;
+//! Debits and credits are in one posting currency. Optional native amounts
+//! preserve the transaction currency and exchange rate on each line. Post
+//! corrections as reversing entries linked through reversal_of. An embedded
+//! digest can detect drift, while a trusted history is needed to prove origin.
 
 use serde::{Deserialize, Serialize};
 
@@ -119,12 +113,13 @@ impl Dimension {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct JournalLine {
-    /// PathRef into a CoA account record. By convention this is a fully-
-    /// qualified `financials/chart-of-accounts/<entity>-<basis>#<code>`
-    /// reference; the validator resolves `#<code>` against the CoA
-    /// `accounts[]`.
+    /// Path to the chart of accounts document. Select a row with account_code.
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["coa"])))]
     pub account: PathRef,
+    /// Exact chart code including leading zeroes. Unkeyed imports cannot establish a ledger tie-out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 128)))]
+    pub account_code: Option<String>,
     /// Debit amount in the entry currency. Mutually exclusive with
     /// `credit`. Stored as a positive float; negative values are
     /// rejected by the validator.
@@ -232,8 +227,8 @@ pub struct AccountingJournalEntry {
     pub reversal_of: Option<PathRef>,
     /// Lifecycle status.
     pub status: JournalStatus,
-    /// SHA-256 of canonicalised payload (excluding this field). The
-    /// validator recomputes on every read for tamper detection.
+    /// Digest of the sorted JSON payload excluding this field.
+    /// Compute with corpospec content-hash and check with validate.
     pub content_hash: String,
     /// Git commit SHA recorded by a pre-commit hook.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -244,29 +239,18 @@ pub struct AccountingJournalEntry {
 }
 
 impl AccountingJournalEntry {
-    /// Double-entry invariant: Σ debits = Σ credits per currency leg.
-    ///
-    /// Returns true if the entry balances within a 0.005 tolerance
-    /// (sub-cent rounding allowed). Per-currency aggregation uses
-    /// `original_currency` when set on the line, falling back to entry
-    /// `currency` otherwise.
+    /// Approximate check of the posting currency, including foreign legs.
+    /// Use the validator for exact decimal and exchange-rate checks.
     pub fn is_balanced(&self) -> bool {
-        let mut totals: HashMap<String, (f64, f64)> = HashMap::new();
-        for line in &self.lines {
-            let currency = line
-                .original_currency
-                .as_ref()
-                .map(|c| c.0.clone())
-                .unwrap_or_else(|| self.currency.0.clone());
-            let entry = totals.entry(currency).or_insert((0.0, 0.0));
-            if let Some(d) = line.debit {
-                entry.0 += d;
-            }
-            if let Some(c) = line.credit {
-                entry.1 += c;
-            }
-        }
-        totals.values().all(|(d, c)| (d - c).abs() < 0.005)
+        self.lines.len() >= 2
+            && self.every_line_has_valid_side()
+            && self
+                .lines
+                .iter()
+                .filter_map(JournalLine::signed_amount)
+                .sum::<f64>()
+                .abs()
+                < 0.005
     }
 
     /// Whether every line carries exactly one of debit/credit.
@@ -279,29 +263,14 @@ impl AccountingJournalEntry {
         matches!(self.status, JournalStatus::Posted | JournalStatus::Reversed)
     }
 
-    /// Sum of debits in the entry's primary currency only (does not
-    /// convert multi-currency entries).
+    /// Debits after conversion to the entry currency.
     pub fn total_debits_primary(&self) -> f64 {
-        self.lines
-            .iter()
-            .filter(|l| {
-                l.original_currency.is_none()
-                    || l.original_currency.as_ref().map(|c| &c.0) == Some(&self.currency.0)
-            })
-            .filter_map(|l| l.debit)
-            .sum()
+        self.lines.iter().filter_map(|l| l.debit).sum()
     }
 
-    /// Sum of credits in the entry's primary currency only.
+    /// Credits after conversion to the entry currency.
     pub fn total_credits_primary(&self) -> f64 {
-        self.lines
-            .iter()
-            .filter(|l| {
-                l.original_currency.is_none()
-                    || l.original_currency.as_ref().map(|c| &c.0) == Some(&self.currency.0)
-            })
-            .filter_map(|l| l.credit)
-            .sum()
+        self.lines.iter().filter_map(|l| l.credit).sum()
     }
 }
 
@@ -321,9 +290,8 @@ mod tests {
             description: "Notary + Handelsregister fee — GmbH formation".into(),
             lines: vec![
                 JournalLine {
-                    account: PathRef(
-                        "financials/chart-of-accounts/sample-entity-skr04#2200".into(),
-                    ),
+                    account: PathRef("financials/chart-of-accounts".into()),
+                    account_code: Some("2200".into()),
                     debit: Some(480.00),
                     credit: None,
                     original_currency: None,
@@ -333,9 +301,8 @@ mod tests {
                     description: None,
                 },
                 JournalLine {
-                    account: PathRef(
-                        "financials/chart-of-accounts/sample-entity-skr04#1200".into(),
-                    ),
+                    account: PathRef("financials/chart-of-accounts".into()),
+                    account_code: Some("1200".into()),
                     debit: None,
                     credit: Some(480.00),
                     original_currency: None,
@@ -377,12 +344,26 @@ mod tests {
     }
 
     #[test]
+    fn foreign_exchange_balances_in_the_currency_of_the_entry() {
+        let mut e = sample_entry();
+        e.lines[0].original_currency = Some(IsoCurrency("USD".into()));
+        e.lines[0].original_amount = Some(600.0);
+        e.lines[0].fx_rate = Some(0.8);
+        assert!(e.is_balanced());
+        assert_eq!(e.total_debits_primary(), 480.0);
+        assert_eq!(e.total_credits_primary(), 480.0);
+        e.lines.clear();
+        assert!(!e.is_balanced());
+    }
+
+    #[test]
     fn is_balanced_per_currency_leg() {
         // Mix two currencies: EUR debit / EUR credit balance,
         // USD debit / USD credit balance. Should be balanced.
         let mut e = sample_entry();
         e.lines.push(JournalLine {
-            account: PathRef("financials/chart-of-accounts/sample-entity-skr04#1230".into()),
+            account: PathRef("financials/chart-of-accounts".into()),
+            account_code: Some("1230".into()),
             debit: Some(100.00),
             credit: None,
             original_currency: Some(IsoCurrency("USD".into())),
@@ -392,7 +373,8 @@ mod tests {
             description: None,
         });
         e.lines.push(JournalLine {
-            account: PathRef("financials/chart-of-accounts/sample-entity-skr04#1500".into()),
+            account: PathRef("financials/chart-of-accounts".into()),
+            account_code: Some("1500".into()),
             debit: None,
             credit: Some(100.00),
             original_currency: Some(IsoCurrency("USD".into())),
@@ -407,7 +389,8 @@ mod tests {
     #[test]
     fn line_has_valid_side_true_when_exactly_one() {
         let line = JournalLine {
-            account: PathRef("financials/chart-of-accounts/sample-entity-skr04#1200".into()),
+            account: PathRef("financials/chart-of-accounts".into()),
+            account_code: Some("1200".into()),
             debit: Some(100.0),
             credit: None,
             original_currency: None,
@@ -424,7 +407,8 @@ mod tests {
     #[test]
     fn line_has_valid_side_false_when_both_set() {
         let line = JournalLine {
-            account: PathRef("financials/chart-of-accounts/sample-entity-skr04#1200".into()),
+            account: PathRef("financials/chart-of-accounts".into()),
+            account_code: Some("1200".into()),
             debit: Some(100.0),
             credit: Some(100.0),
             original_currency: None,
@@ -439,7 +423,8 @@ mod tests {
     #[test]
     fn line_has_valid_side_false_when_neither_set() {
         let line = JournalLine {
-            account: PathRef("financials/chart-of-accounts/sample-entity-skr04#1200".into()),
+            account: PathRef("financials/chart-of-accounts".into()),
+            account_code: Some("1200".into()),
             debit: None,
             credit: None,
             original_currency: None,
@@ -454,7 +439,8 @@ mod tests {
     #[test]
     fn signed_amount_returns_positive_for_debit() {
         let line = JournalLine {
-            account: PathRef("financials/chart-of-accounts/sample-entity-skr04#1200".into()),
+            account: PathRef("financials/chart-of-accounts".into()),
+            account_code: Some("1200".into()),
             debit: Some(100.0),
             credit: None,
             original_currency: None,
@@ -469,7 +455,8 @@ mod tests {
     #[test]
     fn signed_amount_returns_negative_for_credit() {
         let line = JournalLine {
-            account: PathRef("financials/chart-of-accounts/sample-entity-skr04#1200".into()),
+            account: PathRef("financials/chart-of-accounts".into()),
+            account_code: Some("1200".into()),
             debit: None,
             credit: Some(100.0),
             original_currency: None,

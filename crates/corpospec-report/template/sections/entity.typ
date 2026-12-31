@@ -1,5 +1,6 @@
 // Entity & Legal Structure section
 #import "../theme.typ": *
+#import "cap-table.typ": holder-label, direct-shareholders, share-class-label, share-authorization
 
 #let render-entity() = {
   let entities = data.at("entities", default: ())
@@ -197,9 +198,9 @@
           if amt < 0.01 and amt > 0 { prefix + str(amt) } else { fmt-currency(amt, currency: cur) }
         } else { "--" }
         (
-          text(size: 9pt, sc.at("name", default: "")),
+          share-class-label(sc),
           text(size: 9pt, sc.at("type", default: "")),
-          text(size: 9pt, fmt-number(sc.at("authorized_shares", default: 0))),
+          share-authorization(sc),
           text(size: 9pt, pv-str),
           text(size: 9pt, str(sc.at("votes_per_share", default: "--"))),
           status-badge(sc.at("status", default: "")),
@@ -254,6 +255,8 @@
     }
   }
 
+  direct-shareholders(equity)
+
   if stakeholders.len() > 0 {
     v(12pt)
     subsection-heading("Stakeholders")
@@ -264,7 +267,7 @@
       stroke: 0.5pt + rgb(color-mist),
       fill: (_, y) => if y == 0 { rgb(color-ghost) } else { none },
       table.header(
-        text(weight: 600, size: 8pt, "PERSON"),
+        text(weight: 600, size: 8pt, "HOLDER"),
         text(weight: 600, size: 8pt, "TYPE"),
         text(weight: 600, size: 8pt, "HOLDINGS"),
         text(weight: 600, size: 8pt, "STATUS"),
@@ -274,7 +277,7 @@
         let total = holdings.fold(0, (acc, h) => acc + int(h.at("quantity", default: 0)))
         let classes = holdings.map(h => h.at("stock_class", default: "")).filter(c => c != "")
         (
-          pathref(sh.at("person", default: "")),
+          holder-label(sh),
           text(size: 9pt, sh.at("type", default: "")),
           {
             text(size: 9pt, fmt-number(total) + " shares")
@@ -307,7 +310,7 @@
           breakable: true,
           {
             text(size: 9pt, weight: 600, "Stakeholder: ")
-            pathref(sh.at("person", default: ""))
+            holder-label(sh)
             v(4pt)
 
             // Stock holdings with acquisition and vesting details

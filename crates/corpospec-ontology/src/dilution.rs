@@ -181,7 +181,9 @@ impl DilutionScenario {
         let investor_pct = new_investor_shares as f64 / total_shares as f64 * 100.0;
         let pool_pct =
             (self.option_pool_shares + new_pool_shares) as f64 / total_shares as f64 * 100.0;
-        let other_pct = 100.0 - founder_pct - investor_pct - pool_pct;
+        // Compute the residual in whole shares. Subtracting rounded
+        // percentages can create a phantom shareholder in a one-owner firm.
+        let other_shares = self.total_outstanding - self.founder_shares - self.option_pool_shares;
 
         Ok(DilutionResult {
             price_per_share,
@@ -192,7 +194,7 @@ impl DilutionScenario {
             founder_ownership_pct: founder_pct,
             investor_ownership_pct: investor_pct,
             option_pool_pct: pool_pct,
-            other_pct: other_pct.max(0.0),
+            other_pct: other_shares as f64 / total_shares as f64 * 100.0,
         })
     }
 }

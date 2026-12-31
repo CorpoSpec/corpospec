@@ -27,7 +27,7 @@ const AREAS: &[(&str, &str, &str)] = &[
     (
         "staff",
         "Recruit, equip and develop a team",
-        "org-structure person role job-requisition employment-contract onboarding-plan skill skill-profile training-module career-ladder compensation-history benefit-plan leave engagement-survey pay-equity-audit payslip performance-review works-council statutory-contribution year-end-form work-assignment payroll-batch leave-policy",
+        "org-structure person role job-requisition employment-contract onboarding-plan skill skill-profile training-module career-ladder compensation-history benefit-plan leave engagement-survey pay-equity-audit payslip performance-review performance-review-cycle works-council statutory-contribution year-end-form work-assignment payroll-batch leave-policy",
     ),
     (
         "design",
@@ -47,7 +47,7 @@ const AREAS: &[(&str, &str, &str)] = &[
     (
         "deliver",
         "Operate, release and support services",
-        "api-endpoint integration mcp-tool feature-flag change-request release-record service-catalog-entry runbook process-map sop knowledge-artefact vendor vendor-risk-assessment knowledge-term location execution stock-movement integration-binding integration-run",
+        "api-endpoint integration mcp-server mcp-tool feature-flag change-request release-record service-catalog-entry runbook process-map sop knowledge-artefact vendor vendor-risk-assessment knowledge-term location execution stock-movement integration-binding integration-run",
     ),
     (
         "collect",

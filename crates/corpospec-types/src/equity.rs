@@ -322,17 +322,33 @@ pub struct ConvertibleInstrument {
     pub date: Option<IsoDate>,
 }
 
-/// Equity stakeholder record aligned with OCF stakeholder schema.
+#[cfg(feature = "schema")]
+fn stakeholder_identity(schema: &mut schemars::Schema) {
+    let identities = ["person", "organization", "organization_name"].map(|field| {
+        serde_json::json!({"required": [field], "properties": {(field): {"type":"string","pattern":"\\S"}}})
+    });
+    schema.insert("oneOf".to_owned(), serde_json::json!(identities));
+}
+
+/// A holding belongs to one person, a local organization, or an outside
+/// institution identified by this stakeholder's ID.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]
+#[cfg_attr(feature = "schema", schemars(deny_unknown_fields, transform = stakeholder_identity))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct Stakeholder {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["person"])))]
-    pub person: PathRef,
+    pub person: Option<PathRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["entity", "investment-vehicle"])))]
+    pub organization: Option<PathRef>,
+    /// Display name only. Never match institutions by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organization_name: Option<String>,
     #[serde(rename = "type")]
     pub stakeholder_type: StakeholderType,
     pub relationship_status: RelationshipStatus,
@@ -389,11 +405,18 @@ pub enum AntiDilution {
 pub struct StockClass {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
+    /// Issuer of this class. Legacy single-issuer records may omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["entity"])))]
+    pub entity: Option<PathRef>,
     pub name: String,
     #[serde(rename = "type")]
     pub stock_type: StockType,
     #[cfg_attr(feature = "schema", schemars(range(min = 0)))]
     pub authorized_shares: i64,
+    /// Authorized units committed to a plan or other reserve, still unissued.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserved_shares: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub par_value: Option<MonetaryAmount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

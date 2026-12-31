@@ -81,9 +81,11 @@ pub struct Brand {
     /// record (mission, values, archetype, positioning, narrative).
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["brand-foundation"])))]
     pub foundation_ref: PathRef,
-    /// Which Products this brand covers. Inverse of `Product.brand_id`.
-    /// The validator (L4-BRAND-3 from BDR 0065 §9) enforces bidirectional
-    /// consistency.
+    /// Editorial voice for products under this brand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["brand-voice"])))]
+    pub voice_ref: Option<PathRef>,
+    /// Products using this brand. A product can carry multiple brands.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
     pub applies_to_products: Vec<PathRef>,
@@ -142,6 +144,7 @@ mod tests {
             parent_brand_id: None,
             architecture_role: BrandArchitectureRole::Master,
             foundation_ref: PathRef("brand/foundations/demo".into()),
+            voice_ref: None,
             applies_to_products: vec![PathRef("product/portfolio/demo".into())],
             applies_to_markets: vec![
                 IsoCountry("DE".into()),

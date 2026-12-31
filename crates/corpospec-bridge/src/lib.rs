@@ -2,8 +2,11 @@ use std::path::Path;
 
 use corpospec_ontology::*;
 use corpospec_types::aggregate::CompanyData;
-use corpospec_types::equity::StakeholderType;
-use corpospec_types::{aggregate::EquityData, common::StatusActive};
+mod capitalization;
+pub use capitalization::{
+    CapTable, ShareCount, cap_table, cap_table_for, cap_tables, resolve_equity_refs,
+    visit_equity_refs,
+};
 
 pub mod consistency;
 pub mod error;
@@ -37,92 +40,9 @@ pub fn baseline_to_runway(baseline: &FinancialBaseline) -> RunwayProjection {
 
 /// Extract DilutionScenario from equity data.
 ///
-/// Sums authorized_shares across stock_classes, outstanding from stakeholder holdings.
+/// Requires a single issuing entity with reconcilable holdings.
 pub fn extract_dilution_scenario(data: &CompanyData) -> Result<DilutionScenario> {
     Ok(cap_table(&data.equity)?.scenario)
-}
-
-#[derive(Default, Debug)]
-pub struct ShareCount {
-    pub issued: u64,
-    pub authorized: u64,
-}
-
-pub struct CapTable<'a> {
-    pub classes: std::collections::BTreeMap<&'a str, ShareCount>,
-    pub scenario: DilutionScenario,
-    pub currency: Option<&'a str>,
-}
-
-/// Count issued shares by class. Options and convertibles are not issued stock.
-pub fn cap_table(equity: &EquityData) -> Result<CapTable<'_>> {
-    use BridgeError::InvalidData;
-    let mut classes = std::collections::BTreeMap::new();
-    let mut scenario = DilutionScenario {
-        total_authorized: 0,
-        total_outstanding: 0,
-        founder_shares: 0,
-        option_pool_shares: 0,
-    };
-    let mut currency = None;
-    let invalid = || InvalidData("Share counts must be nonnegative and fit in a 64-bit total.");
-    for class in equity
-        .stock_classes
-        .iter()
-        .filter(|c| c.status == StatusActive::Active)
-    {
-        let authorized = u64::try_from(class.authorized_shares).map_err(|_| invalid())?;
-        if classes
-            .insert(
-                class.id.0.as_str(),
-                ShareCount {
-                    issued: 0,
-                    authorized,
-                },
-            )
-            .is_some()
-        {
-            return Err(InvalidData("Duplicate active stock class."));
-        }
-        scenario.total_authorized = scenario
-            .total_authorized
-            .checked_add(authorized)
-            .ok_or_else(invalid)?;
-        if let Some(value) = &class.par_value {
-            let code = value.currency.0.as_str();
-            if code.len() != 3
-                || !code.bytes().all(|b| b.is_ascii_uppercase())
-                || currency.replace(code).is_some_and(|other| other != code)
-            {
-                return Err(InvalidData(
-                    "Use a single three-letter currency for class par values.",
-                ));
-            }
-        }
-    }
-    for holder in &equity.stakeholders {
-        for holding in &holder.stock_holdings {
-            let class = classes
-                .get_mut(holding.stock_class.0.as_str())
-                .ok_or(InvalidData(
-                    "Each stock holding needs a matching active stock class.",
-                ))?;
-            let n = u64::try_from(holding.quantity).map_err(|_| invalid())?;
-            scenario.total_outstanding = scenario
-                .total_outstanding
-                .checked_add(n)
-                .ok_or_else(invalid)?;
-            class.issued += n;
-            if holder.stakeholder_type == StakeholderType::Founder {
-                scenario.founder_shares += n;
-            }
-        }
-    }
-    Ok(CapTable {
-        classes,
-        scenario,
-        currency,
-    })
 }
 
 pub fn today() -> String {
@@ -136,7 +56,7 @@ pub fn aggregate_consistency(data: &CompanyData) -> ConsistencyData {
     let payroll_headcount = None;
     let table = cap_table(&data.equity)
         .ok()
-        .filter(|table| !table.classes.is_empty() && !data.equity.stakeholders.is_empty());
+        .filter(|table| table.has_positions);
 
     let defined_metrics: Vec<String> = data.metrics.iter().map(|m| m.id.0.clone()).collect();
 
@@ -265,6 +185,8 @@ mod tests {
             jurisdiction: JurisdictionData { de: None },
             equity: EquityData {
                 stock_classes: vec![StockClass {
+                    entity: None,
+                    reserved_shares: None,
                     id: PathRef("entity/equity/stock-classes/common-a".to_string()),
                     name: "Common A".to_string(),
                     stock_type: StockType::Common,
@@ -281,7 +203,9 @@ mod tests {
                 }],
                 stakeholders: vec![Stakeholder {
                     id: PathRef("entity/equity/stakeholders/founder".to_string()),
-                    person: PathRef("people/team/founder".to_string()),
+                    person: Some(PathRef("people/team/founder".to_string())),
+                    organization: None,
+                    organization_name: None,
                     stakeholder_type: StakeholderType::Founder,
                     relationship_status: RelationshipStatus::Active,
                     stock_holdings: vec![StockHolding {
@@ -294,6 +218,7 @@ mod tests {
                     convertibles: vec![],
                     custom: None,
                 }],
+                ..Default::default()
             },
             financials: FinancialsData {
                 models: vec![FinancialModel {

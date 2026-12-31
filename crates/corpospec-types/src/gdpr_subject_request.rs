@@ -1,17 +1,25 @@
 //! GDPR data-subject request register
 //!
-//! Captures requests under Art. 15 (access), Art. 16 (rectification),
-//! Art. 17 (erasure / RTBF), Art. 18 (restriction), Art. 19
-//! (notification duty), Art. 20 (portability), Art. 21 (objection),
-//! Art. 22 (automated-decision opt-out). Response deadline is **1
-//! month** from receipt (Art. 12(3)); extendable by **2 months** for
-//! complex / numerous requests. Refusals require reasoned response and
-//! must reference Art. 12(5) (manifestly unfounded / excessive) or
-//! Art. 23 derogations.
+//! Tracks receipt, identity checks, processing scope, the recorded deadline
+//! and the actual response. The operator supplies the applicable date and
+//! any extension. Timing checks do not determine the legal basis of a decision.
 
 use serde::{Deserialize, Serialize};
 
 use crate::common::*;
+use crate::security_incident::days_from_iso_date;
+
+/// Comparison of dated evidence with a recorded deadline. Unknown covers
+/// missing evidence and intervals whose order or duration cannot be established.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum DeadlineStatus {
+    Met,
+    Missed,
+    Unknown,
+}
 
 /// Request type per GDPR article.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -82,6 +90,10 @@ pub struct RequestOutcome {
     pub status: SubjectRequestStatus,
     /// Free-form narrative.
     pub narrative: String,
+    /// Actual response delivery date. Pair with response_ref for a dated decision.
+    /// Legacy files without a date have unknown delivery timing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub responded_on: Option<IsoDate>,
     /// PathRef to the response artefact (export ZIP, redacted log,
     /// confirmation letter).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -155,24 +167,53 @@ impl GdprSubjectRequest {
         )
     }
 
-    /// Whether the response was delivered on or before the deadline.
-    pub fn met_deadline(&self) -> bool {
+    /// Compare the evidenced delivery day with this request's stated deadline.
+    /// A response reference identifies the source. Its contents are not verified here.
+    pub fn deadline_status(&self) -> DeadlineStatus {
         let Some(outcome) = &self.outcome else {
-            return false;
+            return DeadlineStatus::Unknown;
         };
-        let Some(response_date) = outcome
-            .response_ref
-            .is_some()
-            .then(|| self.received_at.clone())
-        else {
-            return false;
+        if !matches!(
+            outcome.status,
+            SubjectRequestStatus::Fulfilled
+                | SubjectRequestStatus::PartiallyFulfilled
+                | SubjectRequestStatus::Refused
+                | SubjectRequestStatus::Closed
+        ) || (self.status != SubjectRequestStatus::Closed && self.status != outcome.status)
+            || outcome
+                .response_ref
+                .as_ref()
+                .is_none_or(|r| r.0.trim().is_empty())
+        {
+            return DeadlineStatus::Unknown;
+        }
+        let day = |date: &IsoDate| days_from_iso_date(&date.0);
+        let (Some(received), Some(response), Some(due)) = (
+            day(&self.received_at),
+            outcome.responded_on.as_ref().and_then(day),
+            day(&self.deadline),
+        ) else {
+            return DeadlineStatus::Unknown;
         };
-        // Heuristic: response_ref existence + closed-status status.
-        let _ = response_date;
-        self.is_closed()
-            && (self.identity_verified_at.is_none()
-                || self.identity_verified_at.as_ref().unwrap().0.as_str()
-                    <= self.deadline.0.as_str())
+        if due < received
+            || response < received
+            || day(&self.retention_until).is_none_or(|last| last < response)
+            || self
+                .identity_verified_at
+                .as_ref()
+                .is_some_and(|d| day(d).is_none_or(|n| n < received || n > response))
+        {
+            DeadlineStatus::Unknown
+        } else if response <= due {
+            DeadlineStatus::Met
+        } else {
+            DeadlineStatus::Missed
+        }
+    }
+
+    /// True only when the delivery record establishes timely response.
+    pub fn met_deadline(&self) -> bool {
+        self.deadline_status() == DeadlineStatus::Met
     }
 }
 
@@ -196,6 +237,7 @@ mod tests {
             outcome: Some(RequestOutcome {
                 status: SubjectRequestStatus::Fulfilled,
                 narrative: "Provided full access archive ZIP via secure portal".into(),
+                responded_on: Some(IsoDate("2026-06-01".into())),
                 response_ref: Some(PathRef("legal/gdpr/sar/2026-05-001-response.zip".into())),
                 refusal_grounds: None,
             }),
@@ -234,8 +276,45 @@ mod tests {
     }
 
     #[test]
-    fn met_deadline_when_verified_before_deadline() {
+    fn delivery_on_the_declared_deadline_is_on_time() {
         let r = sample_request();
+        assert_eq!(r.deadline_status(), DeadlineStatus::Met);
         assert!(r.met_deadline());
+    }
+
+    #[test]
+    fn verification_and_a_file_are_not_a_delivery_date() {
+        let mut r = sample_request();
+        r.outcome.as_mut().unwrap().responded_on = None;
+        let json = serde_json::to_value(&r).unwrap();
+        assert!(json["outcome"].get("responded_on").is_none());
+        let mut old: GdprSubjectRequest = serde_json::from_value(json).unwrap();
+        assert_eq!(old.deadline_status(), DeadlineStatus::Unknown);
+        assert!(!old.met_deadline());
+        old.outcome.as_mut().unwrap().responded_on = Some(IsoDate("2026-06-02".into()));
+        assert_eq!(old.deadline_status(), DeadlineStatus::Missed);
+        assert!(!old.met_deadline());
+        old.outcome.as_mut().unwrap().response_ref = None;
+        assert_eq!(old.deadline_status(), DeadlineStatus::Unknown);
+    }
+
+    #[test]
+    fn contradictory_or_impossible_delivery_is_unknown() {
+        for date in [
+            "2026-02-29",
+            "2026-04-30",
+            "2026-05-01",
+            "2026-5-7",
+            "invalid",
+        ] {
+            let mut r = sample_request();
+            r.outcome.as_mut().unwrap().responded_on = Some(IsoDate(date.into()));
+            assert_eq!(r.deadline_status(), DeadlineStatus::Unknown, "{date}");
+        }
+        let mut r = sample_request();
+        r.outcome.as_mut().unwrap().status = SubjectRequestStatus::Refused;
+        assert_eq!(r.deadline_status(), DeadlineStatus::Unknown);
+        r.status = SubjectRequestStatus::InProgress;
+        assert!(!r.met_deadline());
     }
 }

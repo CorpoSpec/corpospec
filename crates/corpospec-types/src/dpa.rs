@@ -75,6 +75,11 @@ pub struct DataProcessingAgreement {
     /// PathRef to controller entity.
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["entity"])))]
     pub controller: PathRef,
+    /// Processor that delegates this work to a downstream supplier. Omit on
+    /// a direct agreement. The controller remains the originating entity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature="schema",schemars(extend("x-corpospec-ref" = ["vendor"])))]
+    pub delegating_processor: Option<PathRef>,
     /// Name of processor (counterparty).
     pub processor_name: String,
     pub processor_jurisdiction: IsoCountry,
@@ -131,11 +136,17 @@ impl DataProcessingAgreement {
         )
     }
 
-    /// Whether all sub-processors have flow-down DPAs in place.
+    /// Checks for distinct flow-down references. Resolving each agreement
+    /// and matching the parties is a repository validation step.
     pub fn subprocessors_covered(&self) -> bool {
-        self.subprocessors
-            .iter()
-            .all(|s| s.flow_down_dpa_ref.is_some())
+        let mut agreements = std::collections::HashSet::new();
+        (self.subprocessors.is_empty()
+            || self.subprocessor_authorisation != SubprocessorAuthorisation::None)
+            && self.subprocessors.iter().all(|s| {
+                s.flow_down_dpa_ref.as_ref().is_some_and(|r| {
+                    !r.0.trim().is_empty() && *r != self.id && agreements.insert(&r.0)
+                })
+            })
     }
 }
 
@@ -147,6 +158,7 @@ mod tests {
         DataProcessingAgreement {
             id: PathRef("legal/contracts/dpas/provider-a-2026".into()),
             controller: PathRef("entity/sample-entity".into()),
+            delegating_processor: None,
             processor_name: "Example Services, Inc.".into(),
             processor_jurisdiction: IsoCountry("US".into()),
             subject_matter: "LLM inference for Editor product".into(),
@@ -194,6 +206,16 @@ mod tests {
     fn subprocessors_uncovered_when_missing_flowdown() {
         let mut d = sample_dpa();
         d.subprocessors[0].flow_down_dpa_ref = None;
+        assert!(!d.subprocessors_covered());
+    }
+
+    #[test]
+    fn delegating_agreement_cannot_supply_its_own_flow_down() {
+        let mut d = sample_dpa();
+        d.subprocessors.push(d.subprocessors[0].clone());
+        assert!(!d.subprocessors_covered());
+        d.subprocessors.pop();
+        d.subprocessors[0].flow_down_dpa_ref = Some(d.id.clone());
         assert!(!d.subprocessors_covered());
     }
 }

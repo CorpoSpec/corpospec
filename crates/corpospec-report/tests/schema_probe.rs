@@ -69,15 +69,34 @@ fn witnesses(root: &Value, schema: &Value, depth: u8) -> Vec<Value> {
             let mut other = schema.clone();
             other.as_object_mut().unwrap().remove("properties");
             let variants = child(&other);
+            // Branches can constrain existing optional fields. Retain the
+            // original witness (e.g. a valid PathRef) for the selected key
+            // and omit competing selectors to satisfy exactly one branch.
+            let selectors: BTreeSet<_> = other["oneOf"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|case| case["required"].as_array().into_iter().flatten())
+                .filter_map(Value::as_str)
+                .filter(|key| props.contains_key(*key))
+                .collect();
+            let selectors = &selectors;
             return docs
                 .into_iter()
                 .flat_map(|doc| {
                     variants.iter().map(move |variant| {
                         let mut merged = doc.clone();
-                        merged
-                            .as_object_mut()
-                            .unwrap()
-                            .extend(variant.as_object().unwrap().clone());
+                        let map = merged.as_object_mut().unwrap();
+                        for &selector in selectors {
+                            if variant.get(selector).is_none() {
+                                map.remove(selector);
+                            }
+                        }
+                        for (name, value) in variant.as_object().unwrap() {
+                            if !selectors.contains(name.as_str()) {
+                                map.insert(name.clone(), value.clone());
+                            }
+                        }
                         merged
                     })
                 })
@@ -147,8 +166,8 @@ fn every_canonical_field_has_schema_valid_inventory_evidence() {
             (slug.clone(), schema)
         })
         .collect::<std::collections::HashMap<_, _>>();
-    assert_eq!(canonical.len(), 191);
-    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4614);
+    assert_eq!(canonical.len(), 193);
+    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4678);
     let mut batches: Vec<Vec<(PathBuf, Value)>> = vec![];
     for root in published_roots() {
         let schema = &schemas[root.slug];

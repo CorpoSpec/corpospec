@@ -106,16 +106,40 @@ flagged with a `null` percentage.
 
 Use a positive pre-money valuation and a nonnegative investment in one currency.
 The report assumes the currency of class par values when available. It counts
-issued holdings in active classes and excludes options, convertibles and unissued
-reserves. The additional pool defaults to zero. Enter 10 for 10% of post-round
+outstanding holdings in active classes and excludes treasury stock, existing
+options, convertibles and unissued reserves. The additional pool defaults to
+zero. Enter 10 for 10% of post-round
 shares, with allowed values from 0 to below 100. Share counts round to whole shares.
 
-Check `overissued_classes` alongside the aggregate `additional_authorization_needed`.
+Use `--entity` with the issuer's declared ID to select one table in a group.
+The default requires a single issuer. To inspect the two example businesses, run
+
+```sh
+corpospec dilution . --corpospec-dir examples/roastery --investment 10 --pre-money 100
+corpospec dilution . --corpospec-dir examples/acme --entity entity/acme-corp --investment 100000 --pre-money 1000000 --format json
+```
+
+Roastery has 100 issued membership units. An investment of 10 at a pre-money
+valuation of 100 would add 10. Its direct shareholder would hold 100 of 110 units.
+
+Subtract `treasury_shares` from `issued_shares` to obtain `outstanding_shares`,
+the denominator for the pre-round price. `treasury_by_class` identifies where
+the issuer holds stock. Those units still count against class authorization.
+A parent company's investment in its subsidiary counts as outstanding.
+
+Check `overissued_classes` and `existing_authorization_deficit` separately.
+The latter accounts for shares already reserved within each class.
+For planning, `additional_authorization_needed` assumes the proposed investor
+shares and any additional pool each need separate authorization. It adds
+those quantities to the existing class shortfalls. Unused capacity in one
+class cannot settle another class's shortfall.
 ACME's [Common A](../../examples/acme/entity/equity/stock-classes/common-a.yaml)
 authorizes 10 million shares. The [stakeholder records](../../examples/acme/entity/equity/stakeholders)
 list 6 million for Alex Chen, 4 million for Sarah Kim and 250,000 for Jordan Park.
 This leaves a 250,000-share discrepancy in the example. The report cannot determine
-which record needs correction.
+which record needs correction. This scenario needs 1,325,000 investor shares
+plus the 250,000 existing shortfall. See the [capitalization evidence review](../corpospec-bridge/CAPITALIZATION.md)
+for the separate historical register and unresolved financing conflicts.
 
 ## Consistency and compliance
 
