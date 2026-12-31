@@ -21,8 +21,12 @@ For a focused check use `cargo test --locked -p <crate>`.
 
 ### Replay the website examples
 
-Use the exported company directories from a reviewed site checkout. With no
-override, each test uses the copies in this repository. Run from the root.
+Use the exported company directories from a reviewed site checkout. Set
+`CORPOSPEC_EXAMPLES_ROOT` to their absolute parent directory. Measurement
+plans, transition overlays and other scenarios always come from this
+workspace's `examples/flows/`. Without an override the tests also use the
+local company records. CI exercises a company-only export during the
+`--features schema` test pass. Run from the workspace root.
 
 ```sh
 export CORPOSPEC_EXAMPLES_ROOT="$(cd ../corpospec.com/content/examples && pwd)"
@@ -39,7 +43,7 @@ python3 scripts/check_population.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_relay.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_measures.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 cargo test --locked -p corpospec-tui --test terminal
-cargo test --locked -p corpospec-cli --test close
+cargo test --locked -p corpospec-cli --test close --test transition
 ```
 
 After building the site with the same version and examples, add

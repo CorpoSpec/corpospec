@@ -14,11 +14,14 @@ mod operational;
 const EXIT: &str = "entity/lifecycle/studio-exit.yaml";
 const CORRECTION: &str = "entity/lifecycle/studio-correction.yaml";
 
-fn examples() -> PathBuf {
-    std::env::var_os("CORPOSPEC_EXAMPLES_ROOT").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples"),
-        PathBuf::from,
-    )
+fn workspace_examples() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+}
+
+fn company(name: &str) -> PathBuf {
+    std::env::var_os("CORPOSPEC_EXAMPLES_ROOT")
+        .map_or_else(workspace_examples, PathBuf::from)
+        .join(name)
 }
 
 fn copy(source: &Path, dest: &Path) {
@@ -40,8 +43,10 @@ fn studio() -> TempDir {
 
 fn overlay(name: &str) -> TempDir {
     let temp = tempdir().unwrap();
-    copy(&examples().join(name), temp.path());
-    copy(&examples().join("flows/transition").join(name), temp.path());
+    copy(&company(name), temp.path());
+    // The overlay is a test scenario kept separate from exported company records.
+    let scenario = workspace_examples().join("flows/transition").join(name);
+    copy(&scenario, temp.path());
     temp
 }
 
@@ -133,9 +138,9 @@ fn late_corrections_and_independent_entities_have_separate_timelines() {
 
 #[test]
 fn never_guess_status_before_an_entry_or_without_a_recording_day() {
-    let company = examples().join("acme");
+    let acme = company("acme");
     let berlin = |day| {
-        let mut cmd = command(&company, day);
+        let mut cmd = command(&acme, day);
         cmd.args(["--entity", "entity/company-eu-gmbh"]);
         cmd
     };
@@ -148,7 +153,7 @@ fn never_guess_status_before_an_entry_or_without_a_recording_day() {
     );
     assert_eq!(later["entities"][0]["status"], "active");
     let parent = checked(
-        command(&company, "2026-01-01").args(["--entity", "entity/company"]),
+        command(&acme, "2026-01-01").args(["--entity", "entity/company"]),
         false,
     );
     assert!(parent["entities"][0]["status"].is_null());

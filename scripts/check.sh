@@ -12,10 +12,17 @@ cargo test --locked --workspace
 cargo test --locked -p corpospec-ontology --example dispatch
 cargo run --locked -p corpospec-ontology --example dispatch |
   cargo run --locked -p corpospec-cli -- flow compare - --format json >/dev/null
-cargo test --locked --workspace --features schema
-cargo test --locked --workspace --features server
 exports=$(mktemp -d)
 trap 'rm -rf "$exports"' EXIT
+# Exercise the website layout on an existing test pass. Export only company
+# directories, so a test that tries to read plans from the export will fail.
+mkdir "$exports/examples"
+for manifest in "${CORPOSPEC_EXAMPLES_ROOT:-examples}"/*/manifest.yaml; do
+  cp -R "${manifest%/*}" "$exports/examples/"
+done
+test ! -e "$exports/examples/flows"
+CORPOSPEC_EXAMPLES_ROOT="$exports/examples" cargo test --locked --workspace --features schema
+cargo test --locked --workspace --features server
 # Check the distributable archive as well as local builds. Every offline
 # report template is embedded during compilation from its source directory.
 (
