@@ -203,7 +203,7 @@ pub(crate) fn layer5_with_records(
         decisions.push((relative, fm));
     }
 
-    links::validate(&decisions, root, yaml, &mut errors);
+    links::validate(&decisions, root, yaml, &mut errors, &mut warnings);
     (errors, warnings)
 }
 
@@ -386,13 +386,22 @@ Outcome
                     "2025-01-02",
                     &format!("{field}: {list}"),
                 );
-                let (errors, _) = layer5_bdr_completeness(dir.path());
-                assert!(
-                    errors
-                        .iter()
-                        .any(|e| e.contains(field) && e.contains(reason)),
-                    "{field} {list}: {errors:?}"
-                );
+                let (errors, warnings) = layer5_bdr_completeness(dir.path());
+                if field == "related" && reason == "unresolved" {
+                    assert!(errors.is_empty(), "{errors:?}");
+                    assert!(
+                        warnings
+                            .iter()
+                            .any(|e| e.contains(field) && e.contains(reason))
+                    );
+                } else {
+                    assert!(
+                        errors
+                            .iter()
+                            .any(|e| e.contains(field) && e.contains(reason)),
+                        "{field} {list}: {errors:?}"
+                    );
+                }
             }
         }
     }

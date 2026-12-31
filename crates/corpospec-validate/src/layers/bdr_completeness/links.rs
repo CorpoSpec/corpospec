@@ -74,6 +74,7 @@ pub(super) fn validate(
     root: &Path,
     yaml: &[(PathBuf, Value)],
     errors: &mut Vec<String>,
+    warnings: &mut Vec<String>,
 ) {
     if records.is_empty() {
         return;
@@ -109,6 +110,15 @@ pub(super) fn validate(
                 }
                 if !local_name(raw) {
                     fail("must be a decision ID or a valid PathRef.");
+                    continue;
+                }
+                // Append-only histories can cite a background decision
+                // whose filename later changed. Never infer identity from
+                // a number. The strict link audit reports the broken edge.
+                if field == "related" && !names.contains_key(raw) {
+                    warnings.push(format!(
+                        "Layer 5: {file} related[{position}] is unresolved. Review the historical citation with report links --check."
+                    ));
                     continue;
                 }
                 let Some(&Some(target)) = names.get(raw) else {

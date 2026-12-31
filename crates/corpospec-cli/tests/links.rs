@@ -456,3 +456,26 @@ fn explorer_rejects_control_names_escapes_markup_and_never_replaces_files() {
     cli(dir.path()).arg("--html").arg(&html).assert().failure();
     assert_eq!(fs::read_to_string(html).unwrap(), "keep me");
 }
+
+#[test]
+fn the_strict_audit_rejects_missing_historical_citations_without_guessing_by_number() {
+    let dir = company();
+    let file = "governance/decisions/0001-heat-origin.md";
+    let doc = fs::read_to_string(examples().join("forge").join(file)).unwrap();
+    let old_name = "governance/decisions/0001-previous-name";
+    let doc = doc.replacen(
+        "risk_level:",
+        &format!("related: [{old_name}]\nrisk_level:"),
+        1,
+    );
+    write(&dir, file, doc);
+    let result = report(dir.path(), &["--check"], 1);
+    assert!(
+        result["boundaries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["field"] == "related[0]" && b["kind"] == "missing" && b["source"] == file),
+        "{result}"
+    );
+}

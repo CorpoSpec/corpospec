@@ -115,6 +115,10 @@ whether two sources were independently collected.
   brings together the SDK licence, product differentiation, mobile experience,
   processor review, partnership terms and documentation. Frontmatter links
   distinguish related decisions from a replacement of an earlier policy.
+  A missing background citation in `related` warns in layer 5 so an
+  append-only history can retain the original text. Run `report links --check`
+  to reject missing citations. An unknown predecessor in `supersedes` fails
+  validation. A matching decision number alone never establishes identity.
   The [pool decision](examples/acme/entity/equity/option-plans/2025-incentives.yaml)
   supplies a policy target. A grant needs separate authorization.
 - A [brand foundation](examples/acme/brand/foundation.yaml) selects actual
