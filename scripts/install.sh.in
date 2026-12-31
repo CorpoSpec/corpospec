@@ -1,0 +1,69 @@
+#!/bin/sh
+# Each release supplies a standalone installer with the archive digests embedded.
+set -eu
+version='@VERSION@'
+prefix="$HOME/.local"
+archives=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --version) [ "${2-}" = "$version" ] || { echo "Use the installer for the requested version." >&2; exit 1; } ;;
+    --prefix) prefix=${2:?Missing install prefix} ;;
+    --archive-dir) archives=${2:?Missing archive directory} ;;
+    *) echo "Usage: sh install.sh [--version X.Y.Z] [--prefix DIR] [--archive-dir DIR]" >&2; exit 2 ;;
+  esac
+  shift 2
+done
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) target=x86_64-unknown-linux-musl; expected=@x86_64-unknown-linux-musl@ ;;
+  Linux-aarch64|Linux-arm64) target=aarch64-unknown-linux-musl; expected=@aarch64-unknown-linux-musl@ ;;
+  Darwin-x86_64) target=x86_64-apple-darwin; expected=@x86_64-apple-darwin@ ;;
+  Darwin-arm64) target=aarch64-apple-darwin; expected=@aarch64-apple-darwin@ ;;
+  *) echo "Unsupported platform. See the source build instructions." >&2; exit 1 ;;
+esac
+mkdir -p "$prefix/bin" "$prefix/lib/corpospec"
+prefix=$(cd "$prefix" && pwd)
+base=$prefix/lib/corpospec
+stage=$(mktemp -d "$base/.install.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+asset=corpospec-v$version-$target.tar.gz
+if [ -n "$archives" ]; then
+  cp "$archives/$asset" "$stage/archive"
+else
+  curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL \
+    "https://github.com/CorpoSpec/corpospec/releases/download/v$version/$asset" -o "$stage/archive"
+fi
+if command -v sha256sum >/dev/null; then
+  sum=$(sha256sum < "$stage/archive")
+else
+  sum=$(shasum -a 256 < "$stage/archive")
+fi
+[ "${sum%% *}" = "$expected" ] || { echo "Archive digest mismatch." >&2; exit 1; }
+mkdir "$stage/tools"
+tar -xzf "$stage/archive" -C "$stage/tools"
+tools="corpospec corpospec-report corpospec-validate corpospec-tui"
+for tool in $tools; do
+  [ "$("$stage/tools/$tool" --version)" = "$tool $version" ] || exit 1
+  if [ -L "$prefix/bin/$tool" ]; then
+    case "$(readlink "$prefix/bin/$tool")" in
+      "$base"/*/"$tool") ;;
+      *) echo "Unmanaged link at $prefix/bin/$tool. Choose a different --prefix." >&2; exit 1 ;;
+    esac
+  elif [ -e "$prefix/bin/$tool" ]; then
+    echo "Choose a different --prefix or move $prefix/bin/$tool first." >&2
+    exit 1
+  fi
+done
+dest=$base/$version-$target
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  if [ -L "$dest" ] || ! diff -qr "$dest" "$stage/tools" >/dev/null; then
+    echo "Existing installation differs. Check $dest." >&2
+    exit 1
+  fi
+else
+  mv "$stage/tools" "$dest"
+fi
+for tool in $tools; do
+  ln -s "$dest/$tool" "$stage/$tool"
+  mv -f "$stage/$tool" "$prefix/bin/$tool"
+done
+echo "Installed CorpoSpec $version in $prefix/bin"

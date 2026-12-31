@@ -14,6 +14,19 @@ fn template_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("template")
 }
 
+#[test]
+fn binary_version_matches_workspace() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_corpospec-report"))
+        .arg("--version")
+        .output()
+        .expect("run installed command");
+    assert!(output.status.success());
+    assert_eq!(
+        output.stdout,
+        concat!("corpospec-report ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+    );
+}
+
 /// Every field in every canonical JSON schema must be present in the Rust model type.
 /// This test fails when a new field is added to a CorpoSpec schema but the Rust model
 /// has not been updated.

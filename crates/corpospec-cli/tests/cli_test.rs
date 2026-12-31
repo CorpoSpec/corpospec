@@ -23,6 +23,19 @@ fn example(command: &str) -> Command {
 }
 
 #[test]
+fn binary_version_matches_workspace() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_corpospec"))
+        .arg("--version")
+        .output()
+        .expect("run installed command");
+    assert!(output.status.success());
+    assert_eq!(
+        output.stdout,
+        concat!("corpospec ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+    );
+}
+
+#[test]
 fn help_shows_all_subcommands() {
     corpospec()
         .arg("--help")
@@ -354,4 +367,126 @@ fn validate_json_includes_seven_layers_and_preserves_failure_status() {
     let result: serde_json::Value = serde_json::from_slice(&invalid.get_output().stdout).unwrap();
     assert_eq!(result["passed"], false);
     assert_eq!(result["total_errors"], 1);
+}
+
+#[test]
+fn roundtrip_requires_exact_extensions_and_minimum_typed_count() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let records = dir.path().join("records[1]");
+    std::fs::create_dir(&records)?;
+    std::fs::copy(
+        workspace().join("examples/forge/manifest.yaml"),
+        records.join("manifest.yaml"),
+    )?;
+    std::fs::write(records.join("extra.yaml"), "name: example\n")?;
+    let allow = dir.path().join("extensions.txt");
+    std::fs::write(&allow, "# Extension paths\n\nextra.yaml\n")?;
+    let validate = || {
+        let mut cmd = corpospec();
+        cmd.arg("validate").arg(dir.path()).args([
+            "--layer",
+            "1",
+            "--corpospec-dir",
+            "records[1]",
+            "--roundtrip",
+        ]);
+        cmd
+    };
+
+    validate()
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("unclaimed"));
+    validate()
+        .arg("--unclaimed-file")
+        .arg(&allow)
+        .args(["--min-typed", "1"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("1 typed"));
+    validate()
+        .arg("--unclaimed-file")
+        .arg(&allow)
+        .args(["--min-typed", "2"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("at least 2"));
+    std::fs::write(&allow, "extra.yaml\nextra.yaml\n")?;
+    validate()
+        .arg("--unclaimed-file")
+        .arg(&allow)
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("unclaimed"));
+    std::fs::write(&allow, "extra.yaml\n")?;
+    std::fs::remove_file(records.join("extra.yaml"))?;
+    validate()
+        .arg("--unclaimed-file")
+        .arg(&allow)
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("unclaimed"));
+    let result = validate().args(["--format", "json"]).assert().success();
+    let report: serde_json::Value = serde_json::from_slice(&result.get_output().stdout)?;
+    assert_eq!(report["passed"], true);
+    std::fs::write(
+        records.join("manifest.yaml"),
+        "company_id: UNREADABLE_SENTINEL",
+    )?;
+    validate()
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("manifest.yaml"))
+        .stderr(predicate::str::contains("UNREADABLE_SENTINEL").not());
+    Ok(())
+}
+
+#[test]
+fn roundtrip_policy_flags_require_roundtrip() {
+    for flag in ["--min-typed", "--unclaimed-file"] {
+        corpospec()
+            .args(["validate", flag, "1"])
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains("--roundtrip"));
+    }
+}
+
+#[test]
+fn roundtrip_still_runs_all_validation_layers() -> std::io::Result<()> {
+    let output = corpospec()
+        .arg("validate")
+        .arg(workspace())
+        .args([
+            "--corpospec-dir",
+            "examples/forge",
+            "--roundtrip",
+            "--min-typed",
+            "75",
+            "--format",
+            "json",
+        ])
+        .assert()
+        .success();
+    let report: serde_json::Value = serde_json::from_slice(&output.get_output().stdout)?;
+    assert_eq!(report["passed"], true);
+    assert_eq!(report["layers"].as_array().map(Vec::len), Some(7));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn roundtrip_does_not_follow_links() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let data = dir.path().join(".corpospec");
+    std::fs::create_dir(&data)?;
+    std::os::unix::fs::symlink(dir.path(), data.join("cycle"))?;
+    corpospec()
+        .arg("validate")
+        .arg(dir.path())
+        .arg("--roundtrip")
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("symbolic links"));
+    Ok(())
 }

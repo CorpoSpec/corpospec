@@ -21,11 +21,13 @@ exclude = [
 default = []
 schema = ["schemars"]
 server = []
+roundtrip = ["dep:serde_yaml"]
 ts = ["ts-rs"]
 
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+serde_yaml = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 ts-rs = { workspace = true, optional = true }
 

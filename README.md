@@ -10,11 +10,10 @@ Markdown files and review changes in Git.
 [AI agent guide](https://corpospec.com/agents/) ·
 [Published schemas](https://corpospec.com/schemas/)
 
-This checkout targets **v0.21.0 development**. Use its local build and
-checked-in schemas together. The [example audit](PILLARS.md#what-changed-since-v0200)
+This checkout targets **v0.21.0**. Keep the tools and schemas on the
+same release. The [example audit](PILLARS.md#what-changed-since-v0200)
 traces Berlin's incorporation, a parent's direct stake, a private survey
-response rate and two months of creator receipts. Published versions remain
-separate from this development work.
+response rate and two months of creator receipts.
 
 ## Why Company as Code?
 
@@ -50,7 +49,34 @@ Explore two decisions at ACME, a fictional company.
   to see how long the available cash would last if other cash flows stayed constant.
   [Reproduce all three estimates with the CLI](crates/corpospec-cli/ANALYTICS.md#available-cash-and-hiring-costs).
 
-### Run locally
+### Install the CLI
+
+Choose a [binary release](https://github.com/CorpoSpec/corpospec/releases)
+for Linux or macOS on Intel or ARM64. Set `TAG` to its exact version including
+the leading v. With GitHub CLI installed, verify the installer before running it.
+
+```sh
+(
+  set -eu
+  export GH_REPO=CorpoSpec/corpospec
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  gh release download "${TAG:?Choose a release tag}" --pattern install.sh --dir "$dir"
+  gh release verify-asset "$TAG" "$dir/install.sh"
+  sh "$dir/install.sh" --version "${TAG#v}"
+)
+export PATH="$HOME/.local/bin:$PATH"
+corpospec --version
+```
+
+The installer verifies the native archive and places the four commands under
+`~/.local/bin`. Use `--prefix DIR` to choose another location. Run an earlier
+release's installer to switch versions. Run `corpospec validate .` in a
+company repository. PDF output also requires Typst 0.15.1
+and the template packages. Validation works offline. The examples below use
+the matching release examples archive or a checkout of the same tag.
+
+### Build from source
 
 This workspace contains the Rust reference implementation, [JSON Schemas](schemas/)
 and eight [example companies](examples/).

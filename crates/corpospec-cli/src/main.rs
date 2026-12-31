@@ -11,7 +11,7 @@ use cmd::compliance::FrameworkArg;
 use output::OutputFormat;
 
 #[derive(Parser)]
-#[command(name = "corpospec", about = "CorpoSpec Company as Code CLI")]
+#[command(name = "corpospec", version, about = "CorpoSpec Company as Code CLI")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -36,6 +36,9 @@ enum Commands {
         /// CorpoSpec directory name within the repository root (e.g. .corpospec, or `acme` under examples)
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: String,
+
+        #[command(flatten)]
+        checks: cmd::validate::Checks,
     },
 
     /// Generate reports and check coverage
@@ -396,7 +399,8 @@ fn main() -> ExitCode {
             root,
             layer,
             corpospec_dir,
-        } => cmd::validate::run(&root, layer, &corpospec_dir, format),
+            checks,
+        } => cmd::validate::run(&root, layer, &corpospec_dir, format, checks),
 
         Commands::Report { command } => match command {
             ReportCommand::Generate {

@@ -17,6 +17,9 @@ Use the matching version of `corpospec-validate` to regenerate the schema files.
 - `default` provides the data types.
 - `schema` derives `schemars::JsonSchema` on every root. Enabled by
   `corpospec-validate` and `corpospec-report`.
+- `roundtrip` provides typed YAML checks through `roundtrip::inspect`.
+  The [unified CLI](../corpospec-cli/README.md#check-typed-yaml-documents)
+  enables this feature for `validate --roundtrip`.
 - `server` adds types for server integrations.
 - `ts` enables TypeScript binding generation through the ts-rs tests.
 
