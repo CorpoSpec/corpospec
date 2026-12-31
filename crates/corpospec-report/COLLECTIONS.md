@@ -45,6 +45,12 @@ information available to an earlier reviewer, use that revision.
   the [invoice controls](../corpospec-types/COMMERCE.md) for line checks.
   The report counts drafts separately and excludes credits and write-offs
   from ordinary balances. Review the latter two separately before netting.
+  Local draft payment links and draft-linked journals still require review.
+  A supplier number must be visible and unique for one vendor and legal
+  owner within a receipt year. Outer spaces do not distinguish numbers.
+  Nonzero VAT needs a positive rate and the same sign as the line net.
+  Withholding above the stated percentage of gross needs a separate review
+  of the tax basis or rounding. No tax treatment is inferred.
 - **Applied** adds explicit invoice payments in invoice currency when
   their local statement is visible. An invoice marked paid supplies no
   amount by itself. External payment links are counted separately.
@@ -55,6 +61,10 @@ information available to an earlier reviewer, use that revision.
   split must be explicit and together they must exhaust the bank amount.
   An incomplete split supports none of its invoices. Foreign currencies
   and non-unit FX rates require separate reconciliation.
+- **Statement review** identifies missing HBCI or EBICS statement IDs,
+  conflicting exact invoice references and possible duplicate transactions.
+  A statement ID can cover multiple transactions. Review the source before
+  attributing ambiguous amounts. A matching reference alone proves no receipt.
 - **Open** is payable less supported. This includes amounts that may
   have been paid without sufficient links. The report separates upcoming,
   due today and overdue amounts.

@@ -2,6 +2,7 @@
 //! A bank-only target can constrain a possible allocation in Layer 4.
 //! It never supplies the amount of an application here.
 mod book;
+mod signals;
 mod statement;
 use super::{
     Check, Index, NANO, Record, active, check_invoice_lines, credits::Credit, decimal, invoice_due,
@@ -9,7 +10,7 @@ use super::{
 };
 use crate::{ValidationError, ValidationResult, schemas};
 pub use book::*;
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -109,10 +110,30 @@ fn document<'a>(
     if !errors.is_empty() || rows(&v["lines"]).is_empty() {
         return Err("Check invoice lines, net, tax and gross before reviewing collections.");
     }
+    for line in rows(&v["lines"]) {
+        let net = Amount::read(&line["total_net"])?.0;
+        let tax = Amount::read(&line["vat_amount"])?.0;
+        let rate = Amount::read(&line["vat_rate"])?.0;
+        if rate < 0 || (tax != 0 && (rate == 0 || net.signum() != tax.signum())) {
+            return Err("Check tax direction and rate on the invoice line.");
+        }
+    }
     let gross = Amount::read(&v["total_gross"])?;
     let payable = Amount(invoice_due(v).ok_or("Check invoice withholding.")?);
     if payable.0 < 0 || payable > gross {
         return Err("Unsupported payable amount.");
+    }
+    if payable < gross {
+        // This review supports withholding on at most the ordinary gross.
+        // Divide before multiplying so intermediate amounts cannot overflow.
+        let rate = Amount::read(&v["withholding_tax"]["rate_pct"])?.0;
+        let base = 100 * NANO;
+        let bound = (gross.0 / base) * rate + (gross.0 % base) * rate / base;
+        if gross.0 - payable.0 > bound {
+            return Err(
+                "Withholding exceeds the stated rate on gross. Review the tax basis and rounding separately.",
+            );
+        }
     }
     let party = if issued { "customer" } else { "vendor" };
     Ok(Document {
@@ -164,6 +185,7 @@ struct Register<'a> {
     invoices: BTreeMap<&'a str, Document<'a>>,
     claims: BTreeMap<&'a str, BTreeMap<&'a str, Amount>>,
     excluded: BTreeSet<&'a str>,
+    drafts: BTreeSet<&'a str>,
     fx: BTreeSet<&'a str>,
     journal_links: BTreeSet<&'a str>,
 }
@@ -178,6 +200,7 @@ fn register<'a>(
 ) -> Result<Register<'a>> {
     let mut reg = Register::default();
     let mut next = 0;
+    let mut supplier_numbers = BTreeSet::new();
     for r in records
         .iter()
         .filter(|r| matches!(r.slug, "invoice-issued" | "invoice-received"))
@@ -192,7 +215,14 @@ fn register<'a>(
         let id = text(&v["id"]);
         local(index, id, r.slug)?;
         let book = reg.books.entry(key).or_default();
+        for target in rows(&v["journal_entries"]) {
+            reg.journal_links.insert(index.id(target));
+        }
         if v["status"] == "draft" {
+            for application in rows(&v["payments"]) {
+                reg.drafts
+                    .insert(index.id(&application["bank_transaction"]));
+            }
             book.drafts += 1;
             continue;
         }
@@ -205,9 +235,6 @@ fn register<'a>(
         } else {
             true
         };
-        for target in rows(&v["journal_entries"]) {
-            reg.journal_links.insert(index.id(target));
-        }
         let mut external = 0;
         for application in rows(&v["payments"]) {
             let name = text(&application["bank_transaction"]);
@@ -235,6 +262,17 @@ fn register<'a>(
                     .is_some()
             {
                 return Err("Check duplicated or nonpositive invoice applications.");
+            }
+        }
+        if !issued && eligible {
+            let number = text(&v["supplier_invoice_number"]).trim();
+            let vendor = index.id(&v["vendor"]);
+            if !super::stock::visible_label(number)
+                || !supplier_numbers.insert((key.0, vendor, opened.year(), number))
+            {
+                return Err(
+                    "Check the supplier invoice number. Expected one visible number per vendor, owner and receipt year.",
+                );
             }
         }
         if eligible {
@@ -265,10 +303,12 @@ fn project(records: &[Record<'_>], as_of: &str, entity: Option<&str>) -> Result<
         mut invoices,
         mut claims,
         excluded,
+        drafts,
         fx,
         journal_links,
     } = register(records, &index, date, select)?;
     let journals = statement::JournalHints::new(records, &index, date, journal_links)?;
+    let signals = signals::Signals::new(records, &index, date)?;
     let mut number = 0;
     for r in records.iter().filter(|r| r.slug == "bank-transaction") {
         let v = r.value;
@@ -300,6 +340,11 @@ fn project(records: &[Record<'_>], as_of: &str, entity: Option<&str>) -> Result<
             excluded.contains(id),
             fx.contains(id),
         )?;
+        let state = match state {
+            _ if drafts.contains(id) => Match::DraftApplication,
+            Match::Matched | Match::CounterpartyReview => signals.flag(v).unwrap_or(state),
+            _ => state,
+        };
         let row = Statement {
             number,
             booked,

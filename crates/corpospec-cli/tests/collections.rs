@@ -491,3 +491,76 @@ fn neither_text_nor_a_journal_only_link_can_bypass_invoice_reconciliation() {
     assert_eq!(r["books"][0]["inflows"]["unresolved"], "1000");
     assert!(!r.to_string().contains("private-marker"));
 }
+
+#[test]
+fn invoice_numbers_must_be_visible_and_separate_supplier_claims() {
+    let dir = checkout("studio");
+    let root = dir.path();
+    let mut copy = read(root, BILL);
+    let key = format!("{BILL}-copy");
+    copy["id"] = json!(key);
+    copy["payments"] = json!([]);
+    copy["status"] = json!("issued");
+    for number in [" SS-115 ", "SS-115\u{200b}", "\u{200b}", "   "] {
+        copy["supplier_invoice_number"] = json!(number);
+        put(root, &key, &copy);
+        invalid(&mut command(root, "2026-03-10"));
+    }
+    copy["supplier_invoice_number"] = json!("SS-115");
+    copy["received_at"] = json!("2027-01-23");
+    copy["due_at"] = json!("2027-02-22");
+    put(root, &key, &copy);
+    checked(&mut command(root, "2026-03-10"), true);
+    let result = checked(&mut command(root, "2027-01-23"), false);
+    assert_eq!(result["books"][0]["payables"]["count"], 2);
+    let mut issued = read(root, SURVEY);
+    issued["invoice_number"] = json!("LS-2601\u{200b}");
+    put(root, SURVEY, &issued);
+    invalid(&mut command(root, "2026-03-10"));
+}
+
+#[test]
+fn an_unlinked_receipt_claimed_by_a_draft_remains_in_review() {
+    let dir = checkout("studio");
+    let root = dir.path();
+    let mut invoice = read(root, SURVEY);
+    invoice["status"] = json!("draft");
+    put(root, SURVEY, &invoice);
+    let mut bank = read(root, RECEIPT);
+    bank["reconciled_to"] = json!([]);
+    bank.as_object_mut().unwrap().remove("counterparty");
+    put(root, RECEIPT, &bank);
+    let result = checked(&mut command(root, "2026-03-10"), false);
+    assert!(result.to_string().contains("draft_application"));
+    assert_eq!(result["books"][0]["inflows"]["unresolved"], "24000");
+    assert_eq!(result["books"][0]["receivables"]["payable"], "0");
+    invoice["payments"] = json!([]);
+    put(root, SURVEY, &invoice);
+    checked(&mut command(root, "2026-03-10"), true);
+}
+
+#[test]
+fn tax_must_not_erase_a_supplier_balance_without_support() {
+    let dir = checkout("studio");
+    let root = dir.path();
+    let mut invoice = read(root, BILL);
+    invoice["payments"] = json!([]);
+    invoice["status"] = json!("issued");
+    fs::remove_file(root.join("financials/subledger/bank-transactions/sightline.yaml")).unwrap();
+    invoice["withholding_tax"] = json!({"kind":"example","amount":7200,"rate_pct":1});
+    put(root, BILL, &invoice);
+    invalid(&mut command(root, "2026-03-10"));
+    invoice["withholding_tax"]["amount"] = json!(72);
+    put(root, BILL, &invoice);
+    let result = checked(&mut command(root, "2026-03-10"), false);
+    assert_eq!(result["books"][0]["payables"]["outstanding"], "7128");
+    invoice.as_object_mut().unwrap().remove("withholding_tax");
+    for (rate, amount) in [(0.1, -7200), (0.0, 100), (-0.1, 100)] {
+        invoice["lines"][0]["vat_rate"] = json!(rate);
+        invoice["lines"][0]["vat_amount"] = json!(amount);
+        invoice["total_vat"] = json!(amount);
+        invoice["total_gross"] = json!(7200 + amount);
+        put(root, BILL, &invoice);
+        invalid(&mut command(root, "2026-03-10"));
+    }
+}

@@ -159,6 +159,10 @@ pub enum Match {
     ForeignExchange,
     CreditOrWriteOff,
     CounterpartyReview,
+    DraftApplication,
+    AmbiguousReference,
+    PossibleDuplicate,
+    MissingStatement,
 }
 
 #[derive(Debug, Serialize)]

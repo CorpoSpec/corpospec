@@ -52,7 +52,8 @@ impl<'a> Applications<'a> {
         if record.slug == "invoice-issued" && !draft {
             let number = text(&v["invoice_number"]).trim();
             check.require(
-                !number.is_empty() && self.issued.insert((index.id(&v["entity"]), number)),
+                super::stock::visible_label(number)
+                    && self.issued.insert((index.id(&v["entity"]), number)),
                 "an issued invoice number must be present and unique for the entity",
             );
             if !ordered {

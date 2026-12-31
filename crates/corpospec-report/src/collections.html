@@ -81,7 +81,9 @@ function cash(parent,label,c){
 const states={
   matched:'Matched',outside_invoices:'Outside invoices',journal_only:'Journal only',unassigned:'Unassigned',unconfirmed_account:'Account unresolved',
   not_reconciled:'Not reconciled',incomplete_allocation:'Allocation incomplete',foreign_exchange:'FX unresolved',
-  credit_or_write_off:'Credit or write-off',counterparty_review:'Review counterparty'
+  credit_or_write_off:'Credit or write-off',counterparty_review:'Review counterparty',
+  draft_application:'Payment linked to draft',ambiguous_reference:'Conflicting invoice reference',
+  possible_duplicate:'Possible duplicate',missing_statement:'Statement ID missing'
 };
 byId('print').addEventListener('click',()=>window.print());
 byId('date').textContent='Through '+report.as_of+' · All amounts in the indicated currency';
