@@ -162,7 +162,6 @@ pub(crate) fn validate(parsed: &[(PathBuf, Value)], dir: &Path, errors: &mut Vec
             r.slug,
             "cap-table"
                 | "equity-transaction"
-                | "entity-lifecycle"
                 | "journal"
                 | "trial-balance"
                 | "cash-position"
@@ -231,6 +230,7 @@ pub(crate) fn validate(parsed: &[(PathBuf, Value)], dir: &Path, errors: &mut Vec
     super::demand::validate(&records, errors);
     super::organization::validate(&records, errors);
     super::stewardship::validate(&records, errors);
+    super::transition::validate(&records, errors);
     super::continuity::validate(&records, errors);
     super::workforce::validate(&records, errors);
     super::ledger::validate(&records, errors);

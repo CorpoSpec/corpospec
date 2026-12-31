@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+id: entity/lifecycle/studio-exit
+entity: entity/company
+event: deregistration
+effective_date: "2026-03-26"
+recorded_date: "2026-03-27"
+note: "Synthetic mistaken entry from a registry import."
+content_hash: sha256:9638b75864105af5c374d64a27e47a7308b76d9415d9cd13a1e16ed29bfd2e4e

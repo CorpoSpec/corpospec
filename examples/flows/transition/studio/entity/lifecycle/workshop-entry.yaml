@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+id: entity/lifecycle/workshop-entry
+entity: entity/company-workshop
+event: registry_entry
+effective_date: "2026-03-01"
+recorded_date: "2026-03-02"
+content_hash: sha256:27c42acb616a4b540d5753ce213ee9a082b7947d90f3c2bb1a7e67e8cb853d9a

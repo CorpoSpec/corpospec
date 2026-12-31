@@ -9,6 +9,7 @@ pub(super) fn local_link(slug: &str, path: &str) -> bool {
     matches!(
         (slug, field),
         ("manifest", "operating_model")
+            | ("entity-lifecycle", "entity" | "corrects" | "counterparty")
             | ("option-plan", "pool_decision")
             | (
                 "brand-foundation",
