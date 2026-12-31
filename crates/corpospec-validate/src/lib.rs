@@ -10,7 +10,7 @@ pub mod schemas;
 pub mod yaml;
 
 pub use error::{ValidationError, ValidationResult};
-pub use references::visit_references;
+pub use references::{omit_inactive_fields, visit_references};
 pub use runner::{
     Insight, InsightCategory, InsightFilter, InsightSeverity, LayerResult, ValidationReport,
     ValidatorRunner,

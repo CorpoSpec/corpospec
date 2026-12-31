@@ -149,11 +149,25 @@ fn model_schemas_are_complete() {
     }
 }
 
-/// Static regression probe for selected schema leaves. Shared names and
-/// projected counts can match a field without proving that the source value
-/// reaches a page. See generate::register_tests for rendered profile checks.
+/// Shared leaf names cannot substitute for per-type decisions. This gate
+/// includes every canonical path even if no example uses it.
 #[test]
-fn all_schema_fields_rendered_in_templates() {
+fn every_schema_field_has_an_explicit_register_treatment() {
+    let canonical =
+        coverage::load_canonical_schemas(&schemas_dir()).expect("loading canonical schemas");
+    corpospec_report::register::verify_paths(&canonical).unwrap();
+    let typed_custom = canonical
+        .values()
+        .flatten()
+        .filter(|k| k.starts_with("custom."))
+        .count();
+    assert_eq!(typed_custom, 317, "Review the typed extension inventory.");
+}
+
+/// Keep the older static checks for the original sections as an additional
+/// regression signal. These checks do not establish printed values.
+#[test]
+fn legacy_sections_still_mention_their_selected_fields() {
     let schemas_dir = schemas_dir();
     let template_dir = template_dir();
 

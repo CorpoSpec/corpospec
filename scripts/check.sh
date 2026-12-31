@@ -22,7 +22,7 @@ trap 'rm -rf "$exports"' EXIT
       echo "Missing report template in crate package: $template" >&2
       exit 1
     }
-  done < <(find src -type f -name '*.html' -print0)
+  done < <(find src -type f \( -name '*.html' -o -name '*.tsv' \) -print0)
 )
 for crate in corpospec-types corpospec-ontology corpospec-validate; do
   TS_RS_EXPORT_DIR="$exports/$crate" cargo test --locked -p "$crate" --all-features --lib -- export_bindings

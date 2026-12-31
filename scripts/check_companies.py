@@ -137,17 +137,58 @@ class Matrix:
         return [root, "--corpospec-dir", f"{self.examples.name}/{company}"]
 
     def render(self, scope):
-        for profile in PROFILES:
+        cases = [(name, ["--profile", name]) for name in PROFILES]
+        cases.append(("field-register", ["--profile", "data-room", "--sections", "field-register"]))
+        for profile, options in cases:
             pair = []
             for tool in [("corpospec-report", "generate"), ("corpospec", "report", "generate")]:
                 target = self.temp / f"{self.context}-{profile}-{tool[0]}.pdf"
-                self.run(*tool, *scope, "--profile", profile, "--output", target)
+                self.run(*tool, *scope, *options, "--output", target)
                 pdf = target.read_bytes()
                 require(pdf.startswith(b"%PDF-") and pdf.rstrip().endswith(b"%%EOF")
                         and b"startxref" in pdf, f"Incomplete {target.name}")
                 pair.append(pdf)
                 self.pdfs += 1
             require(pair[0] == pair[1], f"CLI outputs differ for {profile}")
+
+    def register(self, scope, inventory):
+        target = self.temp / f"{self.context}-register.html"
+        flags = [*scope, "--include-unused", "--check"]
+        report = self.cli("report", "register", *flags, "--html", target)
+        standalone = json.loads(self.run("corpospec-report", "register", *flags, "--json"))
+        require(standalone == report == explorer(target), "The two CLIs and offline register differ")
+        entries = {e["schema"]: e for e in report["entries"]}
+        require(entries.keys() == inventory["roots"].keys()
+                and len(entries) == len(report["entries"])
+                and report["records"] == inventory["records"]
+                and report["populated_types"] == inventory["usage"]["schemas_used"]
+                and report["field_paths"] == inventory["usage"]["fields"]
+                == report["summarized"] + report["presence"] + report["withheld"],
+                "Missing, duplicate or unaccounted register fields")
+        for slug, source in inventory["roots"].items():
+            entry = entries[slug]
+            fields = {f["path"]: f for f in entry["fields"]}
+            require(entry["records"] == source["records"] and fields.keys() == source["fields"].keys()
+                    and len(fields) == len(entry["fields"])
+                    == entry["summarized"] + entry["presence"] + entry["withheld"],
+                    f"Register differs from the {slug} inventory")
+            for path, present in source["fields"].items():
+                row = fields[path]
+                value = row["summary"]
+                if row["treatment"] == "withhold":
+                    require(row["records"] is None and not row["samples"] and value is None,
+                            f"Protected field disclosed for {slug}.{path}")
+                elif row["treatment"] == "presence":
+                    require(row["records"] == present and not row["samples"] and value is None,
+                            f"Incorrect presence for {slug}.{path}")
+                else:
+                    require(row["treatment"] in {"flags", "choices", "days", "range"}
+                            and row["records"] == present and row["samples"] >= present
+                            and bool(value) == bool(present),
+                            f"Missing summary for {slug}.{path}")
+        for slug in ["person", "gdpr-subject-request", "consent-record", "payslip", "whistleblower-report"]:
+            require(all(f["treatment"] == "withhold" for f in entries[slug]["fields"]),
+                    f"Counts only for restricted records of type {slug}")
 
     def connections(self, scope, records):
         target = self.temp / f"{self.context}-links.html"
@@ -353,6 +394,7 @@ class Matrix:
         standalone = json.loads(self.run("corpospec-report", "fields", *scope, "--json"))
         require(standalone == fields and fields["records"] > 0 and not fields["invalid"],
                 "Field inventories differ or contain invalid records")
+        self.register(scope, fields)
         sources = self.cli("report", "fields", *scope, "--sources")
         require(tree["files_total"] == len(sources) == fields["records"] + fields["unmapped"],
                 "Tree, source and field counts differ")

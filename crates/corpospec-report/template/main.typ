@@ -34,6 +34,7 @@
 #import "sections/privacy.typ": render-privacy
 #import "sections/operations.typ": render-operations
 #import "sections/operating-records.typ": render-operating-records
+#import "sections/field-register.typ": render-field-register
 #import "sections/knowledge.typ": render-knowledge
 #import "sections/sustainability.typ": render-sustainability
 
@@ -74,12 +75,15 @@
   else if id == "operating-records" and config != none and config.profile == "data-room" {
     render-operating-records()
   }
+  else if id == "field-register" and config != none and config.profile == "data-room" {
+    render-field-register()
+  }
   else if id == "knowledge" { render-knowledge() }
   else if id == "sustainability" { render-sustainability() }
 }
 
 // --- Cover Page ---
-#render-cover()
+#if "field_register" not in data { render-cover() }
 
 // --- Report Body ---
 #show: report-layout

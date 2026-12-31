@@ -9,6 +9,7 @@ Company as Code standard.
 corpospec validate <root>                    # full 7-layer validation
 corpospec report generate <root> [-o out.pdf]
 corpospec report coverage <root>
+corpospec report register [root] [--schema <type> | --pillar <name>] [--include-unused] [--fields] [--check] [--html <new.html>]
 corpospec report pillars [root] [--corpospec-dir <dir>] [--check] [--html <new.html>]
 corpospec report links [root] [--from <record>] [--to <record>] [--check] [--require-connected] [--html <new.html>]
 corpospec report trial-balance [root] [--entity <id>] [--as-of <date>] [--check] [--html <new.html>]

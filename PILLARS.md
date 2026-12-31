@@ -18,7 +18,7 @@ on the actual release date, a delivery count and a traceable import. A nonprofit
 needs an award condition, authority to spend, a matching payment and evidence of
 the outcome. A group may need the same controls separately for each entity.
 
-## Three questions to ask before trusting the model
+## Four questions to ask before trusting the model
 
 1. **Can the format represent this fact?** `corpospec report coverage .`
    compares checked-in schema fields to the Rust model. The schema probe
@@ -31,6 +31,10 @@ the outcome. A group may need the same controls separately for each entity.
    Use `consistency`, `lifecycle` and the [operating programs](README.md)
    to check time-dependent findings, dependencies, outcomes and reconciliations.
    Check source completeness and use independent evidence for real-world claims.
+4. **What can this review safely show?** The [private field register](crates/corpospec-report/REGISTER.md)
+   separates 1,064 summary rules, 2,709 presence-only paths and 1,038 withheld
+   paths. The original source is unchanged. Record totals can still reveal
+   sensitive activity. Each operational report has its own scope.
 
 ## Audit of the fifteen pillars
 

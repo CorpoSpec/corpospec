@@ -130,6 +130,8 @@ pub enum SectionId {
     Fundraising,
     /// Internal evidence appendix, restricted to the data room.
     OperatingRecords,
+    /// Value-minimized, current-checkout register. Request separately.
+    FieldRegister,
     /// privacy / data-protection records (GDPR processing,
     /// DPIAs, subject requests, consents, DPAs, subprocessors,
     /// retention schedules).
@@ -170,6 +172,7 @@ impl SectionId {
             Self::RiskRegister => "risk-register",
             Self::Fundraising => "fundraising",
             Self::OperatingRecords => "operating-records",
+            Self::FieldRegister => "field-register",
             Self::Privacy => "privacy",
             Self::Operations => "operations",
             Self::Knowledge => "knowledge",
@@ -210,6 +213,7 @@ impl FromStr for SectionId {
             "risk-register" => Ok(Self::RiskRegister),
             "fundraising" => Ok(Self::Fundraising),
             "operating-records" => Ok(Self::OperatingRecords),
+            "field-register" => Ok(Self::FieldRegister),
             "privacy" => Ok(Self::Privacy),
             "operations" => Ok(Self::Operations),
             "knowledge" => Ok(Self::Knowledge),
@@ -245,6 +249,13 @@ impl Default for ReportConfig {
 impl ReportConfig {
     /// Applies to library-created configurations as well as both CLIs.
     pub(crate) fn includes_operating_records(&self) -> Result<bool, String> {
+        if self.sections.contains(&SectionId::FieldRegister)
+            && (self.profile != ReportProfile::DataRoom
+                || self.period.is_some()
+                || self.sections.len() != 1)
+        {
+            return Err("Select field-register alone in the data-room profile, without a historical period.".into());
+        }
         let requested = self.sections.contains(&SectionId::OperatingRecords);
         if requested && self.profile != ReportProfile::DataRoom {
             return Err("The operating-records section requires the data-room profile.".into());
@@ -375,6 +386,25 @@ mod tests {
         let sections = ReportProfile::BoardPack.default_sections();
         assert_eq!(sections.len(), 7);
         assert_eq!(sections[0], SectionId::Financials);
+    }
+
+    #[test]
+    fn register_is_an_explicit_current_checkout_only() {
+        let config = build_config("data-room", Some("field-register"), None, None).unwrap();
+        assert_eq!(config.sections, vec![SectionId::FieldRegister]);
+        assert!(build_config("data-room", Some("field-register,people"), None, None).is_err());
+        assert!(
+            build_config(
+                "data-room",
+                Some("field-register"),
+                None,
+                Some("2026-Q1".into())
+            )
+            .is_err()
+        );
+        for name in ["board-pack", "monthly-update", "founder-briefing"] {
+            assert!(build_config(name, Some("field-register"), None, None).is_err());
+        }
     }
 
     #[test]
