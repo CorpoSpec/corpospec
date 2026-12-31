@@ -265,10 +265,10 @@
         let r = readings.at(m.id)
         let correction = r.at("restated_on", default: none)
         let stamp = if correction == none { r.as_of } else { r.as_of + "\nRevised " + correction }
-        (cell(m.name), cell(m.unit), cell(m.frequency), cell(stamp), cell(fmt-number(r.value)))
+        (cell(m.name), cell(r.at("unit", default: m.unit)), cell(m.frequency), cell(stamp), cell(fmt-number(r.value)))
       }
     )
-    text(size: 8pt, fill: rgb(color-graphite), "Latest complete snapshot per metric in source units.")
+    text(size: 8pt, fill: rgb(color-graphite), "Latest complete snapshot per metric. Missing units use the definition. Custom labels are withheld.")
   }
 
   if rows.len() > 0 {

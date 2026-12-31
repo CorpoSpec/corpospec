@@ -970,6 +970,16 @@ fn observation_unit(family: &str, unit: &str) -> bool {
     }
 }
 
+/// Snapshots, publication and impact quantities can supply a currency code
+/// in the unit itself. Observations carry their currency in a separate field.
+pub(super) fn measurement_unit(family: &str, unit: &str) -> bool {
+    stock::visible_label(unit)
+        && (observation_unit(family, unit)
+            || (family == "currency"
+                && unit.len() == 3
+                && unit.bytes().all(|c| c.is_ascii_uppercase())))
+}
+
 fn calendar_day(day: &str) -> bool {
     day.len() == 10
         && !day.starts_with("0000")
@@ -1147,7 +1157,8 @@ fn check_observations<'a>(records: &[Record<'a>], index: &Index<'a>, errors: &mu
 /// Resolve the first date each metric had a recorded observation. Supply
 /// schema-validated records from one company, with relative filenames.
 /// A coverage check needs no arithmetic across entities, periods or segments.
-/// This checks observations and their direct references. Run full validation
+/// This also checks snapshot units and linked publication and impact
+/// measurements. They do not add coverage dates to the result. Run full validation
 /// separately for the underlying business events.
 pub fn metric_observation_coverage<'a>(
     sources: impl Iterator<Item = (&'a str, &'a Value)>,
@@ -1159,12 +1170,10 @@ pub fn metric_observation_coverage<'a>(
         })
         .collect();
     let index = Index::new(&records);
-    if records
-        .iter()
-        .any(|r| r.slug == "metric-snapshot" && !eligible_snapshot(r.value, &index))
-    {
-        return Err("A survey response rate requires a linked observation instead of a snapshot.");
+    for r in records.iter().filter(|r| r.slug == "metric-snapshot") {
+        snapshot_readings(r.value, &index)?;
     }
+    super::stewardship::check_linked_measurements(&records)?;
     let schema = schemars::schema_for!(corpospec_types::commerce::MetricObservation).to_value();
     let mut coverage: BTreeMap<&str, &str> = BTreeMap::new();
     for r in records.iter().filter(|r| r.slug == "metric-observation") {
@@ -1198,11 +1207,29 @@ pub fn metric_observation_coverage<'a>(
     Ok(coverage)
 }
 
-fn eligible_snapshot(v: &Value, index: &Index<'_>) -> bool {
-    let eligible = |row: &Value| {
-        row["value"].is_null() || index.get(&row["metric"])["calculation"] != RESPONSE_RATE
-    };
-    eligible(v) && rows(&v["values"]).iter().all(eligible)
+fn snapshot_readings(v: &Value, index: &Index<'_>) -> Result<(), &'static str> {
+    let readings = v["values"]
+        .as_array()
+        .map_or_else(|| std::slice::from_ref(v), Vec::as_slice);
+    for row in readings {
+        let key = &row["metric"];
+        let metric = index.get(key);
+        if index.slug(key) != "metric"
+            || text(key).contains(':')
+            || crate::refs::validate_path_ref_shape(text(key)).is_err()
+            || index.ambiguous.contains(text(key))
+            || index.ambiguous.contains(text(&metric["id"]))
+        {
+            return Err("Snapshot requires one unambiguous local metric definition.");
+        }
+        if !row["value"].is_null() && !metric["calculation"].is_null() {
+            return Err("A calculated metric requires a linked observation instead of a snapshot.");
+        }
+        if !row["unit"].is_null() && !measurement_unit(text(&metric["unit"]), text(&row["unit"])) {
+            return Err("Snapshot unit must match the linked metric.");
+        }
+    }
+    Ok(())
 }
 
 fn check_snapshot<'a>(
@@ -1211,10 +1238,9 @@ fn check_snapshot<'a>(
     seen: &mut BTreeSet<(&'a str, &'a str)>,
     check: &mut Check<'_, '_>,
 ) {
-    check.require(
-        eligible_snapshot(v, index),
-        "a survey response rate requires a linked observation instead of a snapshot",
-    );
+    if let Err(message) = snapshot_readings(v, index) {
+        check.require(false, message);
+    }
     if v["values"].is_array() {
         let date = text(&v["recorded_at"]);
         let period = text(&v["period"]);
@@ -2020,6 +2046,65 @@ mod tests {
         value["id"] = json!("integrations/runs/retry");
         duplicate.insert("integrations/runs/retry.yaml".into(), value);
         assert!(issues(&duplicate).iter().any(|e| e.contains("run key")));
+    }
+
+    #[test]
+    fn snapshot_units_follow_the_metric_with_or_without_observations() {
+        let mut files = examples("creator-acme");
+        let path = "metrics/snapshots/pipelineco-october.yaml";
+        let definition = "metrics/definitions/video-views.yaml";
+        files.retain(|p, _| p == path || p == definition);
+        let covered = |files: &BTreeMap<String, Value>| {
+            metric_observation_coverage(files.iter().map(|(p, v)| (p.as_str(), v))).is_ok()
+        };
+        for (family, unit, pass) in [
+            ("count", json!("count"), true),
+            ("count", json!("USD"), false),
+            ("count", json!(null), true),
+            ("currency", json!("EUR"), true),
+            ("currency", json!("eur"), false),
+            ("currency", json!("count"), false),
+            ("area", json!("acre"), true),
+            ("area", json!("kg"), false),
+            ("units", json!("messages"), true),
+            ("units", json!(" "), false),
+        ] {
+            files.get_mut(definition).unwrap()["unit"] = json!(family);
+            files.get_mut(path).unwrap()["values"][0]["unit"] = unit.clone();
+            assert_eq!(issues(&files).is_empty(), pass, "{family}: {unit}");
+            assert_eq!(covered(&files), pass, "{family}: {unit}");
+        }
+    }
+
+    #[test]
+    fn calculated_metrics_cannot_be_substituted_by_either_snapshot_variant() {
+        let mut files = examples("forge");
+        let key = "metrics/definitions/first-pass-yield";
+        let definition = format!("{key}.yaml");
+        files.retain(|p, _| p == &definition);
+        let path = "metrics/snapshots/claim.yaml";
+        let accepted = |files: &BTreeMap<String, Value>, pass| {
+            assert_eq!(issues(files).is_empty(), pass);
+            assert_eq!(
+                metric_observation_coverage(files.iter().map(|(p, v)| (p.as_str(), v))).is_ok(),
+                pass
+            );
+        };
+        files.insert(
+            path.into(),
+            json!({"metric":key, "date":"2026-05-10","value":9982}),
+        );
+        accepted(&files, false);
+        files.insert(
+            path.into(),
+            json!({
+                "id":"metrics/snapshots/claim","recorded_at":"2026-05-10","period":"2026-05",
+                "values":[{"metric":key,"value":null,"unit":"percentage"}]
+            }),
+        );
+        accepted(&files, true);
+        files.get_mut(path).unwrap()["values"][0]["value"] = json!(0);
+        accepted(&files, false);
     }
 
     #[test]

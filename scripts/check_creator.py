@@ -290,6 +290,18 @@ def challenges(matrix, company, paid):
         with replace(document, before, after):
             drift(field, "audience")
 
+    # A plausible number with the wrong dimension must fail even without
+    # a campaign plan or a second reading of the same metric.
+    for document in (READING, placement(final)):
+        with replace(document, "unit: count", "unit: USD"):
+            invalid = matrix.cli("validate", *scope, code=1)
+            require(any("unit must match the linked metric" in e
+                        for layer in invalid["layers"] for e in layer["errors"]),
+                    "A view count was accepted as a currency amount")
+            held = matrix.cli("report", "pillars", *scope, "--check", code=1)
+            require(not held["requirements_met"] and held["validation_errors"] > 0,
+                    "The company review ignored a metric unit mismatch")
+
     # Swapping observations preserves the sum but breaks both work-level checks.
     with replace(placement(final), "units: 29814", "units: 42107"), \
             replace(placement("creator/videos/refund-ledger"), "units: 42107", "units: 29814"):

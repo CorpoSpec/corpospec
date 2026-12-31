@@ -1,6 +1,8 @@
 //! Only expose dates, definition indexes, exact public readings and counts.
 //! The data-room appendix has its own projection for the underlying records.
-use super::{Reading, ReportError, Result, bail, date, period_to_date_range, snapshot_rows};
+use super::{
+    Reading, ReportError, Result, bail, date, period_to_date_range, snapshot_rows_with_units,
+};
 use crate::inventory::Snapshot;
 use corpospec_types::{
     commerce::MetricObservation,
@@ -17,11 +19,19 @@ use std::{
 pub(crate) struct MetricReport {
     // Preserve the established metric_readings key for custom templates.
     #[serde(skip)]
-    pub snapshots: BTreeMap<String, Reading>,
+    pub snapshots: BTreeMap<String, DisplayReading>,
     rows: Vec<Interval>,
     late: bool,
     has_scoped: bool,
     unavailable: Vec<Missing>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DisplayReading {
+    #[serde(flatten)]
+    pub(super) reading: Reading,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unit: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -86,12 +96,7 @@ pub(crate) fn metric_readings(
     {
         let source = Snapshot::load(root).map_err(|_| invalid())?;
         let usage = &source.inventory.roots;
-        if ["metric-snapshot", "metric-observation"]
-            .iter()
-            .any(|slug| usage[*slug].invalid != 0)
-        {
-            return Err(invalid());
-        }
+        source.checked_observation_dates().map_err(|_| invalid())?;
         let aliases = source.metric_aliases().map_err(|_| invalid())?;
         let mut seen = BTreeSet::new();
         for doc in source
@@ -101,7 +106,7 @@ pub(crate) fn metric_readings(
             .flatten()
         {
             let mut missing = Vec::new();
-            let rows = snapshot_rows(doc, &mut missing)?;
+            let rows = snapshot_rows_with_units(doc, &mut missing)?;
             for (metric, closing) in missing {
                 let key = aliases.get(metric.as_str()).copied().unwrap_or(&metric);
                 let Some(&index) = ids.get(key) else { continue };
@@ -112,7 +117,7 @@ pub(crate) fn metric_readings(
                     return bail("duplicate metric observation for the same closing date");
                 }
             }
-            for mut row in rows {
+            for (mut row, unit) in rows {
                 let key = aliases
                     .get(row.metric.as_str())
                     .copied()
@@ -132,19 +137,26 @@ pub(crate) fn metric_readings(
                 if report
                     .snapshots
                     .get(id)
-                    .is_none_or(|old| old.as_of < row.as_of)
+                    .is_none_or(|old| old.reading.as_of < row.as_of)
                 {
                     row.metric.clone_from(id);
-                    report.snapshots.insert(id.clone(), row);
+                    // Closed units and currency codes were validated above.
+                    // A company-specific quantity label is private.
+                    let unit = unit.map(|name| {
+                        if definitions[index].unit == MetricUnit::Units && name != "units" {
+                            "custom".to_owned()
+                        } else {
+                            name.to_owned()
+                        }
+                    });
+                    report
+                        .snapshots
+                        .insert(id.clone(), DisplayReading { reading: row, unit });
                 }
             }
         }
 
         if let Some(docs) = source.documents.get("metric-observation") {
-            // Validate references, units, dates and calculated observations
-            // against the same immutable input used for the projection.
-            corpospec_validate::layers::metric_observation_coverage(source.records())
-                .map_err(ReportError::msg)?;
             let single = entities.len() == 1
                 && usage["entity"].records == 1
                 && usage["entity"].invalid == 0

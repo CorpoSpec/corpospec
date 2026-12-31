@@ -376,34 +376,36 @@ impl Snapshot {
         Ok(coverage)
     }
 
-    pub(crate) fn has_survey_metrics(&self) -> bool {
-        ["metric", "metric-observation"].into_iter().any(|slug| {
-            self.documents.get(slug).is_some_and(|docs| {
-                docs.iter()
-                    .any(|v| v["calculation"] == "survey_response_rate")
-            })
-        })
+    // Validate linked units and calculation evidence on the same checkout
+    // used for rendering. Snapshot-only companies need the same checks.
+    pub(crate) fn checked_observation_dates(&self) -> Result<BTreeMap<&str, &str>> {
+        // records() omits malformed documents. Check every source of linked
+        // measurements before handing its valid subset to the domain checks.
+        ensure!(
+            [
+                "metric",
+                "metric-snapshot",
+                "metric-observation",
+                "publication",
+                "impact-observation",
+            ]
+            .iter()
+            .all(|slug| self.inventory.roots[*slug].invalid == 0),
+            "Invalid metric evidence. Run corpospec validate."
+        );
+        corpospec_validate::layers::metric_observation_coverage(self.records())
+            .map_err(anyhow::Error::msg)
     }
 
     /// Resolve legacy aliases and augment coverage with the earliest recorded date per metric.
     /// Measurements from distinct scopes can coexist on the same day.
     /// Preserve all legacy rows so duplicate snapshot detection still runs.
     pub fn append_metric_coverage(&self, snapshots: &mut Vec<(String, String)>) -> Result<()> {
-        let usage = &self.inventory.roots["metric-observation"];
-        ensure!(
-            usage.invalid == 0,
-            "Invalid metric observation. Run corpospec validate."
-        );
-        if usage.records == 0 && snapshots.is_empty() {
+        let mut earliest = self.checked_observation_dates()?;
+        if earliest.is_empty() && snapshots.is_empty() {
             return Ok(());
         }
         let aliases = self.metric_aliases()?;
-        let mut earliest = if usage.records == 0 && !self.has_survey_metrics() {
-            BTreeMap::new()
-        } else {
-            corpospec_validate::layers::metric_observation_coverage(self.records())
-                .map_err(anyhow::Error::msg)?
-        };
         // A short filename can refer to a long ID across many snapshot dates.
         let mut remaining = 64_usize * 1024 * 1024;
         for (metric, date) in snapshots.iter_mut() {

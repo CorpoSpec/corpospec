@@ -799,10 +799,15 @@ mod tests {
         std::fs::create_dir_all(&company).unwrap();
         copy_dir_recursive(&examples_root().join("forge"), &company).unwrap();
         let observation = company.join("metrics/observations/ff-0507.yaml");
-        let body = std::fs::read_to_string(&observation)
-            .unwrap()
-            .replace("FF-0507", "PRIVATE_LOT_MARKER");
+        // Keep the lot tied to released stock. A separate dimension can carry
+        // the private marker without invalidating the calculated observation.
+        let body = std::fs::read_to_string(&observation).unwrap().replacen(
+            "dimensions:\n",
+            "dimensions:\n  - { name: inspection_group, value: PRIVATE_LOT_MARKER }\n",
+            1,
+        );
         assert!(body.contains("PRIVATE_LOT_MARKER"));
+        assert!(body.contains("name: lot, value: FF-0507"));
         std::fs::write(observation, body).unwrap();
         // Use the profile's filename alias only on the private sizing link.
         // The existing market section still gets the profile's canonical ID.

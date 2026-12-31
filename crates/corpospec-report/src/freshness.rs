@@ -106,16 +106,7 @@ pub fn review(source: &Snapshot, as_of: &str) -> Result<Review> {
     let mut rows = Vec::new();
     let mut missing = Vec::new();
     for doc in source.evidence("metric-snapshot") {
-        let readings = loader::snapshot_rows(doc, &mut missing)?;
-        // The legacy single-reading form carries no unit. Only non-null
-        // batch rows produce readings, in the same order as the source.
-        let mut batch = doc["values"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|row| !row["value"].is_null());
-        for r in &readings {
-            let unit = batch.next().and_then(|row| row["unit"].as_str());
+        for (r, unit) in loader::snapshot_rows_with_units(doc, &mut missing)? {
             let key = (metric(&r.metric)?, Scope::Snapshot(unit));
             let end = loader::date(&r.as_of)?;
             let known = r
@@ -128,8 +119,8 @@ pub fn review(source: &Snapshot, as_of: &str) -> Result<Review> {
                 let last = latest.entry(key).or_insert(end);
                 *last = (*last).max(end);
             }
+            rows.push(r);
         }
-        rows.extend(readings);
     }
     for (name, _) in &missing {
         metric(name)?;
