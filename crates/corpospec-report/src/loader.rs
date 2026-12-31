@@ -617,6 +617,15 @@ pub struct Reading {
 /// date and repeated metric/value entries. Explicit nulls mean unavailable.
 /// A month is a reporting bucket, never an inferred month-end observation.
 pub fn observations(source: &serde_json::Value) -> Result<Vec<Reading>> {
+    snapshot_rows(source, &mut Vec::new())
+}
+
+/// Retain the identity of explicit nulls for duplicate checks across
+/// aliases and files, without counting them as observed values.
+pub fn snapshot_rows(
+    source: &serde_json::Value,
+    missing: &mut Vec<(String, String)>,
+) -> Result<Vec<Reading>> {
     let bad = || ReportError::msg("Expected a dated metric observation or a monthly batch.");
     let restated_on = match (&source["restated_on"], &source["restated_reason"]) {
         (serde_json::Value::Null, serde_json::Value::Null) => None,
@@ -641,6 +650,7 @@ pub fn observations(source: &serde_json::Value) -> Result<Vec<Reading>> {
         }
         let value = row.get("value").ok_or_else(bad)?;
         if batch && value.is_null() {
+            missing.push((metric.to_owned(), end.to_owned()));
             return Ok(());
         }
         let value = value.as_f64().filter(|v| v.is_finite()).ok_or_else(bad)?;
@@ -688,6 +698,12 @@ pub fn observations(source: &serde_json::Value) -> Result<Vec<Reading>> {
             add(row, stamp, stamp, true)?;
         }
     } else {
+        if ["period", "recorded_at", "restated_on", "restated_reason"]
+            .iter()
+            .any(|k| source.get(*k).is_some())
+        {
+            return bail("ambiguous individual and batch metric fields");
+        }
         let start = source["date"].as_str().ok_or_else(bad)?;
         let end = match source.get("as_of") {
             None | Some(serde_json::Value::Null) => start,

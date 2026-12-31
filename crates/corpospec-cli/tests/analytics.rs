@@ -778,3 +778,44 @@ fn restatements_change_availability_without_changing_the_closing_date() {
     put(root, second, &batch);
     command("consistency", root).assert().failure().stdout("");
 }
+
+#[test]
+fn unavailable_rows_still_identify_a_metric_and_individual_samples_cannot_carry_batch_dates() {
+    let tmp = fixture();
+    let dir = tmp.path();
+    let metric = "metrics/definitions/mrr.yaml";
+    fs::create_dir_all(dir.join("metrics/definitions")).unwrap();
+    let source = fs::read_to_string(example("acme").join(metric)).unwrap();
+    fs::write(
+        dir.join(metric),
+        source.replace(
+            "id: metrics/definitions/mrr",
+            "id: metrics/definitions/monthly",
+        ),
+    )
+    .unwrap();
+    let id = "metrics/snapshots/first";
+    let mut batch = json!({"id":id,"recorded_at":"2026-01-31","period":"2026-01","values":[{"metric":"metrics/definitions/monthly","value":null}]});
+    put(dir, id, &batch);
+    assert_eq!(report(&mut command("consistency", dir))["warnings"], 1);
+    batch["values"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"metric":"metrics/definitions/mrr","value":250}));
+    for _ in 0..2 {
+        put(dir, id, &batch);
+        command("consistency", dir).assert().failure().stdout("");
+        batch["values"].as_array_mut().unwrap().reverse();
+    }
+    let mut single = json!({"id":id,"date":"2026-01-31","as_of":null,"metric":"metrics/definitions/mrr","value":250});
+    put(dir, id, &single);
+    assert_eq!(report(&mut command("consistency", dir))["warnings"], 0);
+    single["period"] = json!("2026-04");
+    single["recorded_at"] = json!("2026-04-01");
+    put(dir, id, &single);
+    command("consistency", dir)
+        .args(["--as-of", "2026-03-01"])
+        .assert()
+        .failure()
+        .stdout("");
+}

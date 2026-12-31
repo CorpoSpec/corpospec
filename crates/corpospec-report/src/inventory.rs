@@ -300,11 +300,19 @@ impl Snapshot {
     pub fn consistency_coverage(
         &self,
         rows: &[crate::loader::Reading],
+        missing: &[(String, String)],
     ) -> Result<Vec<(String, String)>> {
         let mut coverage = Vec::new();
-        if !rows.is_empty() {
-            let aliases = self.metric_aliases()?;
+        let aliases = self.metric_aliases()?;
+        if !rows.is_empty() || !missing.is_empty() {
             let mut seen = BTreeSet::new();
+            for (metric, closing) in missing {
+                let key = aliases.get(metric.as_str()).copied().unwrap_or(metric);
+                ensure!(
+                    seen.insert((key, closing)),
+                    "Duplicate metric observation on the same closing date."
+                );
+            }
             let mut earliest = BTreeMap::new();
             for row in rows {
                 let key = aliases

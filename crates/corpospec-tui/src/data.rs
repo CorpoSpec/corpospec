@@ -1,6 +1,6 @@
 use corpospec_bridge::*;
 use corpospec_ontology::*;
-use corpospec_report::loader::{load_company_data, observations};
+use corpospec_report::loader::{load_company_data, snapshot_rows};
 use corpospec_validate::runner::{InsightFilter, run_structured_with_dir};
 
 use crate::app::App;
@@ -113,6 +113,7 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
     let mut source = serde_json::json!({});
     let mut aliases = std::collections::BTreeMap::new();
     let mut readings = Vec::new();
+    let mut missing = Vec::new();
     for path in paths {
         if path.starts_with(dir.join(".git")) {
             continue;
@@ -150,7 +151,7 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
             );
         }
         if rel.starts_with("metrics/snapshots") {
-            match observations(&value) {
+            match snapshot_rows(&value, &mut missing) {
                 Ok(rows) => readings.extend(rows),
                 Err(e) => app.consistency.error = Some(e.to_string()),
             }
@@ -165,7 +166,7 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         }
         *dest = value;
     }
-    match snapshot.consistency_coverage(&readings) {
+    match snapshot.consistency_coverage(&readings, &missing) {
         Ok(rows) => app.consistency.observations = rows,
         Err(e) => app.consistency.error = Some(e.to_string()),
     }

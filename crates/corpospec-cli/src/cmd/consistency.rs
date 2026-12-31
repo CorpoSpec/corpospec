@@ -24,16 +24,22 @@ pub fn run(
     let current = as_of.unwrap_or_else(today);
     let mut observations = Vec::new();
     let mut readings = Vec::new();
+    let mut missing = Vec::new();
     for snapshot in records.values("metrics/snapshots")? {
-        readings.extend(corpospec_report::loader::observations(&snapshot)?);
+        readings.extend(corpospec_report::loader::snapshot_rows(
+            &snapshot,
+            &mut missing,
+        )?);
     }
     let mut okrs = records.list("governance/strategy/okrs")?;
     if !okrs.is_empty()
         || !readings.is_empty()
+        || !missing.is_empty()
+        || records.directory("metrics/definitions")?.is_some()
         || records.directory("metrics/observations")?.is_some()
     {
         let snapshot = corpospec_report::inventory::Snapshot::load(&root.join(corpospec_dir_name))?;
-        observations = snapshot.consistency_coverage(&readings)?;
+        observations = snapshot.consistency_coverage(&readings, &missing)?;
         snapshot.resolve_okr_metrics(&mut okrs)?;
     }
     let ConsistencyReview { report, skipped } = ConsistencyInputs {
