@@ -642,7 +642,10 @@ fn acme_checks_each_class_statement_and_dated_metric() {
         screen.contains("10250000") && screen.contains("10000000"),
         "{screen}"
     );
-    assert!(screen.contains("payroll reconciliation"), "{screen}");
+    assert!(
+        screen.contains("payroll reconciliation") && !screen.contains("no payroll records"),
+        "{screen}"
+    );
 }
 
 #[test]
@@ -1017,5 +1020,45 @@ fn nested_positions_and_issuer_selection_never_mix_authorizations() {
     );
     type_in(&mut app, "i");
     assert!(app.dilution.overissued.is_empty());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn metric_aliases_survive_review_and_invalid_inputs_clear_the_last_result() {
+    use std::{fs, time::SystemTime};
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("tui-coverage-{}-{nonce}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let acme = example("acme");
+    let file = "metrics/definitions/mrr.yaml";
+    for path in [
+        "manifest.yaml",
+        file,
+        "governance/strategy/okrs/2026-q1.yaml",
+    ] {
+        let dest = root.join(path);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::copy(acme.join(path), dest).unwrap();
+    }
+    let metric = root.join(file);
+    let valid = fs::read_to_string(&metric).unwrap().replace(
+        "id: metrics/definitions/mrr",
+        "id: metrics/definitions/monthly",
+    );
+    fs::write(&metric, &valid).unwrap();
+    let mut app = App::new(root.clone(), ".corpospec".into());
+    load_all(&mut app);
+    let report = app.consistency.result.as_ref().unwrap();
+    assert_eq!(report.errors, 0);
+    assert_eq!(report.checks_run, 2);
+    fs::write(&metric, "id: metrics/definitions/monthly\n").unwrap();
+    load_all(&mut app);
+    assert!(app.consistency.result.is_none());
+    fs::write(&metric, valid).unwrap();
+    load_all(&mut app);
+    assert_eq!(app.consistency.result.as_ref().unwrap().errors, 0);
     fs::remove_dir_all(root).unwrap();
 }

@@ -127,9 +127,14 @@ impl ConsistencyCheck {
                 violations.push(ConsistencyViolation {
                     check: "metric_snapshot_coverage".to_string(),
                     pillars: vec!["metrics".to_string()],
-                    description: format!(
-                        "Metric '{metric_id}' has no recorded snapshot or observation"
-                    ),
+                    description: match &data.current_date {
+                        Some(day) => {
+                            format!("Metric '{metric_id}' has no reading available by {day}")
+                        }
+                        None => {
+                            format!("Metric '{metric_id}' has no recorded snapshot or observation")
+                        }
+                    },
                     severity: ViolationSeverity::Warning,
                 });
             }

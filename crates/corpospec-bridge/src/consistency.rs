@@ -30,7 +30,7 @@ impl ConsistencyInputs<'_> {
     /// authorization or a balanced statement elsewhere cannot offset a finding.
     pub fn check(&self, as_of: &str) -> BridgeResult<ConsistencyReview> {
         let current = financial::date(as_of)?;
-        let mut skipped = vec!["payroll reconciliation (no payroll records)"];
+        let mut skipped = vec!["headcount vs payroll reconciliation (outside this review)"];
         let mut data = ConsistencyData {
             current_date: Some(as_of.into()),
             defined_metrics: self.metrics.iter().map(|d| d.id.0.clone()).collect(),
@@ -42,7 +42,7 @@ impl ConsistencyInputs<'_> {
                 if financial::date(&end.0)? < start {
                     return Err(InvalidData("A contract expires before its effective date."));
                 }
-                if contract.status == ContractStatus::Active {
+                if start <= current && contract.status == ContractStatus::Active {
                     data.contracts.push(ContractSummary {
                         id: contract.id.0.clone(),
                         expiration_date: Some(end.0.clone()),

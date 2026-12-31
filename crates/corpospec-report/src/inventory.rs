@@ -267,6 +267,76 @@ impl Snapshot {
         Ok(metrics)
     }
 
+    /// Normalize metric references on a review copy. An unknown reference
+    /// stays intact so the consistency check can still identify it.
+    pub fn resolve_okr_metrics(&self, okrs: &mut [corpospec_types::governance::Okr]) -> Result<()> {
+        if okrs.is_empty() {
+            return Ok(());
+        }
+        let aliases = self.metric_aliases()?;
+        // A short filename may be repeated across many objectives.
+        let mut budget = 64_usize * 1024 * 1024;
+        for metric in okrs
+            .iter_mut()
+            .flat_map(|okr| &mut okr.objectives)
+            .flat_map(|objective| &mut objective.key_results)
+            .filter_map(|kr| kr.metric.as_mut())
+        {
+            if let Some(&id) = aliases.get(metric.0.as_str())
+                && metric.0 != id
+            {
+                budget = budget
+                    .checked_sub(id.len())
+                    .context("Metric aliases exceed 64 MiB.")?;
+                metric.0 = id.to_owned();
+            }
+        }
+        Ok(())
+    }
+
+    /// A correction replaces the value for its original day. Its contents
+    /// only support coverage from the day of the correction. Two batches may
+    /// be corrected together but must still have distinct closing dates.
+    pub fn consistency_coverage(
+        &self,
+        rows: &[crate::loader::Reading],
+        missing: &[(String, String)],
+    ) -> Result<Vec<(String, String)>> {
+        let mut coverage = Vec::new();
+        let aliases = self.metric_aliases()?;
+        if !rows.is_empty() || !missing.is_empty() {
+            let mut seen = BTreeSet::new();
+            for (metric, closing) in missing {
+                let key = aliases.get(metric.as_str()).copied().unwrap_or(metric);
+                ensure!(
+                    seen.insert((key, closing)),
+                    "Duplicate metric observation on the same closing date."
+                );
+            }
+            let mut earliest = BTreeMap::new();
+            for row in rows {
+                let key = aliases
+                    .get(row.metric.as_str())
+                    .copied()
+                    .unwrap_or(&row.metric);
+                ensure!(
+                    seen.insert((key, &row.as_of)),
+                    "Duplicate metric observation on the same closing date."
+                );
+                let day = row.restated_on.as_ref().unwrap_or(&row.as_of);
+                let first = earliest.entry(key).or_insert(day);
+                *first = (*first).min(day);
+            }
+            coverage.extend(
+                earliest
+                    .into_iter()
+                    .map(|(key, day)| (key.to_owned(), day.clone())),
+            );
+        }
+        self.append_metric_coverage(&mut coverage)?;
+        Ok(coverage)
+    }
+
     /// Resolve legacy aliases and augment coverage with the earliest recorded date per metric.
     /// Measurements from distinct scopes can coexist on the same day.
     /// Preserve all legacy rows so duplicate snapshot detection still runs.

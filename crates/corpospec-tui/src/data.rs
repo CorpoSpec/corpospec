@@ -1,6 +1,6 @@
 use corpospec_bridge::*;
 use corpospec_ontology::*;
-use corpospec_report::loader::{load_company_data, observations};
+use corpospec_report::loader::{load_company_data, snapshot_rows};
 use corpospec_validate::runner::{InsightFilter, run_structured_with_dir};
 
 use crate::app::App;
@@ -97,12 +97,23 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
     .iter()
     .any(|slug| inventory.roots.get(*slug).is_some_and(|u| u.invalid > 0));
     app.consistency.skip_equity = equity_issues;
+    // The general report loader may omit unreadable records. Never treat
+    // an incomplete input population as a successful consistency review.
+    if ["contract", "metric", "okr", "financial-model"]
+        .iter()
+        .any(|slug| inventory.roots[*slug].invalid > 0)
+    {
+        app.consistency.error =
+            Some("Invalid consistency inputs. Press 7 then Enter for details.".into());
+    }
     let metadata = serde_json::to_value(inventory).map_err(|e| e.to_string())?;
     let paths = corpospec_validate::collect::collect_yaml_files(&dir).map_err(|e| e.to_string())?;
     let mut budget = corpospec_validate::yaml::Budget::with_limit(128 * 1024 * 1024);
     let mut errors = 0;
     let mut source = serde_json::json!({});
     let mut aliases = std::collections::BTreeMap::new();
+    let mut readings = Vec::new();
+    let mut missing = Vec::new();
     for path in paths {
         if path.starts_with(dir.join(".git")) {
             continue;
@@ -140,11 +151,8 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
             );
         }
         if rel.starts_with("metrics/snapshots") {
-            match observations(&value) {
-                Ok(rows) => app
-                    .consistency
-                    .observations
-                    .extend(rows.into_iter().map(|r| (r.metric, r.as_of))),
+            match snapshot_rows(&value, &mut missing) {
+                Ok(rows) => readings.extend(rows),
                 Err(e) => app.consistency.error = Some(e.to_string()),
             }
         }
@@ -158,8 +166,9 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         }
         *dest = value;
     }
-    if let Err(e) = snapshot.append_metric_coverage(&mut app.consistency.observations) {
-        app.consistency.error = Some(e.to_string());
+    match snapshot.consistency_coverage(&readings, &missing) {
+        Ok(rows) => app.consistency.observations = rows,
+        Err(e) => app.consistency.error = Some(e.to_string()),
     }
     // Decision front matter participates in the same graph as YAML records.
     // Keep the dashboard's YAML file totals separate from decisions.
@@ -172,7 +181,6 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
             *dest = document.clone();
         }
     }
-    drop(snapshot);
     if errors > 0 {
         app.data_browser.load(source, None, metadata)?;
         return Err(format!(
@@ -187,6 +195,12 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
             return Err(e.to_string());
         }
     };
+    // Keep source records and the rendered report faithful to the original spelling.
+    app.consistency.okrs = data.governance.okrs.clone();
+    if let Err(e) = snapshot.resolve_okr_metrics(&mut app.consistency.okrs) {
+        app.consistency.error = Some(e.to_string());
+    }
+    drop(snapshot);
     let report = serde_json::to_value(&data).map_err(|e| e.to_string())?;
     if let Err(e) = resolve_equity_refs(&mut data.equity, &aliases) {
         app.consistency.skip_equity = true;
@@ -411,7 +425,7 @@ pub fn recompute_consistency(app: &mut App) {
         contracts: &data.legal.contracts,
         metrics: &data.metrics,
         observations: &state.observations,
-        okrs: &data.governance.okrs,
+        okrs: &state.okrs,
         equity: (!state.skip_equity).then_some(&data.equity),
         statements: &data.financials.models,
     };

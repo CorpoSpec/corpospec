@@ -263,7 +263,9 @@
       head(("Metric", "Unit", "Frequency", "As of", "Reading")),
       ..for m in measured {
         let r = readings.at(m.id)
-        (cell(m.name), cell(m.unit), cell(m.frequency), cell(r.as_of), cell(fmt-number(r.value)))
+        let correction = r.at("restated_on", default: none)
+        let stamp = if correction == none { r.as_of } else { r.as_of + "\nRevised " + correction }
+        (cell(m.name), cell(m.unit), cell(m.frequency), cell(stamp), cell(fmt-number(r.value)))
       }
     )
     text(size: 8pt, fill: rgb(color-graphite), "Latest complete snapshot per metric in source units.")

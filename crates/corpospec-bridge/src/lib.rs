@@ -408,7 +408,7 @@ mod tests {
         let data = minimal_company_data();
         let cd = aggregate_consistency(&data);
         assert_eq!(cd.org_headcount, None); // no team members in minimal
-        assert_eq!(cd.payroll_headcount, None); // no contracts
+        assert_eq!(cd.payroll_headcount, None); // No matched population supplied.
         assert_eq!(cd.shares_authorized, Some(100_000));
         assert_eq!(cd.shares_outstanding, Some(50_000));
         assert!(cd.total_assets.is_some());

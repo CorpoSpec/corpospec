@@ -1,6 +1,6 @@
 //! Only expose dates, definition indexes, exact public readings and counts.
 //! The data-room appendix has its own projection for the underlying records.
-use super::{Reading, ReportError, Result, bail, date, observations, period_to_date_range};
+use super::{Reading, ReportError, Result, bail, date, period_to_date_range, snapshot_rows};
 use crate::inventory::Snapshot;
 use corpospec_types::{
     commerce::MetricObservation,
@@ -100,7 +100,19 @@ pub(crate) fn metric_readings(
             .into_iter()
             .flatten()
         {
-            for mut row in observations(doc)? {
+            let mut missing = Vec::new();
+            let rows = snapshot_rows(doc, &mut missing)?;
+            for (metric, closing) in missing {
+                let key = aliases.get(metric.as_str()).copied().unwrap_or(&metric);
+                let Some(&index) = ids.get(key) else { continue };
+                let end = date(&closing)?;
+                if window.is_none_or(|(lo, hi)| lo <= end && end <= hi)
+                    && !seen.insert((index, end))
+                {
+                    return bail("duplicate metric observation for the same closing date");
+                }
+            }
+            for mut row in rows {
                 let key = aliases
                     .get(row.metric.as_str())
                     .copied()
