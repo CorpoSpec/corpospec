@@ -2,8 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Operating-classification of an entity. Drives Cockpit nav filtering, MCP
-/// tool exposure, and AI-agent behaviour. Snake_case on the wire (BDR 0053).
+/// Operating model of an entity. Clients can use this classification to
+/// filter navigation, select MCP tools and guide agent behaviour.
+/// Serialised in snake_case.
 ///
 /// Distinct from `EntityType` (legal form: corporation, LLC, GmbH) and from
 /// `EntityClass` (hierarchy role: legal-entity, brand, sub-brand,
@@ -16,16 +17,15 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "ts", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum BusinessType {
-    /// Sells software, SaaS, or developer tools to businesses. Covers web,
-    /// mobile, desktop, embedded — `software` is platform-neutral. UNSTARTER
-    /// itself fits this shape; so does Stripe, Datadog, Snowflake.
+    /// Sells software, SaaS or developer tools to businesses. Covers web,
+    /// mobile, desktop and embedded platforms. Acme sells workflow software.
     B2bSoftware,
     /// Sells software or digital services to individual consumers (no
     /// physical goods, no creator-audience model). Consumer apps, games,
     /// social products.
     B2cSoftware,
-    /// Sells physical goods to consumers — DTC, retail, CPG (Allbirds, See's
-    /// Candies, Patagonia retail, gaming hardware).
+    /// Sells physical goods to consumers through direct sales or retail.
+    /// Harbor Roast sells packaged coffee online and at the counter.
     B2cConsumerGoods,
     /// Sells non-software services to consumers — fitness, health,
     /// hospitality, education-direct, beauty, transportation.
@@ -34,18 +34,18 @@ pub enum BusinessType {
     /// B2B managed services.
     B2bServices,
     /// Two-sided platform brokering transactions between distinct user
-    /// groups. Revenue from take-rate or platform fees. Airbnb, Uber, Etsy.
+    /// groups for a commission or platform fee. Relay Market connects
+    /// equipment depots with renters.
     Marketplace,
-    /// Audience-first business: monetises a personal-brand audience via
-    /// ads, sponsorships, memberships, courses, merch. See BDR 0054.
+    /// Earns revenue from a personal brand's audience. Creator Acme sells
+    /// advertising, sponsorships, memberships, courses and merchandise.
     CreatorBusiness,
     /// Produces and sells physical goods primarily B2B. Industrial,
     /// components, raw materials, contract manufacturing.
     Manufacturing,
-    /// Owns controlling stakes in operating subsidiaries; minimal direct
-    /// operations of its own. Berkshire Hathaway is the canonical example.
-    /// Distinguishes from `investment_vehicle` by IFRS 10:
-    /// holding companies consolidate their subsidiaries.
+    /// Owns controlling stakes in operating subsidiaries with minimal
+    /// direct operations of its own. Holding companies consolidate their
+    /// subsidiaries under IFRS 10. See also `investment_vehicle`.
     HoldingCompany,
     /// IFRS 10 investment-entity shape: manages capital for investor
     /// returns rather than operating control. Family office, fund GP/LP,

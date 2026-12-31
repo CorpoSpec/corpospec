@@ -185,7 +185,7 @@
       "type": "object"
     },
     "EmploymentType": {
-      "description": "Employment type enumerating the contractual relationship kinds observed\nacross UNSTARTER, ACME, and German-law companies modelled in CorpoSpec.\n\nIncludes the German-law specific values (`angestellte`, `geschaeftsfuehrer`,\n`minijob-520`, `werkstudent`) alongside internationally common categories.",
+      "description": "Type of contractual relationship between a person and an organisation.\n\nIncludes the German-law specific values (`angestellte`, `geschaeftsfuehrer`,\n`minijob-520`, `werkstudent`) alongside internationally common categories.",
       "oneOf": [
         {
           "const": "angestellte",
@@ -255,7 +255,7 @@
           ]
         },
         "target_count": {
-          "description": "Target count of filled positions at plan horizon. Prose is accepted\nto carry ranges (e.g. \"2-3 FDFs in first 12 months\").",
+          "description": "Target count of filled positions at plan horizon. Prose is accepted\nto carry ranges (e.g. \"2–3 instructors in the first 12 months\").",
           "type": [
             "string",
             "null"
@@ -265,8 +265,29 @@
       "type": "object"
     },
     "IpBoundaries": {
-      "description": "IP boundary definitions for a role.\n\nRelevant when the incumbent performs work for multiple legal entities\n(e.g. Forward-Deployed Founder operating a personal company in parallel).",
+      "description": "IP boundary definitions for a role.\n\nRelevant when the incumbent performs work for multiple legal entities\n(e.g. a founder operating a separate company in parallel).",
+      "not": {
+        "properties": {
+          "employer_work": {
+            "type": "string"
+          },
+          "unstarter_work": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "employer_work",
+          "unstarter_work"
+        ]
+      },
       "properties": {
+        "employer_work": {
+          "description": "Describe the work assigned to the employer. Verify the actual\nassignment against the contract before relying on it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "own_company_work": {
           "description": "Prose describing what IP remains with the role incumbent's own\ncompany.",
           "type": [
@@ -290,13 +311,14 @@
               "type": "null"
             }
           ],
-          "description": "PathRef to the contract template that encodes these boundaries\n(e.g. `legal/templates/fdf-arbeitsvertrag`).",
+          "description": "PathRef to the contract template that encodes these boundaries.",
           "x-corpospec-ref": [
             "contract"
           ]
         },
         "unstarter_work": {
-          "description": "Prose describing what IP is assigned to the employing entity.",
+          "deprecated": true,
+          "description": "Historical spelling of `employer_work`. Supply only one spelling.",
           "type": [
             "string",
             "null"
@@ -326,7 +348,7 @@
       "type": "string"
     },
     "RoleCustom": {
-      "description": "Typed extension fields for Role.\n\nUnion of all role-specific custom fields observed in `.corpospec/` YAML\ndata across UNSTARTER, KICKGEIST and ACME.",
+      "description": "Typed extension fields for Role.\n\nCovers employment terms, compensation, hiring plans and work allocation.",
       "properties": {
         "bdr_reference": {
           "anyOf": [
@@ -337,7 +359,7 @@
               "type": "null"
             }
           ],
-          "description": "PathRef to the BDR that authorises this role (e.g.\n`governance/decisions/0021-forward-deployed-founder`).",
+          "description": "PathRef to the BDR that authorises this role (e.g.\n`governance/decisions/0006-hiring-plan`).",
           "x-corpospec-ref": [
             "bdr"
           ]
@@ -420,7 +442,7 @@
               "type": "null"
             }
           ],
-          "description": "PathRef to the legal entity that employs this role (e.g.\n`entity/beevelop-ug`).",
+          "description": "PathRef to the legal entity that employs this role (e.g.\n`entity/acme-corp`).",
           "x-corpospec-ref": [
             "entity"
           ]
@@ -483,7 +505,7 @@
           ]
         },
         "hiring_start_target": {
-          "description": "Target start for hiring into this role.\n\nUnion type: may be a plain ISO date string, a date annotated with\ntrailing prose (e.g. `\"2026-09-01 (post pre-seed close)\"`), or a\nstructured object keying multiple slots (e.g.\n`{ fdf_1: \"2026-09-15\", fdf_2: \"2027-01-15\" }`). A stricter type\nwould truncate real annotations or reject the multi-slot shape."
+          "description": "Target start for hiring into this role.\n\nUnion type: may be a plain ISO date string, a date annotated with\ntrailing prose (e.g. `\"2026-09-01 (post pre-seed close)\"`), or a\nstructured object keying multiple slots (e.g.\n`{ hire_1: \"2026-09-15\", hire_2: \"2027-01-15\" }`). A stricter type\nwould truncate real annotations or reject the multi-slot shape."
         },
         "ip_assignment": {
           "description": "Prose describing IP assignment terms.",
@@ -799,7 +821,7 @@
       "oneOf": [
         {
           "const": "fdf-split",
-          "description": "Split between UNSTARTER product work and the incumbent's own company\n(Forward-Deployed Founder model).",
+          "description": "Split between product work for the employer and work for the\nincumbent's own company (Forward-Deployed Founder model).",
           "type": "string"
         },
         {
@@ -825,7 +847,7 @@
       ]
     },
     "TimeAllocationOption": {
-      "description": "Time allocation option for a role (e.g. FDF split model).",
+      "description": "Time allocation option for a role that splits work across projects or companies.",
       "properties": {
         "description": {
           "description": "Free-form description of when this split is appropriate.",
@@ -835,7 +857,7 @@
           ]
         },
         "split": {
-          "description": "Split expressed as `X/Y` where `X` is the UNSTARTER share and `Y`\nis the own-company share (e.g. `70/30`).",
+          "description": "Split expressed as `X/Y` where `X` is the employer's share of time\nand `Y` is the share for the incumbent's own company (e.g. `70/30`).",
           "type": [
             "string",
             "null"
@@ -851,7 +873,7 @@
   "description": "Role definition aligned with W3C ORG Post and Role.",
   "properties": {
     "abbreviation": {
-      "description": "Short uppercase code used in diagrams and cap-table shorthand\n(e.g. `\"CTO\"`, `\"GF\"`, `\"FDF\"`). Optional — not every role has a\nstable abbreviation.",
+      "description": "Short uppercase code used in diagrams and cap-table shorthand\n(e.g. `\"CTO\"`, `\"GF\"`, `\"CEO\"`). Optional — not every role has a\nstable abbreviation.",
       "pattern": "^[A-Z][A-Za-z0-9-]{0,7}$",
       "type": [
         "string",

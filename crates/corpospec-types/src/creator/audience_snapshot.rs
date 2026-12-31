@@ -329,7 +329,8 @@ pub struct PremiumSubscriberStats {
 
 /// Daily aggregate of audience activity for one channel on one date.
 ///
-/// Path-shape: `creator/audience-snapshots/YYYY-MM-DD-{channel-slug}.yaml`.
+/// For multiple channels use `creator/audience-snapshots/YYYY-MM-DD-{channel-slug}.yaml`.
+/// A single channel can use a date-only filename, as in Creator Acme.
 /// Core activity row is fetched daily; demographic / geographic /
 /// traffic-source breakdowns are fetched on a weekly cadence (the
 /// connector decides — empty `*_breakdown` vectors are valid for a day
@@ -341,7 +342,7 @@ pub struct PremiumSubscriberStats {
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct AudienceSnapshot {
     /// CorpoSpec PathRef
-    /// (e.g. `creator/audience-snapshots/2026-05-05-unstarter-yt`).
+    /// (e.g. `creator/audience-snapshots/2026-04-29`).
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["channel"])))]

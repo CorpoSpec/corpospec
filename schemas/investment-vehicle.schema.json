@@ -1,11 +1,11 @@
 {
   "$defs": {
     "Confidentiality": {
-      "description": "Cross-cutting confidentiality classification used across privacy,\nsecurity, knowledge, IR pillars. Default rendering rule: `corpospec-report`\nexcludes `Restricted | BoardOnly | InvestorOnly` records from public output\nunless an explicit audience parameter overrides. See BDR 0076 §1.",
+      "description": "Intended audience for this record. Report profiles and field rules\napply separately. Check recipients and contents before sharing.",
       "oneOf": [
         {
           "const": "public",
-          "description": "Safe to publish anywhere.",
+          "description": "Intended for public distribution.",
           "type": "string"
         },
         {
@@ -174,7 +174,7 @@
       "type": "object"
     },
     "VehicleKind": {
-      "description": "Vehicle kind — the role an entity plays in the group.\n\nDistinct from `EntityType` (legal form like Corporation/LLC/GmbH) and from\n`EntityClass` (hierarchy role like legal-entity/brand/sub-brand). See\nBDR 0064 §4.",
+      "description": "Role an entity plays in the group. `EntityType` records the legal form\n(such as corporation, LLC or GmbH) and `EntityClass` records the position\nin the hierarchy (such as legal entity, brand or sub-brand).",
       "oneOf": [
         {
           "const": "operating_company",
@@ -228,7 +228,7 @@
         },
         {
           "const": "trust",
-          "description": "Trust — beneficial-owner record carries trustee / settlor /\nbeneficiary roles (BDR 0064 OpenQuestion 3).",
+          "description": "Trust. The beneficial ownership record identifies roles such as\ntrustee, settlor or beneficiary.",
           "type": "string"
         },
         {

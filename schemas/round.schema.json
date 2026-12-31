@@ -186,7 +186,7 @@
           "type": "null"
         }
       ],
-      "description": "PathRef into the DataRoom (BDR 0076).",
+      "description": "Reference to the due diligence data room.",
       "x-corpospec-ref": [
         "artefact"
       ]
@@ -344,7 +344,7 @@
           "type": "null"
         }
       ],
-      "description": "PathRef into the UseOfFunds record (BDR 0068).",
+      "description": "Reference to the use-of-funds record for this round.",
       "x-corpospec-ref": [
         "use-of-funds"
       ]

@@ -44,11 +44,11 @@
       ]
     },
     "Confidentiality": {
-      "description": "Cross-cutting confidentiality classification used across privacy,\nsecurity, knowledge, IR pillars. Default rendering rule: `corpospec-report`\nexcludes `Restricted | BoardOnly | InvestorOnly` records from public output\nunless an explicit audience parameter overrides. See BDR 0076 §1.",
+      "description": "Intended audience for this record. Report profiles and field rules\napply separately. Check recipients and contents before sharing.",
       "oneOf": [
         {
           "const": "public",
-          "description": "Safe to publish anywhere.",
+          "description": "Intended for public distribution.",
           "type": "string"
         },
         {

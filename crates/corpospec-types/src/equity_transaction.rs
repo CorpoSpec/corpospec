@@ -198,8 +198,8 @@ pub struct EquityTransaction {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["contract"])))]
     pub source_document: Option<PathRef>,
-    /// PathRef into the BDR 0066 JournalEntry that booked the cash
-    /// /equity impact — links cap-table events to the general ledger.
+    /// Reference to the general ledger entry recording the effect of this
+    /// cap-table event on cash or equity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["journal"])))]
     pub journal_entry: Option<PathRef>,

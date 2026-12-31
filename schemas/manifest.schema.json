@@ -1,7 +1,7 @@
 {
   "$defs": {
     "CompanyId": {
-      "description": "Tenant slug for a company (e.g. `\"unstarter\"`, `\"acme\"`). Kebab-case\ndirectory identifier used to route MCP tool calls, Git repos, and\nvoice-agent sessions to the correct tenant workspace.",
+      "description": "Tenant slug for a company (e.g. `\"harbor-roast\"`, `\"acme-corp\"`). Kebab-case\ndirectory identifier used to route MCP tool calls, Git repos, and\nvoice-agent sessions to the correct tenant workspace.",
       "type": "string"
     },
     "ConnectedRepo": {
@@ -73,27 +73,27 @@
         },
         {
           "const": "creator",
-          "description": "Creator-business pillar; activates only when an `Entity` declares\n`business_type: creator_business` (BDRs 0053, 0054, 0055).",
+          "description": "The creator pillar applies only when an entity declares\n`business_type: creator_business`.",
           "type": "string"
         },
         {
           "const": "privacy",
-          "description": "Privacy pillar — GDPR processing records, DPIAs, data-subject\nrequests, consent records, DPAs, subprocessors, retention schedules.\nPromoted to first-class status per BDR 0063 (CorpoSpec v1.0 roadmap).",
+          "description": "Privacy pillar — GDPR processing records, DPIAs, data-subject\nrequests, consent records, DPAs, subprocessors, retention schedules.",
           "type": "string"
         },
         {
           "const": "operations",
-          "description": "Operations pillar — SOPs, runbooks, service catalog, SLAs, incidents,\nchange requests, release records, process maps, API endpoints,\nfeature flags. Promoted per BDR 0063.",
+          "description": "Operations pillar — SOPs, runbooks, service catalog, SLAs, incidents,\nchange requests, release records, process maps, API endpoints,\nfeature flags.",
           "type": "string"
         },
         {
           "const": "knowledge",
-          "description": "Knowledge pillar — architecture artefacts, meeting records, internal\ndocs that participate in PathRef resolution. Promoted per BDR 0063.",
+          "description": "Knowledge pillar — architecture artefacts, meeting records, internal\ndocs that participate in PathRef resolution.",
           "type": "string"
         },
         {
           "const": "sustainability",
-          "description": "Sustainability / ESG pillar — emissions inventories, sustainability\ndisclosures, supply-chain due diligence. Promoted per BDR 0063.",
+          "description": "Sustainability / ESG pillar — emissions inventories, sustainability\ndisclosures, supply-chain due diligence.",
           "type": "string"
         }
       ]
@@ -111,7 +111,7 @@
   "properties": {
     "company_id": {
       "$ref": "#/$defs/CompanyId",
-      "description": "Stable, machine-readable company identifier. Lowercase,\nkebab- or snake-case, matches the repository's canonical slug\n(e.g. `unstarter`, `acme-corp`). Tenant-scoped newtype, not a PathRef.",
+      "description": "Stable, machine-readable company identifier. Lowercase,\nkebab- or snake-case, matches the repository's canonical slug\n(e.g. `harbor-roast`, `acme-corp`). Use the tenant-scoped `CompanyId`\ntype for this slug. A `PathRef` identifies a record within the company.",
       "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$"
     },
     "connected_repos": {

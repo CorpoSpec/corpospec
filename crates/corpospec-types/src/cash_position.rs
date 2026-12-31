@@ -101,8 +101,7 @@ pub struct CashPosition {
     pub restricted_cash_total: Option<MonetaryAmount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runway_months_at_position: Option<f64>,
-    /// PathRefs into BDR 0066 journal entries since the previous
-    /// snapshot.
+    /// References to journal entries since the previous cash snapshot.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["journal"])))]
     pub journal_entries: Vec<PathRef>,

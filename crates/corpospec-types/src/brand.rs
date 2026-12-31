@@ -162,7 +162,7 @@ pub struct BrandFoundation {
 // ========== Brand Colors ==========
 
 /// A named brand color. Hex is the single source of truth.
-/// RGB/HSL/CMYK are derivable and excluded (D2).
+/// RGB, HSL and CMYK values are derived from hex and omitted.
 /// Pantone is kept because it is a physical standard.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -485,7 +485,7 @@ pub enum TextTransform {
     Capitalize,
 }
 
-/// Type scale token. Includes size_rem as Option<f64> (D2).
+/// Type scale token with a size in pixels and an optional `size_rem`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -1051,9 +1051,8 @@ pub struct BrandVoice {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub enum ArchitectureModel {
-    /// Single brand with no sub-brands or product lines. The brand IS the
-    /// product (KICKGEIST, most B2C apps). Distinct from `BrandedHouse`,
-    /// which has sub-brands under a master brand.
+    /// One product carries the entire brand, with no sub-brands or product
+    /// lines. Use `BrandedHouse` for sub-brands under a master brand.
     Monolithic,
     BrandedHouse,
     Endorsed,
@@ -1098,7 +1097,7 @@ pub struct SubBrand {
     pub product_ref: Option<PathRef>,
 }
 
-/// Naming convention rules. Includes examples (D2: non-derivable).
+/// Naming rules and examples for products and sub-brands.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -1109,7 +1108,7 @@ pub struct NamingConvention {
     /// Consumed by reviewers and AI assistants during naming decisions.
     pub pattern: String,
     /// Concrete examples of names that satisfy `pattern`. Kept explicit
-    /// because examples cannot be derived from the pattern alone (D2).
+    /// because examples cannot be derived from the pattern alone.
     #[serde(default)]
     pub examples: Vec<String>,
     /// Optional upper bound on full product/sub-brand name length in
@@ -1367,8 +1366,7 @@ pub struct IconographySystem {
     /// PathRef of this record (conventionally `brand/iconography`).
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: crate::common::PathRef,
-    /// Display name of the icon system (e.g. `"Unstarter Duotone"`,
-    /// `"KICKGEIST Sport"`).
+    /// Display name of the icon system (e.g. `"Acme System Icons"`).
     pub name: String,
     /// The grid that icon shapes align to.
     pub grid: IconGrid,
@@ -1442,12 +1440,12 @@ pub struct PhotographyGuidelines {
     /// PathRef of this record (conventionally `brand/photography`).
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: crate::common::PathRef,
-    /// Display name (e.g. `"KICKGEIST Match-Day Documentary"`).
+    /// Display name (e.g. `"Acme Documentary"`).
     pub name: String,
     /// Primary style archetype.
     pub style: PhotographyStyle,
     /// Subject-matter domains the brand photographs (e.g.
-    /// `["fans in stadiums", "match-day rituals"]`).
+    /// `["Operations leaders at work", "Small teams in shared spaces"]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subject_matter: Vec<String>,
     /// Composition rules (framing, lighting, depth-of-field, symmetry).

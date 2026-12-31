@@ -15,7 +15,8 @@ pub struct Manifest {
     pub corpospec_version: Semver,
     /// Stable, machine-readable company identifier. Lowercase,
     /// kebab- or snake-case, matches the repository's canonical slug
-    /// (e.g. `unstarter`, `acme-corp`). Tenant-scoped newtype, not a PathRef.
+    /// (e.g. `harbor-roast`, `acme-corp`). Use the tenant-scoped `CompanyId`
+    /// type for this slug. A `PathRef` identifies a record within the company.
     #[cfg_attr(feature = "schema", schemars(extend("pattern" = "^[a-z0-9]+(?:[_-][a-z0-9]+)*$")))]
     pub company_id: CompanyId,
     /// Optional ISO 17442 Legal Entity Identifier assigned by an LOU.

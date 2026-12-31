@@ -29,7 +29,7 @@
           ]
         },
         "bank_name": {
-          "description": "Name of the bank or financial institution as it would appear on a\nstatement (e.g. \"Sparkasse Pforzheim Calw\", \"Mercury\", \"Qonto\").",
+          "description": "Name of the bank or financial institution as printed on a statement.",
           "type": [
             "string",
             "null"
@@ -60,11 +60,11 @@
       "type": "object"
     },
     "BusinessType": {
-      "description": "Operating-classification of an entity. Drives Cockpit nav filtering, MCP\ntool exposure, and AI-agent behaviour. Snake_case on the wire (BDR 0053).\n\nDistinct from `EntityType` (legal form: corporation, LLC, GmbH) and from\n`EntityClass` (hierarchy role: legal-entity, brand, sub-brand,\nproduct-line, trade-name). An entity is a `corporation` (legal form) of\nclass `legal-entity` (hierarchy role) running a `b2b_software` business\n(operating model).",
+      "description": "Operating model of an entity. Clients can use this classification to\nfilter navigation, select MCP tools and guide agent behaviour.\nSerialised in snake_case.\n\nDistinct from `EntityType` (legal form: corporation, LLC, GmbH) and from\n`EntityClass` (hierarchy role: legal-entity, brand, sub-brand,\nproduct-line, trade-name). An entity is a `corporation` (legal form) of\nclass `legal-entity` (hierarchy role) running a `b2b_software` business\n(operating model).",
       "oneOf": [
         {
           "const": "b2b_software",
-          "description": "Sells software, SaaS, or developer tools to businesses. Covers web,\nmobile, desktop, embedded — `software` is platform-neutral. UNSTARTER\nitself fits this shape; so does Stripe, Datadog, Snowflake.",
+          "description": "Sells software, SaaS or developer tools to businesses. Covers web,\nmobile, desktop and embedded platforms. Acme sells workflow software.",
           "type": "string"
         },
         {
@@ -74,7 +74,7 @@
         },
         {
           "const": "b2c_consumer_goods",
-          "description": "Sells physical goods to consumers — DTC, retail, CPG (Allbirds, See's\nCandies, Patagonia retail, gaming hardware).",
+          "description": "Sells physical goods to consumers through direct sales or retail.\nHarbor Roast sells packaged coffee online and at the counter.",
           "type": "string"
         },
         {
@@ -89,12 +89,12 @@
         },
         {
           "const": "marketplace",
-          "description": "Two-sided platform brokering transactions between distinct user\ngroups. Revenue from take-rate or platform fees. Airbnb, Uber, Etsy.",
+          "description": "Two-sided platform brokering transactions between distinct user\ngroups for a commission or platform fee. Relay Market connects\nequipment depots with renters.",
           "type": "string"
         },
         {
           "const": "creator_business",
-          "description": "Audience-first business: monetises a personal-brand audience via\nads, sponsorships, memberships, courses, merch. See BDR 0054.",
+          "description": "Earns revenue from a personal brand's audience. Creator Acme sells\nadvertising, sponsorships, memberships, courses and merchandise.",
           "type": "string"
         },
         {
@@ -104,7 +104,7 @@
         },
         {
           "const": "holding_company",
-          "description": "Owns controlling stakes in operating subsidiaries; minimal direct\noperations of its own. Berkshire Hathaway is the canonical example.\nDistinguishes from `investment_vehicle` by IFRS 10:\nholding companies consolidate their subsidiaries.",
+          "description": "Owns controlling stakes in operating subsidiaries with minimal\ndirect operations of its own. Holding companies consolidate their\nsubsidiaries under IFRS 10. See also `investment_vehicle`.",
           "type": "string"
         },
         {
@@ -163,7 +163,7 @@
           ]
         },
         "phone": {
-          "description": "Publicly listed contact phone number in E.164 format (e.g.\n`+4970839702820`). Intended for external publication.",
+          "description": "Public contact phone number in E.164 format, such as `+14155550142`.\nUse a number intended for external publication.",
           "type": [
             "string",
             "null"
@@ -203,6 +203,20 @@
     },
     "EntityCustom": {
       "description": "Typed extension fields for Entity.\nUnion of all jurisdiction-specific fields observed in .corpospec/ YAML data.",
+      "not": {
+        "properties": {
+          "relationship_to_operating_entity": {
+            "type": "string"
+          },
+          "relationship_to_unstarter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "relationship_to_operating_entity",
+          "relationship_to_unstarter"
+        ]
+      },
       "properties": {
         "banking": {
           "anyOf": [
@@ -238,7 +252,7 @@
           "description": "Pre-pivot historical capital flow, retained for audit/narrative\ncontinuity after a strategic pivot. Distinct from the current\n`capital_flow`."
         },
         "geschaeftsfuehrer": {
-          "description": "Display-only list of managing directors (Geschäftsführer), as\nPathRefs into `people/**` (e.g. `people/team/maik`). This field is\na convenience surface for the entity record; the authoritative\nappointment data (appointment date, representation powers\nalleinvertretungsberechtigt / befreit von § 181 BGB, Handels-\nregister reference) lives in the jurisdiction-de pillar's\n`geschaeftsfuehrer` structured records. Keep both in sync.",
+          "description": "Display-only list of managing directors (Geschäftsführer), as\nPathRefs into `people/**` (e.g. `people/team/alex-chen`). Keep the\nentity record consistent with the authoritative\nappointment data (appointment date, representation powers\nalleinvertretungsberechtigt / befreit von § 181 BGB, Handels-\nregister reference) in the jurisdiction-de pillar's\n`geschaeftsfuehrer` structured records.",
           "items": {
             "type": "string"
           },
@@ -295,8 +309,16 @@
             "null"
           ]
         },
+        "relationship_to_operating_entity": {
+          "description": "Describe this entity’s relationship with the operating company.\nA description alone cannot establish ownership or control.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "relationship_to_unstarter": {
-          "description": "For sibling / parent entities in a group: description of\nthe relationship to the main operating entity (sole shareholder,\nservice provider, holding vehicle, etc.). UNSTARTER-specific\ndisclosure field; safe to omit for unrelated companies.",
+          "deprecated": true,
+          "description": "Historical spelling of `relationship_to_operating_entity`. Supply only one spelling.",
           "type": [
             "string",
             "null"
@@ -690,7 +712,7 @@
           "type": "null"
         }
       ],
-      "description": "Operating-classification of this entity per BDR 0053 — what kind of\nbusiness this entity *runs*. Distinct from `entity_type` (legal form)\nand `entity_class` (hierarchy role). Optional for backwards\ncompatibility during the BDR review window; layer-7 validator emits\na hint when missing on a `LegalEntity` record (the default class)."
+      "description": "Kind of business the entity runs. Use `type` for its legal\nform and `entity_class` for its role in the hierarchy. A creator\nbusiness needs a channel and revenue stream or an owned outlet."
     },
     "company_purpose": {
       "description": "Corporate purpose (Unternehmensgegenstand) — statutory object\nclause describing what the entity does. For German GmbH/UG this\nis the `Gegenstand des Unternehmens` recorded in the notary deed\nand Handelsregister; for US corporations it mirrors the\ncertificate of incorporation's purpose clause. Free-form prose.",
@@ -759,7 +781,7 @@
     },
     "id": {
       "$ref": "#/$defs/PathRef",
-      "description": "PathRef identifier for this entity within the corpus, e.g.\n`entity/beevelop-ug`. Must be unique across the repository.",
+      "description": "PathRef identifier for this entity within the corpus, e.g.\n`entity/acme-corp`. Must be unique across the repository.",
       "x-corpospec-ref": [
         "self"
       ]
@@ -769,14 +791,14 @@
       "description": "ISO 3166-1 alpha-2 country code of the jurisdiction under whose\nlaws the entity is incorporated."
     },
     "legal_form": {
-      "description": "Free-form legal-form designation as registered locally (e.g.\n\"GmbH (Gesellschaft mit beschränkter Haftung)\", \"UG\n(haftungsbeschränkt)\", \"C-Corp\", \"LLC\"). Complements the\ncoarse-grained `entity_type` enum with the precise local label\nused in official documents.",
+      "description": "Free-form legal-form designation as registered locally (e.g.\n\"GmbH (Gesellschaft mit beschränkter Haftung)\", \"UG\n(haftungsbeschränkt)\", \"C-Corp\", \"LLC\"). Complements the\ncoarse-grained `type` enum with the precise local label\nused in official documents.",
       "type": [
         "string",
         "null"
       ]
     },
     "legal_name": {
-      "description": "Full legal name as it appears in the commercial register\n(Handelsregister / Companies House / State filing), including the\nlegal-form suffix (e.g. \"Acme GmbH\", \"Beevelop UG\n(haftungsbeschränkt)\", \"Acme Corp, Inc.\").",
+      "description": "Full legal name as it appears in the commercial register\n(Handelsregister / Companies House / State filing), including the\nlegal-form suffix (e.g. \"Acme Corp GmbH\", \"Harbor Roast LLC\",\n\"Acme Corp, Inc.\").",
       "type": "string"
     },
     "lei": {
@@ -816,21 +838,21 @@
       ]
     },
     "registered_seat": {
-      "description": "Registered seat (Sitz der Gesellschaft) — the city or municipality\nrecorded in the commercial register as the entity's legal seat,\ne.g. \"Berlin\", \"Dobel, Germany\". Free-form by design: the seat is\noften just a municipality name, not a full postal address, and\ncan diverge from the operating address (`address`). For the\nstructured operating address use `address` instead.",
+      "description": "Registered seat (Sitz der Gesellschaft) — the city or municipality\nrecorded in the commercial register as the entity's legal seat,\ne.g. \"Berlin\", \"Astoria, OR\". Free-form by design: the seat is\noften just a municipality name, not a full postal address, and\ncan diverge from the operating address (`address`). For the\nstructured operating address use `address` instead.",
       "type": [
         "string",
         "null"
       ]
     },
     "registration_authority": {
-      "description": "Name of the authority that maintains the registration (e.g.\n\"Amtsgericht Stuttgart\", \"Delaware Division of Corporations\",\n\"Companies House\"). Paired with `registration_number` to locate\nthe authoritative public record.",
+      "description": "Name of the authority that maintains the registration (e.g.\n\"Amtsgericht Charlottenburg\", \"Delaware Division of Corporations\",\n\"Companies House\"). Paired with `registration_number` to locate\nthe authoritative public record.",
       "type": [
         "string",
         "null"
       ]
     },
     "registration_number": {
-      "description": "Identifier assigned by the registration authority — e.g. German\nHandelsregister `HRB 765497`, Delaware file number `7891234`,\nUK Companies House number `12345678`. Include the prefix where\nit is part of the canonical identifier (e.g. `HRB`).",
+      "description": "Identifier assigned by the registration authority — e.g. German\nHandelsregister `HRB ACME-EXAMPLE`, Delaware file number `7891234`,\nUK Companies House number `12345678`. Include the prefix where\nit is part of the canonical identifier (e.g. `HRB`).",
       "type": [
         "string",
         "null"
@@ -860,7 +882,7 @@
       "type": "array"
     },
     "trade_name": {
-      "description": "Operating / trade name used for branding and marketing, without\nthe legal-form suffix (e.g. \"Unstarter\", \"Acme\"). Omit when the\ntrade name equals the legal name.",
+      "description": "Operating / trade name used for branding and marketing, without\nthe legal-form suffix (e.g. \"Harbor Roast\", \"Acme\"). Omit when the\ntrade name equals the legal name.",
       "type": [
         "string",
         "null"

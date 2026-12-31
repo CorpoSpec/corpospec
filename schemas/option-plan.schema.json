@@ -54,7 +54,7 @@
       "type": "object"
     },
     "FlipConversion": {
-      "description": "Conversion behaviour when the parent entity flips legal form\n(e.g. BDR 0042 GmbH → Delaware C-Corp).",
+      "description": "Treatment of options when the parent changes legal form, for example\nfrom a GmbH to a Delaware C-Corp.",
       "properties": {
         "converts": {
           "description": "Whether grants convert at flip.",
@@ -259,7 +259,7 @@
           "type": "null"
         }
       ],
-      "description": "Behaviour at corporate-form conversion (BDR 0042 C-Corp flip)."
+      "description": "Option treatment when the company changes legal form."
     },
     "early_exercise_allowed": {
       "description": "Whether early exercise is allowed.",

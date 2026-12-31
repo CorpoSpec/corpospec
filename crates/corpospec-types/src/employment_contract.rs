@@ -114,9 +114,8 @@ pub struct EmploymentContract {
     /// was drafted from.
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["contract"])))]
     pub template_ref: PathRef,
-    /// Free-form discriminator string (uses BDR 0069 EmploymentType
-    /// variant names — `geschaeftsfuehrer`, `arbeitnehmer`, `freelance`,
-    /// etc. — to avoid coupling to the existing enum at v0.x).
+    /// Free-form employment type, such as `geschaeftsfuehrer`, `arbeitnehmer`
+    /// or `freelance`. This field accepts values beyond the `EmploymentType` enum.
     pub kind: String,
     pub term: EmploymentTerm,
     pub start_date: IsoDate,

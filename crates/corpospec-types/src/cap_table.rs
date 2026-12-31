@@ -64,7 +64,7 @@ pub struct StakeholderPosition {
     pub pct_fd: f64,
 }
 
-/// Cap-table snapshot record per BDR 0067 §6.
+/// Share classes and stakeholder positions for one entity on a given date.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]

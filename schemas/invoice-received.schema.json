@@ -43,7 +43,7 @@
               "type": "null"
             }
           ],
-          "description": "IFRS 15 / ASC 606 performance-obligation PathRef (BDR 0078).",
+          "description": "Reference to the IFRS 15 / ASC 606 performance obligation.",
           "x-corpospec-ref": [
             "product"
           ]
@@ -57,7 +57,7 @@
               "type": "null"
             }
           ],
-          "description": "PathRef into BDR 0065 Product when applicable.",
+          "description": "Reference to the product, if applicable.",
           "x-corpospec-ref": [
             "product"
           ]
@@ -86,7 +86,7 @@
               "type": "null"
             }
           ],
-          "description": "PathRef into BDR 0065 OperatingSegment when applicable.",
+          "description": "Reference to the operating segment, if applicable.",
           "x-corpospec-ref": [
             "operating-segment"
           ]

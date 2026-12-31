@@ -204,7 +204,7 @@
           "type": "null"
         }
       ],
-      "description": "PathRef into the BDR 0066 JournalEntry that booked the cash\n/equity impact — links cap-table events to the general ledger.",
+      "description": "Reference to the general ledger entry recording the effect of this\ncap-table event on cash or equity.",
       "x-corpospec-ref": [
         "journal"
       ]

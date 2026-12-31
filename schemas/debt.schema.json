@@ -322,7 +322,7 @@
   "$id": "https://corpospec.com/schemas/v0.21.0/debt.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Debt instrument record per BDR 0068 §5.",
+  "description": "Debt instrument and its financing terms.",
   "properties": {
     "agreement_ref": {
       "$ref": "#/$defs/PathRef",
@@ -350,7 +350,7 @@
           "type": "null"
         }
       ],
-      "description": "PathRef into BDR 0067 ConvertibleInstrumentDocument when this\ndebt is the debt-phase of a convertible.",
+      "description": "Reference to the convertible instrument document when the debt\nrepresents the debt phase of a convertible.",
       "x-corpospec-ref": [
         "convertible-instrument-doc"
       ]

@@ -36,8 +36,8 @@ pub enum PeriodStatus {
     /// Hard-closed — no new entries land in this period. Corrections
     /// post in the current open period as reversing entries.
     HardClose,
-    /// Reopened after hard-close. Requires reopened_reason and a BDR
-    /// reference per BDR 0066 L4-PERIOD-3.
+    /// Reopened after a hard close. Include the justification and a reference
+    /// to the business decision record in `reopened_reason`.
     Reopened,
 }
 

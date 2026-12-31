@@ -68,7 +68,7 @@ pub struct UofAllocation {
     pub hires: Vec<PlannedHire>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub milestones: Vec<MilestoneTarget>,
-    /// PathRefs into BDR 0078 Vendor records (committed spend).
+    /// References to vendors for committed spending.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["vendor"])))]
     pub vendors: Vec<PathRef>,
@@ -112,7 +112,7 @@ pub struct UofScenario {
     pub runway_delta_months: f64,
 }
 
-/// Use-of-funds record per BDR 0068 §6.
+/// Allocation of funds from a financing round.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]
@@ -121,7 +121,7 @@ pub struct UofScenario {
 pub struct UseOfFunds {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
-    /// PathRef into BDR 0067 Round.
+    /// Reference to the financing round.
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["round"])))]
     pub round_ref: PathRef,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["entity"])))]

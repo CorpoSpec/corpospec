@@ -55,7 +55,8 @@ pub enum MetricFrequency {
 
 /// Upstream system that produces the metric value.
 ///
-/// Enumerates the common systems UNSTARTER integrates with as a metric source.
+/// Choose the system that supplies the reading, such as a database or
+/// payment processor.
 /// Use `Custom` for in-house systems, internal services, or anything not yet
 /// enumerated. `Other` is reserved as a forward-compatible escape hatch for
 /// systems that are not yet part of the canonical list.

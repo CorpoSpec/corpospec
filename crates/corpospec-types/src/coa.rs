@@ -182,7 +182,7 @@ impl Account {
     }
 }
 
-/// Chart-of-Accounts record per BDR 0066 §1.
+/// Chart of accounts.
 ///
 /// One per (entity, basis) tuple. The same entity may carry multiple CoAs
 /// when running parallel books under different frameworks (e.g. HGB local

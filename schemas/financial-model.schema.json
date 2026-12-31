@@ -127,7 +127,7 @@
     },
     "FinancialModelCustom": {
       "additionalProperties": true,
-      "description": "Typed custom extension data for `FinancialModel`.\n\nBundles UNSTARTER-specific concerns (German GmbH formation costs,\nWandeldarlehen scenarios, German payroll burden, per-employee tool\nstack). Flagged for future decomposition into separate jurisdiction- or\nconcern-scoped extensions; kept as a single struct in the current schema\nfor pragmatic reasons.",
+      "description": "Typed custom extension data for `FinancialModel`.\n\nIncludes German GmbH formation costs, convertible loan (Wandeldarlehen)\nscenarios, German payroll costs and tools provided per employee.",
       "properties": {
         "assumptions": {
           "items": {

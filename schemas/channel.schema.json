@@ -188,7 +188,7 @@
       "description": "ISO 3166-1 alpha-2 country."
     },
     "custom_url": {
-      "description": "Creator handle (e.g. `@unstarter`). May be unset for new channels.",
+      "description": "Creator handle (e.g. `@creator-acme`). May be unset for new channels.",
       "type": [
         "string",
         "null"
@@ -217,7 +217,7 @@
     },
     "id": {
       "$ref": "#/$defs/PathRef",
-      "description": "CorpoSpec PathRef (e.g. `creator/channels/unstarter-yt`).",
+      "description": "CorpoSpec PathRef (e.g. `creator/channels/main-channel`).",
       "x-corpospec-ref": [
         "self"
       ]

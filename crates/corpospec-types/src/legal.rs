@@ -421,7 +421,7 @@ pub struct SecurityControl {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_assessed: Option<IsoDate>,
     /// Party that assessed the control. Accepts a CorpoSpec PathRef into `people/**`
-    /// (e.g. `people/team/maik`) or an RFC 5321 email address for external assessors.
+    /// (e.g. `people/team/alex-chen`) or an RFC 5321 email address for external assessors.
     /// Required for audit trail — omit only for self-attestations that have not yet been reviewed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assessor: Option<String>,

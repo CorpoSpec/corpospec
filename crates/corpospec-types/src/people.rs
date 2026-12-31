@@ -32,8 +32,7 @@ pub struct DOInsurance {
     pub annual_premium_eur_estimate: Option<i64>,
 }
 
-/// Employment type enumerating the contractual relationship kinds observed
-/// across UNSTARTER, ACME, and German-law companies modelled in CorpoSpec.
+/// Type of contractual relationship between a person and an organisation.
 ///
 /// Includes the German-law specific values (`angestellte`, `geschaeftsfuehrer`,
 /// `minijob-520`, `werkstudent`) alongside internationally common categories.
@@ -214,14 +213,14 @@ pub struct EmployerContributions {
     pub unfallversicherung_pct_estimate: Option<f64>,
 }
 
-/// Time allocation option for a role (e.g. FDF split model).
+/// Time allocation option for a role that splits work across projects or companies.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct TimeAllocationOption {
-    /// Split expressed as `X/Y` where `X` is the UNSTARTER share and `Y`
-    /// is the own-company share (e.g. `70/30`).
+    /// Split expressed as `X/Y` where `X` is the employer's share of time
+    /// and `Y` is the share for the incumbent's own company (e.g. `70/30`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<String>,
     /// Free-form description of when this split is appropriate.
@@ -237,8 +236,8 @@ pub struct TimeAllocationOption {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub enum TimeAllocationModel {
-    /// Split between UNSTARTER product work and the incumbent's own company
-    /// (Forward-Deployed Founder model).
+    /// Split between product work for the employer and work for the
+    /// incumbent's own company (Forward-Deployed Founder model).
     FdfSplit,
     /// Fixed hours per week (e.g. standard 40h full-time).
     TimeBased,
@@ -304,16 +303,18 @@ pub struct ScheinselbstaendigkeitSafeguards {
     pub required_mitigation: Vec<String>,
 }
 
+crate::portable::portable_text! {
+    "IpBoundaries", employer_work, unstarter_work;
 /// IP boundary definitions for a role.
 ///
 /// Relevant when the incumbent performs work for multiple legal entities
-/// (e.g. Forward-Deployed Founder operating a personal company in parallel).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export))]
+/// (e.g. a founder operating a separate company in parallel).
 pub struct IpBoundaries {
-    /// Prose describing what IP is assigned to the employing entity.
+    /// Describe the work assigned to the employer. Verify the actual
+    /// assignment against the contract before relying on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employer_work: Option<String>,
+    /// Historical spelling of `employer_work`. Supply only one spelling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unstarter_work: Option<String>,
     /// Prose describing what IP remains with the role incumbent's own
@@ -324,11 +325,11 @@ pub struct IpBoundaries {
     /// non-compete exclusions, time-logging, etc.).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub separation: Option<String>,
-    /// PathRef to the contract template that encodes these boundaries
-    /// (e.g. `legal/templates/fdf-arbeitsvertrag`).
+    /// PathRef to the contract template that encodes these boundaries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["contract"])))]
     pub template: Option<PathRef>,
+}
 }
 
 /// Headcount plan for a role.
@@ -343,7 +344,7 @@ pub struct HeadcountPlan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_hire: Option<String>,
     /// Target count of filled positions at plan horizon. Prose is accepted
-    /// to carry ranges (e.g. "2-3 FDFs in first 12 months").
+    /// to carry ranges (e.g. "2–3 instructors in the first 12 months").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_count: Option<String>,
 }
@@ -374,8 +375,7 @@ pub enum RoleCustomStatus {
 
 /// Typed extension fields for Role.
 ///
-/// Union of all role-specific custom fields observed in `.corpospec/` YAML
-/// data across UNSTARTER, KICKGEIST and ACME.
+/// Covers employment terms, compensation, hiring plans and work allocation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -385,7 +385,7 @@ pub struct RoleCustom {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub employment_jurisdiction: Option<IsoCountry>,
     /// PathRef to the legal entity that employs this role (e.g.
-    /// `entity/beevelop-ug`).
+    /// `entity/acme-corp`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["entity"])))]
     pub employment_entity: Option<PathRef>,
@@ -437,7 +437,7 @@ pub struct RoleCustom {
     /// Union type: may be a plain ISO date string, a date annotated with
     /// trailing prose (e.g. `"2026-09-01 (post pre-seed close)"`), or a
     /// structured object keying multiple slots (e.g.
-    /// `{ fdf_1: "2026-09-15", fdf_2: "2027-01-15" }`). A stricter type
+    /// `{ hire_1: "2026-09-15", hire_2: "2027-01-15" }`). A stricter type
     /// would truncate real annotations or reject the multi-slot shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hiring_start_target: Option<serde_json::Value>,
@@ -449,7 +449,7 @@ pub struct RoleCustom {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ip_assignment: Option<String>,
     /// PathRef to the BDR that authorises this role (e.g.
-    /// `governance/decisions/0021-forward-deployed-founder`).
+    /// `governance/decisions/0006-hiring-plan`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["bdr"])))]
     pub bdr_reference: Option<PathRef>,
@@ -511,7 +511,7 @@ pub struct HiringTimelineEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compensation_start_date: Option<IsoDate>,
     /// Short label that disambiguates multiple instances of the same role
-    /// (e.g. `FDF #1`, `FDF #2`).
+    /// (e.g. `Instructor #1`, `Instructor #2`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     /// Target start date when `start_date` is not yet committed.
@@ -605,7 +605,7 @@ pub enum PersonStatus {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct Person {
-    /// PathRef of this record (e.g. `people/team/maik`).
+    /// PathRef of this record (e.g. `people/team/alex-chen`).
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
     /// W3C ORG / schema.org type discriminator. Currently always `"Person"`.
@@ -626,7 +626,7 @@ pub struct Person {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
     /// PathRef to the legal entity that employs this person (e.g.
-    /// `entity/beevelop-ug`, `entity/acme-gmbh`). Distinct from `unit`,
+    /// `entity/acme-corp`, `entity/acme-eu-gmbh`). Distinct from `unit`,
     /// which names the organisational unit within that entity. Cross-repo
     /// aliases resolve when `Manifest.connected_repos` declares the alias.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -747,7 +747,7 @@ pub struct Role {
     /// (e.g. `"Chief Technology Officer"`).
     pub title: String,
     /// Short uppercase code used in diagrams and cap-table shorthand
-    /// (e.g. `"CTO"`, `"GF"`, `"FDF"`). Optional — not every role has a
+    /// (e.g. `"CTO"`, `"GF"`, `"CEO"`). Optional — not every role has a
     /// stable abbreviation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("pattern" = "^[A-Z][A-Za-z0-9-]{0,7}$")))]

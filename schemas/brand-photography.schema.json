@@ -89,7 +89,7 @@
       ]
     },
     "name": {
-      "description": "Display name (e.g. `\"KICKGEIST Match-Day Documentary\"`).",
+      "description": "Display name (e.g. `\"Acme Documentary\"`).",
       "type": "string"
     },
     "prohibited": {
@@ -114,7 +114,7 @@
       "description": "Primary style archetype."
     },
     "subject_matter": {
-      "description": "Subject-matter domains the brand photographs (e.g.\n`[\"fans in stadiums\", \"match-day rituals\"]`).",
+      "description": "Subject-matter domains the brand photographs (e.g.\n`[\"Operations leaders at work\", \"Small teams in shared spaces\"]`).",
       "items": {
         "type": "string"
       },

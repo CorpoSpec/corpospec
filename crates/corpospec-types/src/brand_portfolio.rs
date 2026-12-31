@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::common::*;
 
-/// Aaker brand-architecture role per BDR 0065 §2.
+/// Role of a brand in Aaker's brand architecture model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -48,13 +48,12 @@ pub enum BrandStatus {
     Retired,
 }
 
-/// Plural Brand record per BDR 0065 §2.
+/// One brand in the company's portfolio.
 ///
-/// One record per brand in the company's portfolio. Multiple brands per
-/// entity is the House-of-Brands shape (P&G; Beevelop UG with Skywatch +
-/// Skytrack + Unstarter + Knock historically). Multiple entities under
-/// one brand is the cross-entity brand-licensing shape (Diageo with
-/// Smirnoff). The schema supports both.
+/// Acme Corp, Inc. owns the master brand Acme and the endorsed brand
+/// Acme API. A House of Brands can use separate records for each peer
+/// brand. A brand licensed to several entities can list them in
+/// `applies_to_entities`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]
@@ -66,8 +65,8 @@ pub struct Brand {
     pub id: PathRef,
     /// Brand name as used in commerce.
     pub name: String,
-    /// Legal entity that owns the brand (and typically the trademarks).
-    /// PathRef into BDR 0064 Entity.
+    /// PathRef to the legal entity that owns the brand and typically its
+    /// trademarks (e.g. `entity/acme-corp`).
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["entity"])))]
     pub owning_entity_id: PathRef,
     /// Parent brand when this is a sub-brand / endorsed brand. PathRef
@@ -96,12 +95,12 @@ pub struct Brand {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["entity"])))]
     pub applies_to_entities: Vec<PathRef>,
-    /// PathRefs into `legal/trademarks/<slug>` (BDR 0077 trademark
-    /// register).
+    /// PathRefs to trademark records in the intellectual property register
+    /// (`legal/ip/<slug>`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["intellectual-property"])))]
     pub trademark_refs: Vec<PathRef>,
-    /// Wikidata QID for the brand (e.g. Microsoft = `Q2283`).
+    /// Wikidata QID for the brand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wikidata_qid: Option<WikidataQid>,
     /// When the brand became live.

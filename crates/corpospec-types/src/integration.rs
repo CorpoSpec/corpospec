@@ -203,7 +203,7 @@ pub struct AdMobConfig {
 pub struct AppStoreConnectConfig {
     /// Apple developer team id (10 chars).
     pub team_id: String,
-    /// App bundle id (e.g. `com.kickgeist.app`).
+    /// App bundle ID (e.g. `com.acme.workflow`).
     pub bundle_id: String,
     /// App name as stored on App Store Connect.
     pub app_name: String,
@@ -237,7 +237,7 @@ pub struct AppStoreConnectConfig {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct GooglePlayConfig {
-    /// Application id (e.g. `com.kickgeist.app`).
+    /// Application ID (e.g. `com.acme.workflow`).
     pub package_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
@@ -328,11 +328,9 @@ pub struct GitHubConfig {
 
 /// Typed connector-specific configuration. Internally tagged on `kind`.
 ///
-/// Matches the Cockpit `TypedConnectorConfig` union verbatim (see
-/// `cockpit/src/components/onboarding/connectors/connector-types.ts`).
-/// Connectors not yet typed (Stripe, HubSpot, Linear, PostHog, Cloudflare,
-/// Segment, Mixpanel) remain on `Integration.config: serde_json::Value`
-/// until each earns a variant here.
+/// Use `Integration.typed_config` for the connector variants listed here.
+/// Store settings for other connectors in `Integration.config`
+/// (`serde_json::Value`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "kebab-case")]

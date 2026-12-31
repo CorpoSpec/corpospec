@@ -192,11 +192,8 @@ pub struct FinancialModel {
 
 /// Typed custom extension data for `FinancialModel`.
 ///
-/// Bundles UNSTARTER-specific concerns (German GmbH formation costs,
-/// Wandeldarlehen scenarios, German payroll burden, per-employee tool
-/// stack). Flagged for future decomposition into separate jurisdiction- or
-/// concern-scoped extensions; kept as a single struct in the current schema
-/// for pragmatic reasons.
+/// Includes German GmbH formation costs, convertible loan (Wandeldarlehen)
+/// scenarios, German payroll costs and tools provided per employee.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

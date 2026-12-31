@@ -69,7 +69,7 @@ macro_rules! typed_id {
 }
 
 typed_id! {
-    /// Tenant slug for a company (e.g. `"unstarter"`, `"acme"`). Kebab-case
+    /// Tenant slug for a company (e.g. `"harbor-roast"`, `"acme-corp"`). Kebab-case
     /// directory identifier used to route MCP tool calls, Git repos, and
     /// voice-agent sessions to the correct tenant workspace.
     CompanyId
@@ -92,9 +92,9 @@ typed_id! {
 typed_id! {
     /// Business Decision Record identifier. Canonically the four-digit prefix
     /// of a BDR file (e.g. `"0001"`) or the full slug
-    /// (e.g. `"0001-sample"`). Use `PathRef` for the full path ref
-    /// `governance/decisions/0001-sample`; use `BdrId` for the short
-    /// form that crosses MCP and workflow boundaries.
+    /// (e.g. `"0001-entity-formation"`). Use `PathRef` for the full path
+    /// `governance/decisions/0001-entity-formation` and `BdrId` for the
+    /// short form that crosses MCP and workflow boundaries.
     BdrId
 }
 

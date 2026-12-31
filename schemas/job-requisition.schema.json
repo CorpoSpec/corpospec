@@ -20,7 +20,7 @@
               "type": "null"
             }
           ],
-          "description": "PathRef into the BDR 0067 OptionPlan covering this band.",
+          "description": "Reference to the option plan covering this equity band.",
           "x-corpospec-ref": [
             "option-plan"
           ]
@@ -201,7 +201,7 @@
       ]
     },
     "benefits_summary": {
-      "description": "PathRefs into BDR 0069 BenefitPlan records.",
+      "description": "References to benefit plans for this position.",
       "items": {
         "$ref": "#/$defs/PathRef"
       },

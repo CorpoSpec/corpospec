@@ -42,7 +42,7 @@
           "description": "Date at which compensation begins to accrue (may differ from\n`start_date`; see `PersonCustom.compensation_start_date`)."
         },
         "label": {
-          "description": "Short label that disambiguates multiple instances of the same role\n(e.g. `FDF #1`, `FDF #2`).",
+          "description": "Short label that disambiguates multiple instances of the same role\n(e.g. `Instructor #1`, `Instructor #2`).",
           "type": [
             "string",
             "null"

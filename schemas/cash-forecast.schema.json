@@ -1,7 +1,7 @@
 {
   "$defs": {
     "CashFlowCategory": {
-      "description": "Cash-flow categorisation per BDR 0068 §2.",
+      "description": "Category of a forecast cash inflow or outflow.",
       "oneOf": [
         {
           "enum": [
@@ -268,7 +268,7 @@
   "$id": "https://corpospec.com/schemas/v0.21.0/cash-forecast.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Cash forecast record per BDR 0068 §2.",
+  "description": "Projected cash flows by period for one entity, with the assumptions used.",
   "properties": {
     "as_of": {
       "$ref": "#/$defs/IsoDate"
