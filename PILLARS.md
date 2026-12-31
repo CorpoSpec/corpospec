@@ -22,7 +22,7 @@ the outcome. A group may need the same controls separately for each entity.
 
 1. **Can the format represent this fact?** `corpospec report coverage .`
    compares checked-in schema fields to the Rust model. The schema probe
-   exercises all 4,822 field paths, including alternatives, with synthetic values.
+   exercises all 4,824 field paths, including alternatives, with synthetic values.
 2. **Does this company record the fact?** `report fields` counts populated
    fields. `report pillars` shows declarations, records, local extensions,
    unassessed work and the company's requirements. An empty local extension
@@ -33,28 +33,28 @@ the outcome. A group may need the same controls separately for each entity.
    Compare a separate [list of expected records and line items](examples/flows/population/)
    with `report population`. Verify the source independently for real-world claims.
 4. **What can this review safely show?** The [private field register](crates/corpospec-report/REGISTER.md)
-   separates 1,064 summary rules, 2,709 presence-only paths and 1,049 withheld
+   separates 1,064 summary rules, 2,709 presence-only paths and 1,051 withheld
    paths. The original source is unchanged. Record totals can still reveal
    sensitive activity. Each operational report has its own scope.
 
 ## Audit of the fifteen pillars
 
-The table compares v0.19.0 with the v0.20.0 development format. “Types” counts registered document
+The table compares v0.19.0 with the v0.21.0 development format. “Types” counts registered document
 types in each version. “Used” counts distinct types and field paths populated
 across the eight public companies in the development format. Each last column identifies a
 boundary for further work. Companies choose applicable records individually.
 
 | Pillar | Types before → now | Used types · fields | What can now be checked | What still requires separate work |
 | --- | ---: | ---: | --- | --- |
-| Entity | 18 → 18 | 18 · 376/619 | Issuer, person or institution, dated share register, posted acquisitions and reserved units | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
+| Entity | 18 → 18 | 18 · 377/620 | German register filing, issuer, person or institution, dated share register, posted acquisitions and reserved units | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
 | People | 22 → 25 | 25 · 374/496 | Funded appointments, onboarding, training on the day of service, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
 | Governance | 10 → 10 | 10 · 149/161 | Operating scope, delegation, spending authority and decision succession | Identity of actual signers, collective consent and informal authority |
-| Financials | 29 → 29 | 29 · 492/708 | Monthly revenue by stream, journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
+| Financials | 29 → 29 | 29 · 493/709 | Direct ownership on inclusion in a group, monthly revenue by stream, journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
 | Legal | 22 → 22 | 22 · 402/484 | Obligations, action prerequisites, entity assignments, filings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
 | Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return policies |
 | Market | 14 → 15 | 15 · 398/609 | Dated market segments, competitor comparisons, recurring access, usage, billing and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
 | Operations | 18 → 20 | 20 · 433/477 | Replayed work, lots, rework, shipments, return holds, bin counts, service schedules, cancellations and attendance | Independent inspection, costing, variable enrolment and independent confirmation of staff qualifications |
-| Metrics | 5 → 5 | 5 · 72/79 | Scoped observations, evidence dates, production rates, cohort retention and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
+| Metrics | 5 → 5 | 5 · 72/79 | Scoped observations, evidence dates, production and survey response rates, cohort retention and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
 | Integrations | 4 → 5 | 5 · 104/158 | Server and tool agreement, source and destination bindings, run keys, row counts and provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
 | Brand | 11 → 11 | 11 · 266/287 | Palette, typography, logo, icons, voice and asset permission by territory, medium and time | Actual creative content, implied permissions and continuing display rights |
 | Creator | 9 → 9 | 9 · 161/191 | Publishing outlets, placements and audience measurements independent of platform | Platform-specific attribution, duplicate viewers and collection from sponsors |
@@ -62,8 +62,8 @@ boundary for further work. Companies choose applicable records individually.
 | Privacy | 8 → 8 | 8 · 140/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
 | Sustainability | 4 → 4 | 4 · 72/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The eight companies together use **198 of 198 types** and 3,668 of 4,822
-field paths across 991 registered documents. The manifest contributes one type
+The eight companies together use **198 of 198 types** and 3,670 of 4,824
+field paths across 993 registered documents. The manifest contributes one type
 and 6 of 12 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
@@ -98,7 +98,7 @@ The examples select 26 of 87 object variants across 15 sites, including
 both forms of a metric snapshot. A remote job posting exercises one of two
 location choices. An on-site opening needs a different example. The same
 market unit choices recur on three size estimates. Across 565 fields with
-enumerated values, 950 of 3,650 field-specific choices appear. The figures
+enumerated values, 952 of 3,652 field-specific choices appear. The figures
 overlap because variant selectors can also be enumerated values.
 
 For a new scenario, start with a missing business outcome. For example,
@@ -150,13 +150,13 @@ It records 36 on the rack. A separate yield observation points to the production
 run. These two observations serve different purposes. A linked movement helps
 explain the count, but cannot independently confirm a physical inspection.
 
-Across the eight companies, 2,970 fields connect 2,676 ordered pairs of files.
+Across the eight companies, 2,980 fields connect 2,686 ordered pairs of files.
 The report groups repeated references to one file and preserves each field
 and array index. Three fields lead to company-specific files and 96 identify
-artifacts. The examples demonstrate 576 of 814 declared pairs of record types.
+artifacts. The examples demonstrate 579 of 817 declared pairs of record types.
 A pair can be possible in the format without applying to these companies.
 
-All **198 types** appear in at least one typed connection. All 991 registered
+All **198 types** appear in at least one typed connection. All 993 registered
 documents have a typed incoming or outgoing link. Use
 `corpospec report links . --corpospec-dir examples/acme --require-connected`
 to apply the stronger test to one company. It verifies that every record
@@ -225,8 +225,8 @@ identify individual files or diagnose a conflict.
 
 | Company | Business records | All groups | Groups without entities | Groups without entities, people or roles | Isolated in the last view |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ACME | 452 | 3 | 31 | 71 | 42 |
-| Creator ACME | 75 | 1 | 2 | 6 | 4 |
+| ACME | 454 | 3 | 29 | 69 | 38 |
+| Creator ACME | 75 | 1 | 1 | 5 | 3 |
 | Fieldwork | 59 | 1 | 2 | 8 | 6 |
 | Forge | 78 | 1 | 3 | 6 | 3 |
 | Relay | 62 | 1 | 1 | 5 | 4 |
@@ -236,8 +236,8 @@ identify individual files or diagnose a conflict.
 
 A group is a connected component when walking links in either direction.
 An isolated record forms a group of one. Across the eight checkouts the
-975 business records have 2,628 ordered pairs and 2,868 indexed references.
-After excluding entity, person and role records, 71 remaining records have
+977 business records have 2,638 ordered pairs and 2,878 indexed references.
+After excluding entity, person and role records, 66 remaining records have
 no neighbours. This can be legitimate. For instance, an appointment may
 depend on an individual. Review the intended relationship before adding a
 reference. A connection alone cannot establish performance or payment.
@@ -249,18 +249,64 @@ separately. It distinguishes three reasons for review.
 
 | Records | What the format permits | Next question |
 | ---: | --- | --- |
-| 3 | No remaining typed relation for consolidation, engagement survey or German jurisdiction records | Would a link to a source ledger, an anonymous follow-up action or a filing materially change what can be verified? |
+| 0 | No remaining typed relationship is available in the schema | Would a new reference change what can be verified? |
 | 22 | A relation exists, but this company has no other record of a compatible type | Should the company supply that record, or is it outside scope? |
-| 46 | At least one other file has a compatible type in this company | Do the parties, dates and facts actually support a relationship? |
+| 44 | At least one other file has a compatible type in this company | Do the parties, dates and facts actually support a relationship? |
 
 A matching type alone cannot establish that the specific variant permits
 the link or that the records describe the same work. Never add a link just to
 improve these counts. For example, an unrelated filing cannot establish
 that an open legal action was completed.
 
-The review returns only aggregate counts, registered type names and the
-approved model's canonical field names. Counts can still identify people in
-a small group. Keep the output private.
+The pillar review returns only aggregate counts, registered type names
+and the approved model's canonical field names. Counts can still identify
+people in a small group. Keep the output private.
+
+## What changed since v0.20.0?
+
+The v0.20.0 example set included 991 registered documents with 3,668 of
+4,822 paths populated. Removing directory records left 71 isolated documents.
+The development version keeps the same 198 document types. Five of those 71
+now have direct business evidence, and two new records describe the survey
+measurement. The 38 local records remain separate.
+
+* **Registration.** ACME’s [German profile](examples/acme/entity/jurisdiction/de.yaml)
+  cites the [approved incorporation filing](examples/acme/legal/regulatory-filings/berlin-registration.yaml).
+  The registry entry took effect on September 18, 2025. Using the August 21
+  application date as the first registration would fail. Validation checks
+  the declared entity, registry, number, kind, status and effective date.
+  The receipt itself still needs independent verification.
+* **Consolidation.** The [reporting group](examples/acme/financials/consolidations/acme.yaml)
+  cites the [parent’s direct interest](examples/acme/entity/ownership/eu-subsidiary.yaml)
+  on the inclusion date. Its 10,000 economic basis points leave zero minority
+  interest. This connects two previously isolated records. The March trial
+  balance comes from the parent. It cannot prove the subsidiary’s opening
+  balances or both sides of any elimination.
+* **Participation.** The [January observation](examples/acme/metrics/observations/january-response.yaml)
+  uses a [percentage definition](examples/acme/metrics/definitions/survey-response.yaml)
+  and a closed [survey](examples/acme/people/engagement/january-handoffs.yaml).
+  Thirty responses from 38 invitations give 78.95%. This calculation says
+  nothing about respondent sentiment or sample bias. Use a private checkout.
+* **Receipts.** Creator ACME’s [April statement](examples/creator-acme/financials/model.yaml)
+  uses the existing stream breakdown to account for all USD 58,270 in cash
+  receipts. The [October statement](examples/creator-acme/financials/actuals/2026-10.yaml)
+  uses the same structure. Moving one cent from sponsorships to ads in April
+  leaves the total unchanged and fails the stream comparison.
+
+Run these checks with a local development build.
+
+```sh
+corpospec report pillars . --corpospec-dir examples/acme \
+  --require-link jurisdiction-de.handelsregister.incorporation_filing=regulatory-filing \
+  --require-link consolidation.members.direct_ownership=ownership-link
+corpospec report pillars . --corpospec-dir examples/creator-acme \
+  --require-link financial-model.revenue_breakdown.stream=revenue-stream
+corpospec validate . --corpospec-dir examples/acme
+```
+
+The survey calculation is selected on individual metrics. Requiring every
+ACME observation to cite a survey would incorrectly exclude its three
+imported customer activity readings.
 
 ## What connects the pillars?
 
@@ -489,11 +535,19 @@ Berlin entry to 3,301. Validation should flag the stale digest. Review the
 change, recompute the digest in that copy, and validate again. The entry
 still balances but the conversion and the account totals no longer agree.
 
-## Moving to the v0.20.0 development format
+## Moving to the v0.21.0 development format
 
 Review changes on a separate checkout with matching schemas and binaries.
 Keep the prior release available while migrating. Rebuild generated clients
 and inspect [path rules](schema-paths.json) before changing any IDs.
+
+For v0.20.0 records the two new references are optional. Supply them only
+when the evidence supports the [registration and direct ownership checks](crates/corpospec-types/ORGANIZATION.md#registration-and-group-scope).
+The new [survey calculation](crates/corpospec-types/COMMERCE.md#survey-participation)
+adds a choice on definitions and observations. Update exhaustive matches in
+generated clients and initialize new optional fields in Rust struct literals.
+Leave the fields absent when writing to older readers. If adopting earlier
+v0.20.0 changes at the same time, review the following areas.
 
 * **Accounts.** Pair each chart reference with an `account_code`. Pair a bank
   registry reference with a stable `account_key` drawn from its accounts.

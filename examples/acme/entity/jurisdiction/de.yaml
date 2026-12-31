@@ -5,6 +5,7 @@ handelsregister:
   court: Amtsgericht Charlottenburg
   number: HRB ACME-EXAMPLE
   first_registration: "2025-09-18"
+  incorporation_filing: legal/regulatory-filings/berlin-registration
 stammkapital:
   amount: 25000
   currency: EUR

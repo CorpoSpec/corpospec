@@ -243,3 +243,111 @@ fn a_revised_snapshot_discloses_both_dates_but_keeps_the_reason_private() {
     );
     assert!(!text.contains("purpose-canary"));
 }
+
+#[test]
+fn survey_measurements_cannot_bypass_the_floor_or_substitute_an_unchecked_snapshot() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("company");
+    for path in [
+        "manifest.yaml",
+        "entity/company.yaml",
+        "people/engagement/january-handoffs.yaml",
+        "metrics/definitions/survey-response.yaml",
+        "metrics/observations/january-response.yaml",
+    ] {
+        let dst = dir.join(path);
+        fs::create_dir_all(dst.parent().unwrap()).unwrap();
+        fs::copy(companies().join("acme").join(path), dst).unwrap();
+    }
+    let mut company = load_company_data(&dir).unwrap();
+    assert_eq!(company.entities.len(), 1);
+    super::separate_operating_links(&mut company);
+    assert!(company.metrics.is_empty());
+    let public = metric_readings(&dir, &company.metrics, &company.entities, None).unwrap();
+    assert!(!serde_json::to_string(&public).unwrap().contains("78.95"));
+    let appendix = || crate::loader::operating_records(&dir, None);
+    assert!(appendix().is_ok());
+    let path = dir.join("people/engagement/january-handoffs.yaml");
+    let survey = fs::read_to_string(&path).unwrap();
+    fs::write(
+        &path,
+        survey.replace("anonymity_floor: 5", "anonymity_floor: 31"),
+    )
+    .unwrap();
+    assert!(appendix().is_err());
+    fs::write(path, survey).unwrap();
+    fs::remove_file(dir.join("metrics/observations/january-response.yaml")).unwrap();
+    fs::create_dir_all(dir.join("metrics/snapshots")).unwrap();
+    fs::write(
+        dir.join("metrics/snapshots/claim.yaml"),
+        "metric: metrics/definitions/survey-response\ndate: 2026-01-28\nvalue: 100\n",
+    )
+    .unwrap();
+    assert!(appendix().is_err());
+    let snapshot = crate::inventory::Snapshot::load(&dir).unwrap();
+    let mut claims = vec![(
+        "metrics/definitions/survey-response".to_string(),
+        "2026-01-28".to_string(),
+    )];
+    assert!(snapshot.append_metric_coverage(&mut claims).is_err());
+}
+
+#[test]
+fn registration_links_and_survey_rates_stay_in_the_private_operating_view() {
+    let root = companies();
+    let acme = root.join("acme");
+    let mut data = load_company_data(&acme).unwrap();
+    super::separate_operating_links(&mut data);
+    let external = serde_json::to_string(&data).unwrap();
+    for marker in [
+        "incorporation_filing",
+        "direct_ownership",
+        "survey_response_rate",
+        "metrics/definitions/survey-response",
+    ] {
+        assert!(
+            !external.contains(marker),
+            "{marker} reached a general template"
+        );
+    }
+    let private = crate::loader::operating_records(&acme, Some("2026-01")).unwrap();
+    let observation = &private["metric-observation"][0];
+    assert_eq!(observation["value"]["units"], 7895);
+    assert!(observation.get("evidence").is_none());
+    assert!(!private.contains_key("consolidation") && !private.contains_key("jurisdiction-de"));
+    if !pdf_available() {
+        return;
+    }
+    let links = render(&root, "acme", "data-room", "operating-records", "2025-09");
+    for marker in [
+        "Incorporation filing",
+        "legal/regulatory-filings/berlin-registration",
+        "Direct interest at inclusion",
+        "entity/ownership/eu-subsidiary",
+    ] {
+        assert!(links.contains(marker), "missing {marker}");
+    }
+    let summary = render(&root, "acme", "data-room", "operating-records", "2026-01");
+    assert!(summary.contains("78.95%"));
+    assert!(
+        !summary.contains("january-handoffs") && !summary.contains("Commercial and administration")
+    );
+    let general = render(&root, "acme", "monthly-update", "key-metrics", "2026-01");
+    assert!(!general.contains("78.95%") && !general.contains("Survey participation"));
+    let april = render(
+        &root,
+        "creator-acme",
+        "data-room",
+        "operating-records",
+        "2026-04",
+    );
+    for marker in [
+        "36750.00 USD",
+        "12000.00 USD",
+        "5862.75 USD",
+        "2640.00 USD",
+        "1017.25 USD",
+    ] {
+        assert!(april.contains(marker), "missing {marker}");
+    }
+}

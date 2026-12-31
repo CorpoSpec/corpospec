@@ -134,6 +134,20 @@
             }
           ]
         },
+        "incorporation_filing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PathRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Local approved incorporation filing for this register number and first entry date.",
+          "x-corpospec-ref": [
+            "regulatory-filing"
+          ]
+        },
         "number": {
           "type": "string"
         }

@@ -369,3 +369,74 @@ fn broken_background_references_explain_a_hold_even_without_script() {
     assert!(static_text.contains("5 of 5 source records"));
     assert!(!page.contains("0099-old-name"));
 }
+
+#[test]
+fn explicit_registration_ownership_and_survey_evidence_cross_pillars() {
+    let dir = tempdir().unwrap();
+    duplicate(&fixtures().join("acme"), &dir.path().join(".corpospec"));
+    let scope = || {
+        let mut cmd = cli(&dir);
+        cmd.args([
+            "--require-link",
+            "jurisdiction-de.handelsregister.incorporation_filing=regulatory-filing",
+            "--require-link",
+            "consolidation.members.direct_ownership=ownership-link",
+        ]);
+        cmd
+    };
+    scope().assert().success();
+    let observation = "metrics/observations/january-response.yaml";
+    change(&dir, observation, "7895", "7894");
+    let bad = check(&dir, false);
+    assert!(bad["validation_errors"].as_u64().unwrap() > 0);
+    change(&dir, observation, "7894", "7895");
+    let filing = "entity/jurisdiction/de.yaml";
+    change(
+        &dir,
+        filing,
+        "legal/regulatory-filings/berlin-registration",
+        "external:legal/regulatory-filings/berlin-registration",
+    );
+    Command::new(assert_cmd::cargo::cargo_bin!("corpospec"))
+        .arg("validate")
+        .arg(dir.path())
+        .args(["--layer", "3"])
+        .assert()
+        .failure();
+    change(&dir, filing, "external:", "");
+
+    // Legacy records are still valid without a direct stake. A company
+    // choosing this stricter link requirement must supply it on each member.
+    change(
+        &dir,
+        "financials/consolidations/acme.yaml",
+        "    direct_ownership: entity/ownership/eu-subsidiary\n",
+        "",
+    );
+    check(&dir, true);
+    scope().assert().code(1);
+}
+
+#[test]
+fn april_and_october_cash_statements_name_each_stream_without_netting_discrepancies() {
+    let dir = tempdir().unwrap();
+    duplicate(
+        &fixtures().join("creator-acme"),
+        &dir.path().join(".corpospec"),
+    );
+    let out = cli(&dir)
+        .args([
+            "--require-link",
+            "financial-model.revenue_breakdown.stream=revenue-stream",
+        ])
+        .assert()
+        .success();
+    let report: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
+    let rule = &report["connections"]["requirements"][0];
+    assert_eq!(rule["qualifying"], 2);
+    let source = "financials/model.yaml";
+    change(&dir, source, "minor: 1200000", "minor: 1199999");
+    change(&dir, source, "minor: 586275", "minor: 586276");
+    let mismatch = check(&dir, false);
+    assert!(mismatch["validation_errors"].as_u64().unwrap() > 0);
+}

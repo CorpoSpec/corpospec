@@ -178,6 +178,14 @@ covers one day. Board terms and accounts appear if their recorded intervals
 overlap the requested window, including either boundary. An omitted end date
 leaves the recorded interval open.
 
+The private appendix shows German incorporation filing references on the
+registration date and direct ownership references on the inclusion date.
+The [survey response rate](../corpospec-types/COMMERCE.md#survey-participation)
+appears here as a whole-survey percentage without the survey reference,
+respondents or cohort results. General metric sections omit that reading
+even in a single-entity company. The source files and private link explorer
+still contain the relationship.
+
 Creator ACME's three Q3 campaign videos have 34,128, 42,107 and 29,814 lifetime
 views at the October 1 sync. Video snapshots use the UTC sync date. Only public,
 processed videos with usable publication and sync times appear. These counters

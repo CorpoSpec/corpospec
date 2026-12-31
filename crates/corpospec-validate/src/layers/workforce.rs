@@ -404,7 +404,7 @@ fn payslip<'a>(
 
 // Cohorts can overlap (e.g. location and tenure). Check each reported
 // statistic against its own respondents instead of adding groups together.
-fn survey(v: &Value) -> bool {
+pub(super) fn survey(v: &Value) -> bool {
     let floor = number(v, "anonymity_floor");
     let population = number(v, "population_size");
     let responses = number(v, "response_count");

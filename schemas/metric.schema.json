@@ -108,12 +108,21 @@
     },
     "YieldCalculation": {
       "description": "Percentage of started units. Rework, scrap and accepted counts come from linked executions.",
-      "enum": [
-        "first_pass_yield",
-        "acceptance_rate",
-        "scrap_rate"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "first_pass_yield",
+            "acceptance_rate",
+            "scrap_rate"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "survey_response_rate",
+          "description": "Whole-survey responses divided by the invited population, expressed as a percentage.",
+          "type": "string"
+        }
+      ]
     }
   },
   "$id": "https://corpospec.com/schemas/v0.21.0/metric.schema.json",
@@ -136,7 +145,7 @@
           "type": "null"
         }
       ],
-      "description": "If set, every linked observation must declare and reproduce this\ncalculation from its source executions. The formula stays descriptive."
+      "description": "If set, every linked observation must declare and reproduce this\ncalculation from its source records. The formula stays descriptive."
     },
     "description": {
       "type": "string"

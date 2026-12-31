@@ -97,6 +97,12 @@ pub struct ConsolidationMember {
     pub method: ConsolidationMethod,
     /// Date this member was first included in the consolidation.
     pub inclusion_date: IsoDate,
+    /// Direct parent interest on the inclusion date, where that one interest
+    /// describes the parent's entire stake. Omit for indirect or mixed ownership.
+    /// An explicit minority percentage then describes the remaining economics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["ownership-link"])))]
+    pub direct_ownership: Option<PathRef>,
     /// Date this member was removed from the consolidation (divestiture,
     /// liquidation, control loss).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -128,8 +134,8 @@ pub struct FiscalYearEnd(pub String);
 /// Consolidation group — reporting scope for a parent entity.
 ///
 /// One record per consolidation parent. Subsidiaries are linked by PathRef
-/// in `members[]`. The validator (BDR 0064 L4-CONS-1, L4-CONS-2)
-/// reconciles `members[].entity` against the OwnershipInterest graph.
+/// in `members[]`. Only explicitly linked direct interests are checked.
+/// A reporting scope cannot establish control or prove journal eliminations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]
@@ -206,6 +212,7 @@ mod tests {
                 entity: PathRef("entity/sample-entity".into()),
                 method: ConsolidationMethod::Full,
                 inclusion_date: IsoDate("2026-05-25".into()),
+                direct_ownership: None,
                 exclusion_date: None,
                 minority_interest_pct: Some(0.0),
                 disclosed_unconsolidated: None,
@@ -226,6 +233,7 @@ mod tests {
             entity: PathRef("entity/disposed-sub".into()),
             method: ConsolidationMethod::Full,
             inclusion_date: IsoDate("2024-01-01".into()),
+            direct_ownership: None,
             exclusion_date: Some(IsoDate("2026-01-01".into())),
             minority_interest_pct: None,
             disclosed_unconsolidated: None,

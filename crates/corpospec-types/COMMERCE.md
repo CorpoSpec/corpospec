@@ -225,6 +225,24 @@ annotations under `custom`. The legacy report reader still uses snapshots.
 Scoped observations are separately validated and are never silently combined
 into a company total.
 
+## Survey participation
+
+Set `calculation: survey_response_rate` on a percentage definition and on
+the corresponding observation. Cite exactly one local engagement survey
+in `evidence`. The two records must resolve to the same entity. Set `start`
+and `end` to the opening and closing days and record the result from closing
+through `retention_until`, inclusive. The survey must be closed, analysed
+or archived. Both the whole response count and all disclosed cohort and
+question counts must meet the survey's own positive anonymity floor.
+Do not include dimensions or substitute a snapshot for the reading.
+
+The calculation divides responses by the positive invited population,
+multiplies by 100 and rounds once at the observation scale, ties up.
+ACME’s [January reading](../../examples/acme/metrics/observations/january-response.yaml)
+records 7,895 at scale two for 30 of 38. It measures participation only.
+It cannot establish independent responses or guarantee anonymity. Use
+restricted files and review the floor before releasing any aggregate.
+
 ## One-off offer prices
 
 A flat one-off offer quotes one purchase of an item or service. For example,

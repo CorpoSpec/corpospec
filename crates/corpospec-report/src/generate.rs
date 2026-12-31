@@ -16,6 +16,14 @@ fn bail<T>(message: impl Into<String>) -> Result<T> {
 // Clear the typed fields, never unrelated keys with the same spelling.
 fn separate_operating_links(data: &mut corpospec_types::aggregate::CompanyData) {
     data.manifest.operating_model = None;
+    if let Some(de) = &mut data.jurisdiction.de {
+        de.handelsregister.incorporation_filing = None;
+    }
+    // Participation is a workforce aggregate. Only the private operating
+    // appendix can receive this reading, including in single-entity reports.
+    data.metrics.retain(|metric| {
+        metric.calculation != Some(corpospec_types::commerce::YieldCalculation::SurveyResponseRate)
+    });
     // An endpoint URI can carry credentials, signed parameters or a private
     // host. Remove it before serializing for any template, including custom ones.
     for connector in &mut data.integrations {

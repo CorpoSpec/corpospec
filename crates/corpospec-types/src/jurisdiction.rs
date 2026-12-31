@@ -27,6 +27,10 @@ pub struct Handelsregister {
     pub euid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_registration: Option<IsoDate>,
+    /// Local approved incorporation filing for this register number and first entry date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["regulatory-filing"])))]
+    pub incorporation_filing: Option<PathRef>,
 }
 
 /// German managing director (Geschaeftsfuehrer) entry.

@@ -152,6 +152,11 @@ pub(crate) fn metric_readings(
             let mut scoped = BTreeMap::new();
             for doc in docs {
                 let row = MetricObservation::deserialize(doc).map_err(|_| invalid())?;
+                if row.calculation
+                    == Some(corpospec_types::commerce::YieldCalculation::SurveyResponseRate)
+                {
+                    continue;
+                }
                 let id = aliases.get(row.metric.0.as_str()).ok_or_else(invalid)?;
                 let index = *ids.get(id).ok_or_else(invalid)?;
                 observed.insert(index);
