@@ -1,6 +1,6 @@
 //! Root-aware Layer 4 rules. Resolve types by the registered document path,
 //! never by guessing a type from a user-supplied ID.
-use crate::schemas::{all_schemas, fields::schema_paths, schema_for_path};
+use crate::schemas::{all_schemas, fields::schema_paths};
 use corpospec_types::{
     foundation::{CompanyModel, PillarMode},
     root_by_slug,
@@ -130,6 +130,7 @@ pub(super) fn blank(value: &Value) -> bool {
 }
 
 pub(crate) fn validate(parsed: &[(PathBuf, Value)], dir: &Path, errors: &mut Vec<String>) {
+    let layout = crate::schemas::InputLayout::for_company(parsed, dir);
     let mapped: Vec<_> = parsed
         .iter()
         .filter_map(|(path, value)| {
@@ -138,7 +139,7 @@ pub(crate) fn validate(parsed: &[(PathBuf, Value)], dir: &Path, errors: &mut Vec
                 .unwrap_or(path)
                 .to_string_lossy()
                 .replace('\\', "/");
-            Some((schema_for_path(&path)?, path, value))
+            Some((layout.schema(&path, value)?, path, value))
         })
         .collect();
     let records: Vec<_> = mapped

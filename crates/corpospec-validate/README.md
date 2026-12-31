@@ -34,6 +34,31 @@ Layers 5 and 6 read the original files independently.
 A successful run exits with 0. Validation errors produce 1.
 Invalid options and setup failures produce 2. Layer 7 suggestions never fail validation.
 
+## Read older MCP inventories
+
+A company could keep a local `kind: mcp_server` descriptor under
+`mcp/servers/` before server registrations were published. The validator
+warns and keeps that descriptor local when the root `manifest.yaml` is
+valid and both `corpospec_version` and `schema_version` name the same
+supported release. The releases with the earlier tool contract are
+`0.16.0`, `0.17.0`, `0.17.1`, `0.18.1`, `0.18.2` and `0.19.0`.
+
+The local ID must still be unique. Use `corpospec tree` or
+`corpospec report fields --sources` for local inspection. A local
+descriptor contributes no typed links, coverage or operating evidence.
+An older tool can use an opaque server pointer in a checkout with no
+registered servers. Validation reads the inventory offline.
+
+To migrate in place, remove the old `kind`, supply `entity` and `owner`,
+and check the transport, authentication, audit settings and reciprocal
+tool links against the `mcp-server` schema. Put per-scope rate limits in
+`rate_limits.scopes_rpm` and the error reporting variable name in
+`observability.error_reporting_env`. Including any of these registration
+fields, a schema declaration or a version pin on the descriptor selects
+strict validation even on an earlier manifest. Review local extensions
+before updating the manifest to 0.20. A descriptor that should remain
+company-local belongs outside the registered collection after the upgrade.
+
 ## Library
 
 ```rust

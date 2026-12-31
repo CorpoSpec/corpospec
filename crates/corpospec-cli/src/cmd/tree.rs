@@ -11,6 +11,7 @@
 //! description authoring lives in this command.
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -44,6 +45,28 @@ struct RootGroup {
     files: Vec<String>,
 }
 
+// Keep tree useful for invalid checkouts. A record that cannot be read
+// safely stays subject to its registered schema.
+fn candidate(path: &Path) -> Option<serde_json::Value> {
+    const LIMIT: u64 = 4 * 1024 * 1024;
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    if std::fs::File::open(path)
+        .ok()?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .ok()?
+        > LIMIT as usize
+    {
+        return None;
+    }
+    corpospec_validate::yaml::Budget::default()
+        .parse(&bytes)
+        .ok()
+}
+
 pub fn run(root: &Path, corpospec_dir: &str, format: OutputFormat) -> Result<()> {
     let cdir = root.join(corpospec_dir);
     if !cdir.exists() {
@@ -68,6 +91,10 @@ pub fn run(root: &Path, corpospec_dir: &str, format: OutputFormat) -> Result<()>
     let mut unknown: Vec<String> = Vec::new();
     let mut files_total = 0usize;
 
+    let layout = candidate(&cdir.join("manifest.yaml"))
+        .as_ref()
+        .map(corpospec_validate::schemas::InputLayout::from_manifest)
+        .unwrap_or_default();
     for path in &yamls {
         let rel = path
             .strip_prefix(&cdir)
@@ -75,7 +102,11 @@ pub fn run(root: &Path, corpospec_dir: &str, format: OutputFormat) -> Result<()>
             .to_string_lossy()
             .replace('\\', "/");
         files_total += 1;
-        match root_for_path(&rel) {
+        match root_for_path(&rel).filter(|spec| {
+            !layout.allows_opaque_servers()
+                || spec.slug != "mcp-server"
+                || !candidate(path).is_some_and(|doc| layout.is_local_server(&rel, &doc))
+        }) {
             Some(spec) => {
                 let pillar_dir = pillar_directory(spec.pillar).to_string();
                 buckets

@@ -416,6 +416,30 @@ impl Snapshot {
             }
             parsed.push((path, doc));
         }
+        // Classify after decoding the manifest, independent of discovery
+        // order. Keep the local identity for collision checks and tracing.
+        let layout = corpospec_validate::schemas::InputLayout::for_company(&parsed, &dir);
+        if layout.allows_opaque_servers() {
+            parsed.retain(|(file, doc)| {
+                let relative = file
+                    .strip_prefix(&dir)
+                    .unwrap_or(file)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if !layout.is_local_server(&relative, doc) {
+                    return true;
+                }
+                unmapped += 1;
+                local_records.insert(relative, doc["id"].as_str().map(str::to_owned));
+                false
+            });
+            for source in &mut sources {
+                if local_records.contains_key(&source.file) {
+                    source.schema = None;
+                    source.status = "unmapped";
+                }
+            }
+        }
         let schemas = all_schemas();
         let invalid = invalid_records(&parsed, &schemas, &dir)
             .map_err(|_| anyhow::anyhow!("Cannot compile company schemas."))?

@@ -1,8 +1,10 @@
 pub mod fields;
+mod input;
 use corpospec_types::{
     RootSpec, RootStatus, published_roots, root_for_path as registry_root_for_path,
     roots::published_schemas,
 };
+pub use input::InputLayout;
 
 use schemars::generate::SchemaSettings;
 use serde_json::Value;
