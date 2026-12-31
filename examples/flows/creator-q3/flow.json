@@ -1,0 +1,86 @@
+{
+  "version": "corpospec.flow/v1",
+  "id": "pipelineco-q3",
+  "period_unit": "month",
+  "stocks": [
+    {"id": "placements", "unit": "integrations", "opening": 0},
+    {"id": "video-views", "unit": "views", "opening": 0},
+    {"id": "unbilled", "unit": "USD", "opening": {
+      "document": "creator/sponsorships/2026-q3-pipeline-deal", "pointer": "/deal_value/amount"
+    }},
+    {"id": "receivable", "unit": "USD", "opening": 0},
+    {"id": "collection-window", "unit": "windows", "opening": 0, "renew": true},
+    {"id": "cash", "unit": "USD", "opening": 0}
+  ],
+  "rules": [
+    {
+      "id": "bill-completed-campaign",
+      "conditions": [{"stock": "placements", "min": 3}],
+      "limit": {"calc": [{"balance": "unbilled"}]},
+      "inputs": [{"stock": "unbilled", "amount": 1}],
+      "outputs": [{"stock": "receivable", "amount": 1}]
+    },
+    {
+      "id": "collect-invoice",
+      "conditions": [{"stock": "collection-window", "min": 1}],
+      "limit": {"calc": [{"balance": "receivable"}]},
+      "inputs": [{"stock": "receivable", "amount": 1}],
+      "outputs": [{"stock": "cash", "amount": 1}]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "recorded",
+      "periods": 4,
+      "events": [
+        {"period": 1, "stock": "placements", "add": 1},
+        {"period": 2, "stock": "placements", "add": 1},
+        {"period": 3, "stock": "placements", "add": 1},
+        {"period": 4, "stock": "collection-window", "add": 1},
+        {"period": 4, "stock": "video-views", "add": {"document": "creator/videos/warehouse-lag", "pointer": "/statistics/view_count"}},
+        {"period": 4, "stock": "video-views", "add": {"document": "creator/videos/refund-ledger", "pointer": "/statistics/view_count"}},
+        {"period": 4, "stock": "video-views", "add": {"document": "creator/videos/trial-cohorts", "pointer": "/statistics/view_count"}}
+      ],
+      "checks": [
+        {"period": 2, "stock": "receivable", "max": 0},
+        {"period": 3, "stock": "placements", "min": 3, "max": 3},
+        {"period": 3, "stock": "receivable",
+          "min": {"document": "financials/subledger/invoices-issued/pipelineco-q3", "pointer": "/total_gross"},
+          "max": {"document": "financials/subledger/invoices-issued/pipelineco-q3", "pointer": "/total_gross"}},
+        {"period": 3, "stock": "cash",
+          "min": {"document": "creator/revenue-streams/pipeline-campaign", "pointer": "/monthly_amounts/0/amount/amount"},
+          "max": {"document": "creator/revenue-streams/pipeline-campaign", "pointer": "/monthly_amounts/0/amount/amount"}},
+        {"period": 4, "stock": "video-views", "min": 106049, "max": 106049},
+        {"period": 4, "stock": "receivable", "max": 0},
+        {"period": 4, "stock": "cash",
+          "min": {"document": "financials/subledger/invoices-issued/pipelineco-q3", "pointer": "/payments/0/amount"},
+          "max": {"document": "financials/subledger/invoices-issued/pipelineco-q3", "pointer": "/payments/0/amount"}},
+        {"period": 4, "stock": "cash",
+          "min": {"document": "financials/subledger/bank-transactions/pipelineco-q3", "pointer": "/amount"},
+          "max": {"document": "financials/subledger/bank-transactions/pipelineco-q3", "pointer": "/amount"}},
+        {"period": 4, "stock": "cash",
+          "min": {"document": "creator/revenue-streams/pipeline-campaign", "pointer": "/monthly_amounts/1/amount/amount"},
+          "max": {"document": "creator/revenue-streams/pipeline-campaign", "pointer": "/monthly_amounts/1/amount/amount"}}
+      ]
+    },
+    {
+      "id": "final-episode-held",
+      "periods": 4,
+      "events": [
+        {"period": 1, "stock": "placements", "add": 1},
+        {"period": 2, "stock": "placements", "add": 1},
+        {"period": 4, "stock": "collection-window", "add": 1},
+        {"period": 4, "stock": "video-views", "add": {"document": "creator/videos/warehouse-lag", "pointer": "/statistics/view_count"}},
+        {"period": 4, "stock": "video-views", "add": {"document": "creator/videos/refund-ledger", "pointer": "/statistics/view_count"}}
+      ],
+      "checks": [
+        {"period": 4, "stock": "placements", "min": 2, "max": 2},
+        {"period": 4, "stock": "unbilled",
+          "min": {"document": "creator/sponsorships/2026-q3-pipeline-deal", "pointer": "/deal_value/amount"},
+          "max": {"document": "creator/sponsorships/2026-q3-pipeline-deal", "pointer": "/deal_value/amount"}},
+        {"period": 4, "stock": "receivable", "max": 0},
+        {"period": 4, "stock": "cash", "max": 0}
+      ]
+    }
+  ]
+}

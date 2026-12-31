@@ -217,6 +217,90 @@ impl Snapshot {
         &self.inventory
     }
 
+    // Both a file stem and a declared ID can name a metric, its owner or
+    // its evidence. Include local names in collision checks even though
+    // only registered records can supply coverage.
+    fn metric_aliases(&self) -> Result<BTreeMap<&str, &str>> {
+        let mut names = BTreeSet::new();
+        let mut metrics = BTreeMap::new();
+        let ambiguous =
+            "Ambiguous record ID or filename in metric coverage. Run corpospec validate.";
+        for (path, slug, i) in &self.paths {
+            let stem = path
+                .rsplit_once('.')
+                .context("Missing record extension.")?
+                .0;
+            let id = self.documents[slug][*i]["id"].as_str();
+            for key in [Some(stem), id.filter(|&s| s != stem)]
+                .into_iter()
+                .flatten()
+            {
+                ensure!(names.insert(key), ambiguous);
+                if *slug == "metric"
+                    && let Some(id) = id
+                {
+                    metrics.insert(key, id);
+                }
+            }
+        }
+        for (path, id) in &self.local_records {
+            let stem = path
+                .rsplit_once('.')
+                .context("Missing record extension.")?
+                .0;
+            ensure!(
+                !names.contains(stem) && id.as_deref().is_none_or(|key| !names.contains(key)),
+                ambiguous
+            );
+        }
+        Ok(metrics)
+    }
+
+    /// Resolve legacy aliases and augment coverage with the earliest recorded date per metric.
+    /// Measurements from distinct scopes can coexist on the same day.
+    /// Preserve all legacy rows so duplicate snapshot detection still runs.
+    pub fn append_metric_coverage(&self, snapshots: &mut Vec<(String, String)>) -> Result<()> {
+        let usage = &self.inventory.roots["metric-observation"];
+        ensure!(
+            usage.invalid == 0,
+            "Invalid metric observation. Run corpospec validate."
+        );
+        if usage.records == 0 && snapshots.is_empty() {
+            return Ok(());
+        }
+        let aliases = self.metric_aliases()?;
+        let mut earliest = if usage.records == 0 {
+            BTreeMap::new()
+        } else {
+            corpospec_validate::layers::metric_observation_coverage(self.records())
+                .map_err(anyhow::Error::msg)?
+        };
+        // A short filename can refer to a long ID across many snapshot dates.
+        let mut remaining = 64_usize * 1024 * 1024;
+        for (metric, date) in snapshots.iter_mut() {
+            if let Some(&id) = aliases.get(metric.as_str())
+                && metric != id
+            {
+                remaining = remaining
+                    .checked_sub(id.len())
+                    .context("Metric aliases exceed 64 MiB.")?;
+                *metric = id.to_owned();
+            }
+            if earliest
+                .get(metric.as_str())
+                .is_some_and(|first| date.as_str() <= *first)
+            {
+                earliest.remove(metric.as_str());
+            }
+        }
+        snapshots.extend(
+            earliest
+                .into_iter()
+                .map(|(id, day)| (id.to_owned(), day.to_owned())),
+        );
+        Ok(())
+    }
+
     /// Check syntax and the embedded schema of every mapped record, including
     /// decision front matter. Run the seven-layer validator separately for
     /// cross-references, domain consistency and editorial guidance.

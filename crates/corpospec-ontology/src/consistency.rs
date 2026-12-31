@@ -120,14 +120,16 @@ impl ConsistencyCheck {
             });
         }
 
-        // Check 3: Metric definitions have matching snapshots
+        // Check 3: Metric definitions have a snapshot or a scoped observation.
         checks_run += usize::from(!data.defined_metrics.is_empty());
         for metric_id in &data.defined_metrics {
             if !data.metrics_with_snapshots.contains(metric_id) {
                 violations.push(ConsistencyViolation {
                     check: "metric_snapshot_coverage".to_string(),
                     pillars: vec!["metrics".to_string()],
-                    description: format!("Metric '{}' defined but has no snapshot data", metric_id),
+                    description: format!(
+                        "Metric '{metric_id}' has no recorded snapshot or observation"
+                    ),
                     severity: ViolationSeverity::Warning,
                 });
             }

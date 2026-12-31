@@ -142,3 +142,24 @@ metric readings on one closing date are rejected. Keep company-specific scalar
 annotations under `custom`. The legacy report reader still uses snapshots.
 Scoped observations are separately validated and are never silently combined
 into a company total.
+
+## One-off offer prices
+
+A flat one-off offer quotes one purchase of an item or service. For example,
+[Forge](../../examples/forge/commercial/plans/m42-contract.yaml) charges USD 68
+per sleeve and releases at least 120 sleeves. Its 360-sleeve line totals
+USD 24,480. A recurring flat subscription charges once per billing period.
+
+For a fixed offer, `PricingPlan::one_off_offer_rate(minimum)` returns a
+candidate unit price or `None` if no single rate applies. The minimum uses
+whole or fractional purchase units. A usage bracket must start at one
+and have no upper limit. A volume bracket must cover the whole offered
+range. Either requires a zero base. A priced overage, graduated tariff
+or custom negotiation cannot establish a uniform rate.
+`list_price_for_units` is a list estimate and may return a base amount for
+complex plans. Use validation against exact order and invoice quantities
+for reconciliation.
+
+[Relay](../../examples/flows/relay.md) charges a commission on each settled
+hire. Its limit on rental days per booking concerns a separate dimension
+from the monthly count of hires.

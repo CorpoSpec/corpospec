@@ -286,6 +286,22 @@ fn dilution_respects_class_authority_and_direct_shareholders() {
 }
 
 #[test]
+fn scoped_metric_coverage_includes_each_depot_without_duplicate_findings() {
+    let mut app = load("relay");
+    type_in(&mut app, "6");
+    let screen = view(&app, 120, 25);
+    let warnings = if corpospec_bridge::today().as_str() >= "2026-06-03" {
+        0
+    } else {
+        8
+    };
+    assert!(
+        screen.contains(&format!("Checks 1 · Errors 0 · Warnings {warnings}")),
+        "{screen}"
+    );
+}
+
+#[test]
 fn acme_checks_each_class_statement_and_dated_metric() {
     let mut app = load("acme");
     type_in(&mut app, "6");

@@ -72,11 +72,13 @@ pub(super) fn decimal(value: &Value, factor: i128) -> Option<i128> {
 
 struct Index<'a> {
     by_ref: BTreeMap<&'a str, (&'a str, &'a Value)>,
+    ambiguous: BTreeSet<&'a str>,
 }
 
 impl<'a> Index<'a> {
     fn new(records: &[Record<'a>]) -> Self {
         let mut by_ref = BTreeMap::new();
+        let mut ambiguous = BTreeSet::new();
         for r in records {
             if let Some(path) = r.path.strip_suffix(".yaml") {
                 by_ref.insert(path, (r.slug, r.value));
@@ -84,10 +86,13 @@ impl<'a> Index<'a> {
         }
         for r in records {
             if let Some(id) = r.value["id"].as_str() {
-                by_ref.insert(id, (r.slug, r.value));
+                let previous = by_ref.insert(id, (r.slug, r.value));
+                if previous.is_some() && r.path.strip_suffix(".yaml") != Some(id) {
+                    ambiguous.insert(id);
+                }
             }
         }
-        Self { by_ref }
+        Self { by_ref, ambiguous }
     }
     fn get(&self, key: &Value) -> &'a Value {
         self.by_ref.get(text(key)).map_or(&Value::Null, |v| v.1)
@@ -198,6 +203,42 @@ fn check_invoice_evidence<'a>(
             "execution invoice disagrees with order or party",
         );
     }
+}
+
+// A one-off offer quotes one price for every permitted quantity. A bracket
+// can prove that price only when no other rate or base charge can apply.
+// Recurring subscriptions have their own billing period and remain separate.
+fn one_off_price_matches(plan: &Value, offer: &Value) -> bool {
+    if rows(&plan["usage_limits"])
+        .iter()
+        .any(|limit| !limit["overage_price_per_unit"].is_null())
+    {
+        return false;
+    }
+    let price = &offer["unit_price"];
+    let base = &plan["base_price_per_period"];
+    let bracket = rows(&plan["brackets"]);
+    let rate = match (text(&plan["pricing_dimension"]), bracket) {
+        ("tiered" | "custom", _) => return false,
+        ("usage" | "volume", [only]) => {
+            let Some(start) = decimal(&only["from_units"], NANO) else {
+                return false;
+            };
+            if decimal(base, 1) != Some(0)
+                || !only["to_units"].is_null()
+                || start < 0
+                || start > units(&offer["minimum"])
+                || (plan["pricing_dimension"] == "usage" && start != NANO)
+            {
+                return false;
+            }
+            &only["unit_price"]
+        }
+        ("volume", _) => return false,
+        ("flat" | "usage" | "per_seat", []) => base,
+        _ => return false,
+    };
+    decimal(rate, divisor(price)) == Some(integer(&price["minor"]))
 }
 
 type MovementKey<'a> = (&'a str, &'a str, &'a str);
@@ -848,9 +889,41 @@ fn observation_unit(family: &str, unit: &str) -> bool {
     }
 }
 
+fn calendar_day(day: &str) -> bool {
+    day.len() == 10
+        && !day.starts_with("0000")
+        && day
+            .parse::<chrono::NaiveDate>()
+            .is_ok_and(|d| d.to_string() == day)
+}
+
+// Use the day the cited evidence became available. A bank statement can
+// show a booking before its value date; a meeting can precede approval of
+// the minutes. Neither an approval nor a payment due date is required.
+fn evidence_day<'a>(slug: &str, record: &'a Value) -> Option<&'a str> {
+    let field = match slug {
+        "execution" => "completed_on",
+        "stock-movement" => "date",
+        "trade-order" => "ordered_on",
+        "incident" => "created_at",
+        "meeting-record" => "held_on",
+        "integration-run" => "finished_on",
+        "audit-evidence" => "collected_on",
+        "invoice-issued" => "issued_at",
+        "invoice-received" => "received_at",
+        "bank-transaction" => "booking_date",
+        _ => return None,
+    };
+    record[field].as_str().filter(|day| calendar_day(day))
+}
+
 fn check_observation<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, '_>) {
     check.require(
-        text(&v["start"]) <= text(&v["end"]) && text(&v["end"]) <= text(&v["recorded_on"]),
+        ["start", "end", "recorded_on"]
+            .into_iter()
+            .all(|k| calendar_day(text(&v[k])))
+            && text(&v["start"]) <= text(&v["end"])
+            && text(&v["end"]) <= text(&v["recorded_on"]),
         "invalid observation interval",
     );
     let metric = index.get(&v["metric"]);
@@ -870,33 +943,149 @@ fn check_observation<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, 
     }
     let mut evidence = BTreeSet::new();
     for source in rows(&v["evidence"]) {
+        let record = index.get(source);
+        let slug = index.slug(source);
+        let owner = index.entity(record);
+        check.require(
+            owner.is_empty() || owner == index.entity(v),
+            "linked record belongs to another entity",
+        );
         check.require(
             evidence.insert(index.id(source)),
             "duplicate evidence on observation",
         );
-        if index.slug(source) == "integration-run" {
-            let run = index.get(source);
-            let binding = index.get(&run["binding"]);
+        let Some(day) = evidence_day(slug, record) else {
+            check.require(false, "observation evidence date is missing or invalid");
+            continue;
+        };
+        check.require(
+            day <= text(&v["recorded_on"]),
+            "observation evidence date cannot be later than recorded_on",
+        );
+        if slug == "integration-run" {
+            let binding = index.get(&record["binding"]);
             let integration = &metric["source"]["integration"];
             check.require(
                 binding["direction"] == "import"
                     && (integration.is_null() || index.same(integration, &binding["integration"]))
-                    && text(&v["end"]) <= text(&run["finished_on"])
-                    && text(&run["finished_on"]) <= text(&v["recorded_on"])
-                    && rows(&run["records"])
+                    && text(&v["end"]) <= day
+                    && rows(&record["records"])
                         .iter()
                         .any(|r| index.same(r, &v["id"])),
                 "metric evidence must be an import receipt for this observation and integration",
             );
         }
-        if index.slug(source) == "execution" {
-            let date = text(&index.get(source)["completed_on"]);
+        if slug == "execution" {
             check.require(
-                text(&v["start"]) <= date && date <= text(&v["end"]),
+                text(&v["start"]) <= day && day <= text(&v["end"]),
                 "execution falls outside observation interval",
             );
         }
     }
+}
+
+fn check_observations<'a>(records: &[Record<'a>], index: &Index<'a>, errors: &mut Vec<String>) {
+    let mut observations = BTreeSet::new();
+    // A calculated observation for a single output lot cannot silently
+    // aggregate executions that actually released different lots.
+    let mut output_lots: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+    for movement in records
+        .iter()
+        .filter(|r| r.slug == "stock-movement" && r.value["kind"] == "produce")
+    {
+        output_lots
+            .entry(index.id(&movement.value["execution"]))
+            .or_default()
+            .insert(text(&movement.value["lot"]));
+    }
+    for r in records.iter().filter(|r| r.slug == "metric-observation") {
+        let v = r.value;
+        let mut check = Check {
+            path: r.path,
+            errors,
+        };
+        check_observation(v, index, &mut check);
+        let mut dimensions = BTreeMap::new();
+        for d in rows(&v["dimensions"]) {
+            check.require(
+                dimensions
+                    .insert(text(&d["name"]), text(&d["value"]))
+                    .is_none(),
+                "duplicate observation dimension name",
+            );
+        }
+        if !v["calculation"].is_null()
+            && let Some(lot) = dimensions.get("lot")
+        {
+            for source in rows(&v["evidence"]) {
+                // An all-rejected run has no release to compare against.
+                if let Some(lots) = output_lots.get(index.id(source)) {
+                    check.require(
+                        lots.len() == 1 && lots.contains(lot),
+                        "calculated lot disagrees with released stock",
+                    );
+                }
+            }
+        }
+        check.require(
+            observations.insert((
+                index.entity(v),
+                index.id(&v["metric"]),
+                text(&v["start"]),
+                text(&v["end"]),
+                dimensions,
+            )),
+            "duplicate observation for metric, period and dimensions",
+        );
+    }
+}
+
+/// Resolve the first date each metric had a recorded observation. Supply
+/// schema-validated records from one company, with relative filenames.
+/// A coverage check needs no arithmetic across entities, periods or segments.
+/// This checks observations and their direct references. Run full validation
+/// separately for the underlying business events.
+pub fn metric_observation_coverage<'a>(
+    sources: impl Iterator<Item = (&'a str, &'a Value)>,
+) -> Result<BTreeMap<&'a str, &'a str>, &'static str> {
+    let records: Vec<_> = sources
+        .filter_map(|(path, value)| {
+            let slug = crate::schemas::schema_for_path(path)?;
+            Some(Record { slug, path, value })
+        })
+        .collect();
+    let index = Index::new(&records);
+    let schema = schemars::schema_for!(corpospec_types::commerce::MetricObservation).to_value();
+    let mut coverage: BTreeMap<&str, &str> = BTreeMap::new();
+    for r in records.iter().filter(|r| r.slug == "metric-observation") {
+        let v = r.value;
+        let mut valid =
+            !super::foundation::blank(v) && r.path.strip_suffix(".yaml") == v["id"].as_str();
+        crate::visit_references(&schema, v, |_, key, targets| {
+            valid &= crate::refs::validate_path_ref_shape(key).is_ok()
+                && !key.contains(':')
+                && !index.ambiguous.contains(key)
+                && (targets.contains(&crate::schemas::SCHEMA_REF_SELF)
+                    || index
+                        .by_ref
+                        .get(key)
+                        .is_some_and(|(slug, _)| targets.contains(slug)));
+        });
+        if !valid {
+            return Err("Check metric observation identities and links. Run corpospec validate.");
+        }
+        let recorded = text(&v["recorded_on"]);
+        coverage
+            .entry(index.id(&v["metric"]))
+            .and_modify(|first| *first = (*first).min(recorded))
+            .or_insert(recorded);
+    }
+    let mut errors = Vec::new();
+    check_observations(&records, &index, &mut errors);
+    if !errors.is_empty() {
+        return Err("Inconsistent metric observations. Run corpospec validate.");
+    }
+    Ok(coverage)
 }
 
 fn check_snapshot<'a>(
@@ -967,19 +1156,7 @@ fn evaluate<'a>(
     let mut invoices = BTreeSet::new();
     let mut runs = BTreeSet::new();
     let mut imported = BTreeSet::new();
-    let mut observations = BTreeSet::new();
-    // A calculated observation for a single output lot cannot silently
-    // aggregate executions that actually released different lots.
-    let mut output_lots: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
-    for movement in records
-        .iter()
-        .filter(|r| r.slug == "stock-movement" && r.value["kind"] == "produce")
-    {
-        output_lots
-            .entry(index.id(&movement.value["execution"]))
-            .or_default()
-            .insert(text(&movement.value["lot"]));
-    }
+    check_observations(records, &index, errors);
     let mut snapshots = BTreeSet::new();
     for r in records {
         let v = r.value;
@@ -1061,10 +1238,7 @@ fn evaluate<'a>(
                                     .as_str()
                                     .is_some_and(|d| d <= text(&plan["effective_to"])))
                             && (plan["billing_period"] != "one_off"
-                                || decimal(
-                                    &plan["base_price_per_period"],
-                                    divisor(&v["unit_price"]),
-                                ) == Some(integer(&v["unit_price"]["minor"]))),
+                                || one_off_price_matches(plan, v)),
                         "price plan amount, currency or validity mismatch",
                     );
                 }
@@ -1103,41 +1277,6 @@ fn evaluate<'a>(
                         );
                     }
                 }
-            }
-            "metric-observation" => {
-                check_observation(v, &index, &mut check);
-                let mut dimensions = BTreeMap::new();
-                for d in rows(&v["dimensions"]) {
-                    check.require(
-                        dimensions
-                            .insert(text(&d["name"]), text(&d["value"]))
-                            .is_none(),
-                        "duplicate observation dimension name",
-                    );
-                }
-                if !v["calculation"].is_null()
-                    && let Some(lot) = dimensions.get("lot")
-                {
-                    for source in rows(&v["evidence"]) {
-                        // An all-rejected run has no release to compare against.
-                        if let Some(lots) = output_lots.get(index.id(source)) {
-                            check.require(
-                                lots.len() == 1 && lots.contains(lot),
-                                "calculated lot disagrees with released stock",
-                            );
-                        }
-                    }
-                }
-                check.require(
-                    observations.insert((
-                        index.entity(v),
-                        index.id(&v["metric"]),
-                        text(&v["start"]),
-                        text(&v["end"]),
-                        dimensions,
-                    )),
-                    "duplicate observation for metric, period and dimensions",
-                );
             }
             "metric-snapshot" => {
                 check_snapshot(v, &index, &mut snapshots, &mut check);
@@ -1259,6 +1398,148 @@ mod tests {
         assert!(
             problems.iter().any(|message| message.contains(reason)),
             "{key}{field}: {problems:?}"
+        );
+    }
+
+    #[test]
+    fn one_off_usage_rates_require_a_single_exact_unambiguous_price() {
+        let relay = examples("relay");
+        let plan = "commercial/plans/day-hire";
+        let offer = "market/offers/day-hire";
+        for (field, value) in [
+            ("/currency", json!("EUR")),
+            ("/base_price_per_period", json!(1)),
+            ("/base_price_per_period", json!(15)),
+            ("/base_price_per_period", json!(0.000001)),
+            ("/brackets/0/from_units", json!(2)),
+            ("/brackets/0/unit_price", json!(15.001)),
+            (
+                "/brackets",
+                json!([{"from_units":1,"to_units":100,"unit_price":15}]),
+            ),
+            (
+                "/brackets",
+                json!([
+                    {"from_units":1,"to_units":10,"unit_price":15},
+                    {"from_units":11,"unit_price":14}
+                ]),
+            ),
+            (
+                "/usage_limits",
+                json!([{"dimension":"hire","overage_price_per_unit":16}]),
+            ),
+        ] {
+            fails(&relay, plan, field, value, "price plan");
+        }
+        fails(
+            &relay,
+            offer,
+            "/minimum",
+            json!({"units":9,"scale":1,"unit":"hire"}),
+            "price plan",
+        );
+        fails(&relay, offer, "/minimum", Value::Null, "price plan");
+        fails(&relay, offer, "/unit_price/minor", json!(0), "price plan");
+        let mut plain = relay.clone();
+        let p = plain.get_mut("commercial/plans/day-hire.yaml").unwrap();
+        p["brackets"] = json!([]);
+        p["base_price_per_period"] = json!(15);
+        assert!(issues(&plain).is_empty());
+        // A base rate alone stops proving a uniform price when there is
+        // a second charge even without a pricing bracket.
+        fails(
+            &plain,
+            plan,
+            "/usage_limits",
+            json!([{"dimension":"hire","soft_limit":10,"overage_price_per_unit":17}]),
+            "price plan",
+        );
+        fails(
+            &plain,
+            plan,
+            "/base_price_per_period",
+            json!(14.99),
+            "price plan",
+        );
+        fails(
+            &plain,
+            plan,
+            "/pricing_dimension",
+            json!("custom"),
+            "price plan",
+        );
+        // A coincidentally matching base cannot verify a graduated tariff.
+        let mut graduated = relay;
+        let p = graduated.get_mut("commercial/plans/day-hire.yaml").unwrap();
+        p["pricing_dimension"] = json!("tiered");
+        p["base_price_per_period"] = json!(15);
+        assert!(issues(&graduated).iter().any(|e| e.contains("price plan")));
+    }
+
+    #[test]
+    fn volume_prices_must_cover_the_entire_offered_quantity_range() {
+        let mut records = examples("relay");
+        let p = records.get_mut("commercial/plans/day-hire.yaml").unwrap();
+        p["pricing_dimension"] = json!("volume");
+        p["brackets"][0]["from_units"] = json!(10);
+        records.get_mut("market/offers/day-hire.yaml").unwrap()["minimum"]["units"] = json!(10);
+        assert!(issues(&records).is_empty(), "{:?}", issues(&records));
+        fails(
+            &records,
+            "market/offers/day-hire",
+            "/minimum/units",
+            json!(9),
+            "price plan",
+        );
+        fails(
+            &records,
+            "commercial/plans/day-hire",
+            "/base_price_per_period",
+            json!(15),
+            "price plan",
+        );
+        fails(
+            &records,
+            "commercial/plans/day-hire",
+            "/brackets",
+            json!([
+                {"from_units":10,"to_units":49,"unit_price":15},
+                {"from_units":50,"unit_price":10}
+            ]),
+            "price plan",
+        );
+    }
+
+    #[test]
+    fn relay_bills_only_completed_hires_and_collects_only_its_commission() {
+        let f = examples("relay");
+        fails(
+            &f,
+            "operations/executions/may-copper-yard",
+            "/accepted/units",
+            json!(80),
+            "fulfilment",
+        );
+        fails(
+            &f,
+            "market/orders/may-reed-quay",
+            "/invoice",
+            json!("financials/subledger/invoices-issued/may-copper-yard"),
+            "invoice",
+        );
+        fails(
+            &f,
+            "financials/subledger/bank-transactions/may-reed-quay",
+            "/amount",
+            json!(3800),
+            "allocations",
+        );
+        fails(
+            &f,
+            "financials/subledger/invoices-issued/may-copper-yard",
+            "/lines/0/unit_price",
+            json!(100),
+            "invoice",
         );
     }
 
@@ -1509,6 +1790,86 @@ mod tests {
     }
 
     #[test]
+    fn a_reading_cannot_predate_the_evidence_it_cites() {
+        let mut files = examples("relay");
+        let key = "metrics/observations/may-platform-fees.yaml";
+        let coverage = |files: &BTreeMap<String, Value>| {
+            metric_observation_coverage(files.iter().map(|(p, v)| (p.as_str(), v))).is_ok()
+        };
+        assert!(coverage(&files));
+        // May ended before the June 2 bank posting and June 3 meeting.
+        // The observation may cover May, but cannot claim either event early.
+        for day in ["2026-05-31", "2026-06-02"] {
+            files.get_mut(key).unwrap()["recorded_on"] = json!(day);
+            assert!(issues(&files).iter().any(|e| e.contains("evidence date")));
+            assert!(!coverage(&files));
+        }
+    }
+
+    #[test]
+    fn evidence_availability_uses_the_recorded_event_and_allows_later_due_dates() {
+        let value = json!({
+            "id":"metrics/observations/one","metric":"metrics/definitions/sample",
+            "start":"2026-05-01","end":"2026-05-31","recorded_on":"2026-05-31",
+            "value":{"units":1,"scale":0,"unit":"count"},"evidence":["records/source"]
+        });
+        let definition = json!({"unit":"count"});
+        let binding = json!({"direction":"import"});
+        for (slug, field) in [
+            ("execution", "completed_on"),
+            ("stock-movement", "date"),
+            ("trade-order", "ordered_on"),
+            ("incident", "created_at"),
+            ("meeting-record", "held_on"),
+            ("integration-run", "finished_on"),
+            ("audit-evidence", "collected_on"),
+            ("invoice-issued", "issued_at"),
+            ("invoice-received", "received_at"),
+            ("bank-transaction", "booking_date"),
+        ] {
+            for (day, valid) in [
+                (json!("2026-05-31"), true),
+                (json!("2026-06-01"), false),
+                (json!("2026-02-29"), false),
+                (Value::Null, false),
+            ] {
+                let source = json!({
+                    (field):day, "due_at":"2026-06-15", "due_on":"2026-06-15",
+                    "value_date":"2026-06-15", "minutes_approved_on":"2026-06-15",
+                    "binding":"integrations/bindings/one","records":["metrics/observations/one"]
+                });
+                let records = [
+                    Record {
+                        slug,
+                        path: "records/source.yaml",
+                        value: &source,
+                    },
+                    Record {
+                        slug: "metric",
+                        path: "metrics/definitions/sample.yaml",
+                        value: &definition,
+                    },
+                    Record {
+                        slug: "integration-binding",
+                        path: "integrations/bindings/one.yaml",
+                        value: &binding,
+                    },
+                ];
+                let mut errors = Vec::new();
+                check_observation(
+                    &value,
+                    &Index::new(&records),
+                    &mut Check {
+                        path: "test.yaml",
+                        errors: &mut errors,
+                    },
+                );
+                assert_eq!(errors.is_empty(), valid, "{slug} {day}: {errors:?}");
+            }
+        }
+    }
+
+    #[test]
     fn import_receipts_match_contract_direction_and_observation_provenance() {
         let f = examples("creator-acme");
         let binding = "integrations/bindings/subscribers";
@@ -1658,6 +2019,14 @@ mod tests {
         batch["recovered"] = Value::Null;
         batch["rejected"]["units"] = json!(400);
         f.get_mut("metrics/observations/ff-0507.yaml").unwrap()["value"]["units"] = json!(0);
+        // The rejected batch never reached dispatch. Its old count now
+        // cites movements absent from this scenario.
+        assert!(
+            issues(&f)
+                .iter()
+                .any(|e| e.contains("sleeves-dispatch.yaml: observation evidence"))
+        );
+        f.remove("metrics/observations/sleeves-dispatch.yaml");
         assert!(issues(&f).is_empty(), "{:?}", issues(&f));
         fails(
             &f,
