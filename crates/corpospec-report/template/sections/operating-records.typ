@@ -1,6 +1,7 @@
 // Private evidence appendix. Registered operating records and selected links
 // are available only when the data-room profile includes this section.
 #import "../theme.typ": *
+#import "registers.typ": register-cells
 
 // Keep integer coefficients exact, including fractional scales and zero.
 #let decimal-value(coefficient, places) = {
@@ -453,12 +454,16 @@
         " by " + target.at("due_on"))
     }
   }
+  else {
+    cells += register-cells(slug, record, row, group)
+  }
   cells
 }
 
 #let kinds = (
     ("manifest", "Operating model reference"),
     ("company-model", "Company scope"),
+    ("board", "Board appointments"),
     ("ownership-link", "Ownership"),
     ("option-plan", "Option pool policy"),
     ("work-assignment", "Work assignments"),
@@ -467,29 +472,45 @@
     ("delegation", "Delegated authority"),
     ("approval-decision", "Approval decisions"),
     ("agreement-obligation", "Agreement obligations"),
+    ("control", "Recorded compliance status"),
+    ("privacy-classification", "Privacy classification"),
     ("legal-action-item", "Legal action links"),
     ("tax-profile", "Contribution reference schedules"),
     ("statutory-contribution", "Regional contribution rules"),
     ("cash-account", "Cash accounts"),
+    ("bank-account", "Bank account registers"),
+    ("cash-position", "Reported cash positions"),
     ("settlement", "Settlements"),
     ("financial-model", "Revenue by stream"),
     ("market-sizing", "Market sizing inputs"),
     ("gtm-strategy", "Go-to-market references"),
     ("cohort", "Acquisition cohorts"),
+    ("product-lifecycle", "Product milestones"),
+    ("product-feature-flags", "Product feature settings"),
+    ("product-aso", "Store listing copy"),
+    ("product-localization", "Language coverage"),
+    ("product-platform-config", "Platform configuration"),
     ("location", "Locations"),
     ("item-revision", "Item revisions"),
     ("offer", "Offers"),
     ("trade-order", "Trade orders"),
     ("execution", "Completed work"),
     ("stock-movement", "Stock movements"),
+    ("integration", "Connector configuration summary"),
     ("integration-binding", "Integration bindings"),
     ("integration-run", "Integration receipts"),
     ("metric-observation", "Scoped measurements"),
     ("metric-snapshot", "Company snapshots"),
     ("brand-foundation", "Brand references"),
+    ("brand-voice", "Voice guidance"),
+    ("brand-asset-catalog", "Brand asset catalog"),
+    ("brand-iconography", "Iconography"),
+    ("brand-photography", "Photography guidelines"),
     ("brand-use", "Brand permissions"),
     ("publication-outlet", "Publication outlets"),
     ("publication", "Publications"),
+    ("sponsorship", "Sponsorship agreements"),
+    ("video", "Public video snapshots"),
     ("knowledge-term", "Defined terms"),
     ("retention-action", "Retention actions"),
     ("impact-observation", "Impact measurements"),

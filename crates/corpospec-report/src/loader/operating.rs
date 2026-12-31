@@ -6,6 +6,8 @@ use corpospec_types::published_roots;
 use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, path::Path};
 
+mod registers;
+
 type OperatingRecords = BTreeMap<&'static str, Vec<Value>>;
 
 // Unlike the operating roots these also serve other purposes. Only project
@@ -134,7 +136,7 @@ pub(crate) fn operating_records(root: &Path, period: Option<&str>) -> Result<Ope
     let mut snapshot = Snapshot::load(root).map_err(|_| {
         ReportError::msg("Cannot read data-room records. Run corpospec validate on this company.")
     })?;
-    let mut result = BTreeMap::new();
+    let mut result = registers::project(&snapshot, window.as_ref())?;
     for spec in published_roots().filter(|r| r.is_operating_record() || PROJECTED.contains(&r.slug))
     {
         if snapshot.inventory.roots[spec.slug].invalid > 0 {
@@ -316,6 +318,7 @@ mod tests {
                 .filter(|r| r.is_operating_record())
                 .map(|r| r.slug)
                 .chain(PROJECTED.iter().copied())
+                .chain(registers::ROOTS.iter().copied())
                 .collect()
         );
     }

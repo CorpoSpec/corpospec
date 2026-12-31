@@ -40,7 +40,7 @@ corpospec-report generate examples --corpospec-dir acme --profile monthly-update
 The profiles are `founder-briefing`, `monthly-update`, `board-pack` and
 `data-room`. Use `--section-order` to move selected sections to the front.
 Each ID must be unique. Covers retain the primary entity's identity. Custom
-templates receive the full aggregate, so review their contents before sharing.
+templates receive the reporting aggregate, so review their contents before sharing.
 
 - `YYYY`, `YYYY-QN` and `YYYY-MM` select inclusive calendar windows.
   Financial statements and sustainability periods must fit entirely inside.
@@ -99,6 +99,37 @@ the [company model](../../PILLARS.md). Add `--check` to enforce the company’s
 chosen requirements. Use `--html review.html` to save a local review without
 record values, owner names or source paths. The data-room PDF includes operating
 records with their values. Treat that PDF as confidential.
+
+### Read the private registers
+
+```sh
+corpospec-report generate examples --corpospec-dir creator-acme --profile data-room \
+  --sections operating-records --period 2026-10 --output october.pdf
+```
+
+Only the data-room profile can include `operating-records`. Its register summaries
+cover product settings and milestones, brand guidance, declared privacy and
+control status, board appointments and account registers across entities.
+Undated settings describe the current checkout. The report selects milestones
+by their date and sponsorships by their complete agreement period.
+
+Creator ACME's three Q3 campaign videos have 34,128, 42,107 and 29,814 lifetime
+views at the October 1 sync. Video snapshots use the UTC sync date. Only public,
+processed videos with usable publication and sync times appear. These counters
+cannot establish unique viewers, ad impressions or views gained during October.
+An agreed sponsorship amount alone cannot establish payment.
+
+Cash positions use the position date and show the preparation date separately.
+Review native and reporting amounts separately for each entity. Runway comes
+from the position record. See `corpospec report trial-balance` to check the
+referenced books.
+
+The register summaries omit bank identifiers, board member and sponsor contact
+details, file locations, deep-link destinations and string-valued feature
+settings. PDF template inputs omit connector configuration payloads and
+credential binding locations. The private register shows the connector family
+and binding count when supplied. Other sections can include identity and
+account details, so select sections deliberately before sharing.
 
 ## Compare inventory to a counted quantity
 

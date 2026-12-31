@@ -16,6 +16,13 @@ fn bail<T>(message: impl Into<String>) -> Result<T> {
 // Clear the typed fields, never unrelated keys with the same spelling.
 fn separate_operating_links(data: &mut corpospec_types::aggregate::CompanyData) {
     data.manifest.operating_model = None;
+    // Connector settings and binding locations are never template inputs.
+    // Only the data-room register gets the connector kind and binding count.
+    for connector in &mut data.integrations {
+        connector.config = None;
+        connector.typed_config = None;
+        connector.secret_bindings.clear();
+    }
     if let Some(brand) = &mut data.brand.foundation {
         brand.colors_ref = None;
         brand.typography_ref = None;
@@ -185,6 +192,8 @@ pub fn run_generate(
     // Prevents Typst from silently falling back to a generic serif.
     match find_default_fonts_dir() {
         Ok(defaults) => {
+            // Both Typst invocations run inside the private temporary directory.
+            let defaults = std::fs::canonicalize(&defaults).unwrap_or(defaults);
             if !quiet {
                 println!(
                     "{} Loading default font bundle from {}",
@@ -310,6 +319,7 @@ fn unpack_templates(root: &Path) -> Result<()> {
         "sections/people.typ",
         "sections/privacy.typ",
         "sections/product.typ",
+        "sections/registers.typ",
         "sections/risk-register.typ",
         "sections/sustainability.typ",
         "statement.typ",
@@ -435,6 +445,8 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod observation_tests;
+#[cfg(test)]
+mod register_tests;
 
 #[cfg(test)]
 mod tests {

@@ -149,11 +149,9 @@ fn model_schemas_are_complete() {
     }
 }
 
-/// Every leaf field in every canonical JSON schema must appear in at least one
-/// Typst template `.at("field")` call. Fields shared across many schemas
-/// (id, name, description, status, type, date, notes, custom, as_of, entity)
-/// are verified at the section level by `templates_reference_all_data_sections`.
-/// This test catches schema-unique fields that have no template rendering.
+/// Static regression probe for selected schema leaves. Shared names and
+/// projected counts can match a field without proving that the source value
+/// reaches a page. See generate::register_tests for rendered profile checks.
 #[test]
 fn all_schema_fields_rendered_in_templates() {
     let schemas_dir = schemas_dir();
@@ -205,8 +203,6 @@ fn all_schema_fields_rendered_in_templates() {
         // manifest level. Used by the validator's in-memory cache
         // only; not a rendered data surface.
         "connected_repos",
-        // The entity section renders this enum as a label.
-        "business_type",
     ]
     .into_iter()
     .collect();
@@ -368,6 +364,15 @@ fn all_schema_fields_rendered_in_templates() {
             continue;
         }
         for field_path in canonical_paths {
+            // The data-room register carries only connector family and binding
+            // count. Raw settings and credential locations never reach Typst.
+            if slug == "integration"
+                && ["typed_config", "secret_bindings"]
+                    .iter()
+                    .any(|key| field_path == key || field_path.starts_with(&format!("{key}.")))
+            {
+                continue;
+            }
             if excluded_prefixes
                 .iter()
                 .any(|p| field_path.starts_with(p) || field_path == &p[..p.len() - 1])
