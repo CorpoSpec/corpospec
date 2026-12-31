@@ -212,7 +212,7 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/service-series.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/service-series.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Each seat carries the same number of visits. One invoice line belongs to\none series in its entirety. The capacity applies to each occurrence.",

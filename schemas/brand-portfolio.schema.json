@@ -101,7 +101,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/brand-portfolio.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/brand-portfolio.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Plural Brand record per BDR 0065 §2.\n\nOne record per brand in the company's portfolio. Multiple brands per\nentity is the House-of-Brands shape (P&G; Beevelop UG with Skywatch +\nSkytrack + Unstarter + Knock historically). Multiple entities under\none brand is the cross-entity brand-licensing shape (Diageo with\nSmirnoff). The schema supports both.",

@@ -228,7 +228,7 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/use-of-funds.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/use-of-funds.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Use-of-funds record per BDR 0068 §6.",

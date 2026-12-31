@@ -226,7 +226,7 @@
       "description": "Company-specific scalar metadata, excluded from measurement checks."
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/metric-snapshot.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/metric-snapshot.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
     {

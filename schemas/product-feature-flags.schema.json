@@ -173,7 +173,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/product-feature-flags.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/product-feature-flags.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Registry of runtime feature flags exposed to product surfaces. Each flag\nrecords its consumers (clients/services that read it), default and current\nvalues, optional kill-switch coverage, and the backend store that resolves\nit. Companion to product lifecycle milestones (which can flip flags as part\nof a launch or wind-down checklist).\n\nScope: one per product. Lives at `product/feature-flags.yaml`.",

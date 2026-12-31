@@ -271,7 +271,7 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.20.0/ubo.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.0/ubo.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Beneficial-owner record per BDR 0064 §2.\n\nDistinct from `Stakeholder` (the cap-table economic position) and from\n`Person` (the natural-person record). One `BeneficialOwner` record\nper `(entity, person)` pair can cover multiple regimes.",
