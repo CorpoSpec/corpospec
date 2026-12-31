@@ -21,6 +21,10 @@
       rows.push(("Trade Name", entity.at("trade_name", default: "")))
     }
     rows.push(("Type", entity.at("type", default: "")))
+    let business = entity.at("business_type", default: none)
+    if business != none and data.at("report_config", default: (:)).at("profile", default: "") == "data-room" {
+      rows.push(("Business type", business.replace("_", " ").replace("b2b", "B2B").replace("b2c", "B2C")))
+    }
     if entity.at("legal_form", default: none) != none {
       rows.push(("Legal Form", entity.at("legal_form", default: "")))
     }
