@@ -191,6 +191,44 @@ class Matrix:
                 "local_fields": len(local), "artifact_fields": len(artifacts),
                 "isolated_records": len(paths.keys() - connected)}
 
+    def stock(self, scope):
+        date = {"forge": "2026-05-24", "roastery": "2026-09-30"}.get(self.context, REVIEW_DATE)
+        html = self.temp / f"{self.context}-stock.html"
+        args = [*scope, "--as-of", date]
+        report = self.cli("report", "stock", *args, "--html", html)
+        other = json.loads(self.run("corpospec-report", "stock", *args, "--json"))
+        require(report == other == explorer(html), "Stock reports disagree")
+        rows = report["positions"]
+        # The examples include two distinct production systems. Retain every
+        # exhausted lot without claiming that an absent ledger is reconciled.
+        if self.context not in ("forge", "roastery"):
+            require(not rows and report["status"] == "no_activity", "Unexpected stock activity")
+            return 0
+        hot = {(p["location"], p["item"], p["lot"], p["unit"]): p["book"]
+               for p in rows if p["book"] != "0"}
+        if self.context == "forge":
+            expected = {("operations/locations/dispatch", "product/revisions/m42", "FF-0507", "piece"): "36"}
+            positions, postings, sheets, reading = 4, 8, ["dispatch"], "sleeves-dispatch"
+        else:
+            expected = {
+                ("operations/locations/roastery", "product/revisions/green", "CL-0901", "kg"): "180",
+                ("operations/locations/shelf", "product/revisions/pier-bag", "PB-0922", "count"): "40",
+            }
+            positions, postings, sheets, reading = 21, 49, ["roastery", "shelf"], "reserve-bags"
+        require(report["status"] == "book_only" and len(rows) == positions and hot == expected
+                and sum(len(r["movements"]) for r in rows) == postings, "Stock movement history changed")
+        sample = self.cli("report", "stock", *args, "--observation", f"metrics/observations/{reading}")
+        require(sample["status"] == "sample_matched"
+                and sum(p["finding"] == "matched" for p in sample["positions"]) == 1,
+                "A matched observation covers only its own lot")
+        for sheet in sheets:
+            check = [*args, "--counts", ROOT / "examples/flows/inventory" / f"{sheet}.json", "--check"]
+            full = self.cli("report", "stock", *check)
+            require(full["status"] == "matched"
+                    and full == json.loads(self.run("corpospec-report", "stock", *check, "--json")),
+                    "Full count did not reconcile across interfaces")
+        return len(rows)
+
     def company(self, name):
         self.context = name
         scope = self.scope(name)
@@ -279,6 +317,7 @@ class Matrix:
         return {
             "files": tree["files_total"], "records": fields["records"],
             "connections": self.connections(scope, fields["records"]),
+            "stock_positions": self.stock(scope),
             "scope_checks": sum(len(p["checks"]) for p in audit["pillars"].values()),
             "unmapped": fields["unmapped"], "validation_insights": insights,
             "fields_used": fields["usage"]["fields_used"], "stages": len(lifecycle["stages"]),

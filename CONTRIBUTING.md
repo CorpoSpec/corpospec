@@ -38,7 +38,7 @@ to compare source hashes, typed field paths and targets, company-specific
 references and opaque artifact fields with the site indexer.
 
 The first matrix compares validator output, schemas, record usage, record links, lifecycle
-reports, trial balances and each PDF profile across both interfaces. It requires
+reports, trial balances, lot and location counts and each PDF profile across both interfaces. It requires
 at least one valid example of every registered type. Update the inventory in
 [PILLARS.md](PILLARS.md) when changing the records or the registry. It checks the analytics
 commands and reports missing prerequisites separately. Its fixed review date

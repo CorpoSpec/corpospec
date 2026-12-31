@@ -1,4 +1,6 @@
 //! Cross-record checks for the commitments, inventory and observations in COMMERCE.md.
+pub mod stock;
+
 use super::foundation::Record;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -182,7 +184,13 @@ struct Ledger<'a> {
 }
 
 impl<'a> Ledger<'a> {
-    fn movements(&mut self, records: &[Record<'a>], index: &Index<'a>, errors: &mut Vec<String>) {
+    fn movements(
+        &mut self,
+        records: &[Record<'a>],
+        index: &Index<'a>,
+        errors: &mut Vec<String>,
+        mut trace: Option<&mut stock::Trace<'a>>,
+    ) {
         let mut events: Vec<_> = records
             .iter()
             .filter(|r| r.slug == "stock-movement")
@@ -233,13 +241,19 @@ impl<'a> Ledger<'a> {
                 _ => false,
             };
             check.require(direction, "invalid stock movement endpoints");
-            if !from.is_empty() {
-                let balance = balances.entry((id, lot, from)).or_insert(0i128);
-                *balance -= qty;
-                check.require(*balance >= 0, "negative lot stock at source location");
-            }
-            if !to.is_empty() {
-                *balances.entry((id, lot, to)).or_default() += qty;
+            for (location, delta) in [(from, -qty), (to, qty)] {
+                if location.is_empty() {
+                    continue;
+                }
+                let position = (key.0, id, lot, location);
+                let balance = balances.entry(position).or_insert(0i128);
+                *balance += delta;
+                if delta < 0 {
+                    check.require(*balance >= 0, "negative lot stock at source location");
+                }
+                if let Some(trace) = trace.as_deref_mut() {
+                    trace.post(position, v, delta, *balance);
+                }
             }
             if matches!(kind, "opening" | "transfer" | "write_off") {
                 check.require(
@@ -840,9 +854,17 @@ fn check_snapshot<'a>(
 }
 
 pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
+    evaluate(records, errors, None);
+}
+
+fn evaluate<'a>(
+    records: &[Record<'a>],
+    errors: &mut Vec<String>,
+    trace: Option<&mut stock::Trace<'a>>,
+) {
     let index = Index::new(records);
     let mut ledger = Ledger::default();
-    ledger.movements(records, &index, errors);
+    ledger.movements(records, &index, errors, trace);
     for r in records.iter().filter(|r| r.slug == "execution") {
         ledger.execution(
             r.value,
@@ -1081,7 +1103,7 @@ mod tests {
     use serde_json::json;
     use std::{fs, path::Path};
 
-    fn examples(company: &str) -> BTreeMap<String, Value> {
+    pub(super) fn examples(company: &str) -> BTreeMap<String, Value> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples")
             .join(company);

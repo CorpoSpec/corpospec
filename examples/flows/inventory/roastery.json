@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "entity": "entity/company",
+  "location": "operations/locations/roastery",
+  "counted_on": "2026-09-30",
+  "scope": "full",
+  "evidence": "training/roastery-sheet-2026-09-30",
+  "lines": [
+    {
+      "item": "product/revisions/green",
+      "lot": "CL-0901",
+      "quantity": {
+        "units": 180000,
+        "scale": 3,
+        "unit": "kg"
+      }
+    }
+  ]
+}

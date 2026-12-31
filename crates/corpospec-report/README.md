@@ -70,6 +70,15 @@ chosen requirements. Use `--html review.html` to save a local review without
 record values, owner names or source paths. The data-room PDF includes operating
 records with their values. Treat that PDF as confidential.
 
+## Compare inventory to a counted quantity
+
+```sh
+corpospec-report stock . --corpospec-dir examples/forge --as-of 2026-05-24 --counts examples/flows/inventory/dispatch.json --check --html dispatch.html
+```
+
+[Stock reconciliation](STOCK.md) explains the count sheet, complete and sampled
+checks, exact quantities and historical movement view.
+
 ## Trace record connections
 
 ```sh

@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "entity": "entity/company",
+  "location": "operations/locations/shelf",
+  "counted_on": "2026-09-30",
+  "scope": "full",
+  "evidence": "training/shelf-sheet-2026-09-30",
+  "lines": [
+    {
+      "item": "product/revisions/pier-bag",
+      "lot": "PB-0922",
+      "quantity": {
+        "units": 40,
+        "scale": 0,
+        "unit": "count"
+      }
+    }
+  ]
+}

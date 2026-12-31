@@ -4,6 +4,7 @@ name: Packed yield
 description: Finished kilograms available for sale as a share of green kilograms roasted.
 formula: 100 × released roasted kilograms / green kilograms roasted
 unit: percentage
+calculation: acceptance_rate
 direction: up
 frequency: weekly
 source:

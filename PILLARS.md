@@ -46,7 +46,7 @@ boundary for further work. Companies choose applicable records individually.
 | Legal | 22 → 22 | 22 · 399/480 | Obligations, responsible parties, due dates, one-time ceilings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
 | Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return rules |
 | Market | 14 → 14 | 14 · 367/580 | Offers, purchase and sale commitments, prices, totals and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
-| Operations | 18 → 18 | 18 · 367/415 | Work performed, locations, lots, rework, transfers, shipments and negative stock | Physical counts, costing, scheduling and independent inspection |
+| Operations | 18 → 18 | 18 · 367/415 | Replayed work, lots, rework, transfers, shipments and comparison to end-of-day bin counts | Authenticating counts, costing, scheduling and independent inspection |
 | Metrics | 5 → 5 | 5 · 59/77 | Exact observations, dimensions, production rates, monthly records, zero and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
 | Integrations | 4 → 5 | 5 · 104/158 | Server and tool agreement, source and destination bindings, run keys, row counts and provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
 | Brand | 11 → 11 | 11 · 261/282 | Permission to use an asset revision for a medium, territory and time | Actual creative content, implied permissions and continuing display rights |
@@ -56,7 +56,7 @@ boundary for further work. Companies choose applicable records individually.
 | Sustainability | 4 → 4 | 4 · 71/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
 The eight companies together use **193 of 193 types** and 3,499 of 4,678
-field paths across 833 registered documents. The manifest contributes one type
+field paths across 916 registered documents. The manifest contributes one type
 and 5 of 11 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
@@ -78,7 +78,7 @@ It records 36 on the rack. A separate yield observation points to the production
 run. These two observations serve different purposes. A linked movement helps
 explain the count, but cannot independently confirm a physical inspection.
 
-Across the eight companies, 2,203 fields connect 1,941 ordered pairs of files.
+Across the eight companies, 2,564 fields connect 2,300 ordered pairs of files.
 The report groups repeated references to one file and preserves each field
 and array index. Three fields lead to company-specific files and 52 identify
 artifacts. The examples demonstrate 513 of 762 declared pairs of record types.
@@ -91,7 +91,7 @@ and typography, cohorts, competitors, market sizing, legal action items and
 statutory contributions. Treat these as separate records until a model can
 specify the actual relationship, such as an action fulfilling an obligation.
 
-Of the 833 registered records, 57 have no incoming or outgoing typed reference.
+Of the 916 registered records, 57 have no incoming or outgoing typed reference.
 Forty-seven belong to those ten types. The others are seven decisions and one
 each of a revenue stream, a classification and a brand voice. Prose mentions
 and coincident filenames do not establish an ownership or evidence link.

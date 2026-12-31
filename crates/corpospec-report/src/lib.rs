@@ -9,6 +9,7 @@ pub mod lifecycle;
 pub mod links;
 pub mod loader;
 pub mod pillars;
+pub mod stock;
 pub mod trial_balance;
 
 #[cfg(test)]

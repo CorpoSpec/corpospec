@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Stock reconciliation · CorpoSpec</title>
+<style>
+:root{color-scheme:light;--ink:#112f36;--muted:#4c646a;--line:#cbd9d7;--accent:#086655;--tint:#e4f3ec;--paper:#f3f6f4;--card:white;--warn:#923e05;--amber:#fff0dd;--quiet:#edf1f3;--focus:#bc4f12}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+h1,h2,h3,p,dl,dd,ol,li{margin:0}
+h1,h2{letter-spacing:-.03em;line-height:1.2;font-weight:630}
+h1{font-size:clamp(1.65rem,3vw,2.25rem);margin:.2em 0}
+h2{font-size:1.42rem}h3{font-size:1.04rem;line-height:1.35}
+header{background:#102e34;color:white}
+.wrap,main,footer{max-width:1312px;margin:auto;padding:22px clamp(14px,4vw,48px)}
+.wrap,.row,.pair{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.wrap>*{min-width:0}
+.eyebrow,dt{font-weight:680;letter-spacing:.075em;text-transform:uppercase;font-size:.73rem}
+.eyebrow{color:#a7e8d1}#date{color:#cfdfdf}
+button,input{font:inherit;color:inherit;background:var(--card);border-radius:8px;min-height:44px;border:1px solid var(--line);padding:9px 13px}
+button{cursor:pointer}button:hover{color:var(--accent);background:var(--tint)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#print{color:white;background:transparent;border-color:#789797;font-weight:600}
+#print:hover{background:#24454b}#print:focus-visible{outline-color:#a7e8d1}
+main{padding-top:18px;padding-bottom:0}
+.scope{display:flex;align-items:baseline;gap:6px 20px;flex-wrap:wrap}
+.scope>div{display:flex;gap:4px 10px;align-items:baseline;flex-wrap:wrap;min-width:0}
+.scope b{font-size:.83rem;color:var(--muted)}
+small,footer,dt,.note{color:var(--muted)}
+small,.note,footer{font-size:.85rem}
+.badge{font-size:.81rem;font-weight:670;padding:4px 10px;border-radius:20px;display:inline-block;background:var(--quiet);color:var(--muted)}
+.badge.good{color:var(--accent);background:var(--tint)}
+.badge.warn{color:var(--warn);background:var(--amber)}
+#context{margin-top:7px}
+#filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:17px 0}
+#filters button{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;text-align:left;font-weight:570}
+#filters strong{font-size:1.4rem;line-height:1.2}
+#filters button[aria-pressed=true]{color:var(--accent);background:var(--tint);box-shadow:inset 0 0 0 2px var(--accent);border-color:transparent}
+#filters button[data-filter=review] strong{color:var(--warn)}
+.workspace{display:grid;grid-template-columns:minmax(284px,30%) minmax(0,1fr);gap:18px;align-items:start}
+aside,article,.empty{background:var(--card);border:1px solid var(--line);border-radius:12px;min-width:0}
+aside{position:sticky;top:10px;padding:15px}
+label{display:block;font-weight:650;margin-bottom:6px}
+input{display:block;width:100%;margin-bottom:8px}
+input::placeholder{color:var(--muted)}
+#matches{margin-bottom:8px}
+#list{max-height:calc(100dvh - 211px);min-height:100px;overflow:auto;scrollbar-gutter:stable;border-top:1px solid var(--line)}
+#list button{display:block;width:100%;text-align:left;padding:12px;border:0;border-bottom:1px solid var(--line);border-radius:0}
+#list button:focus-visible{outline-offset:-3px}
+#list button[aria-current]{background:var(--tint);box-shadow:inset 4px 0 var(--accent)}
+#list small{display:block;line-height:1.4;margin:4px 0}
+#list b{display:block;line-height:1.35}
+#list .pair{margin-top:8px;font-size:.87rem;gap:4px}
+#list .badge{font-size:.75rem;padding:3px 8px}
+#pages{padding-top:10px;gap:4px}
+#pages button{font-size:.85rem;padding:6px 10px}
+.empty{padding:24px}.empty p{margin:8px 0 16px}
+.identity,.events{padding:20px}
+.identity .row{align-items:flex-start}
+.identity p{margin-top:6px}
+.identity dl{display:flex;gap:10px 24px;flex-wrap:wrap;margin-top:12px}
+dd{font-size:.93rem}
+.amounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);background:var(--paper)}
+.amounts>div{padding:16px 20px}
+.amounts>div+div{border-left:1px solid var(--line)}
+.amounts dd{margin-top:6px;font-size:clamp(1.25rem,2.1vw,1.75rem);letter-spacing:-.02em;line-height:1.25;font-weight:610}
+.amounts .variance{color:var(--warn)}
+progress{display:block;border:0;width:100%;height:5px;border-radius:4px;overflow:hidden;background:var(--line);accent-color:var(--accent);margin-top:12px}
+progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--accent)}
+progress::-moz-progress-bar{background:var(--accent)}
+.explain{padding:12px 20px;border-bottom:1px solid var(--line)}
+.events>p{margin-top:4px}
+ol{list-style:none;padding:0 0 0 7px;margin-top:16px}
+li{position:relative;padding-left:22px}
+li::before{content:"";position:absolute;top:23px;bottom:-23px;left:0;border-left:2px solid var(--line)}
+li:last-child::before{display:none}
+li::after{content:"";position:absolute;left:-5px;top:19px;width:8px;height:8px;border:2px solid var(--card);border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.event{border-top:1px solid var(--line);padding:11px 0;display:grid;grid-template-columns:minmax(0,1.55fr) repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+.event p{margin:3px 0}
+.event small,.event b{display:block}
+.event small{font-size:.81rem}
+.event .amount{text-align:right}
+.event progress{height:4px;margin-top:6px}
+#paper,[hidden]{display:none!important}
+@media(max-width:940px){
+  .workspace{grid-template-columns:minmax(0,1fr);gap:12px}
+  aside{position:static}#list{max-height:180px;min-height:0}
+}
+@media(max-width:680px){
+  .wrap{padding-block:18px}
+  #filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-block:12px}
+  #filters button{font-size:.86rem;padding:9px}
+  #filters strong{font-size:1.1rem}
+  aside,.identity,.events{padding:14px}
+  .amounts{grid-template-columns:minmax(0,1fr);padding:0 14px}
+  .amounts>div,.amounts>div+div{padding:12px 0;display:grid;grid-template-columns:35% minmax(0,1fr);align-items:baseline;gap:4px;border-left:none}
+  .amounts>div+div{border-top:1px solid var(--line)}
+  .amounts dd{text-align:right;margin-top:0;font-size:1.15rem}
+  .amounts progress{grid-column:1/-1;margin-top:2px}
+  .explain{padding-inline:14px}
+  .event{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .event>div:first-child{grid-column:1/-1}
+  .event .amount{text-align:left}
+}
+@media(prefers-color-scheme:dark){
+  :root{color-scheme:dark;--ink:#e0efed;--muted:#b3cbc9;--line:#395353;--accent:#95eac6;--tint:#173e37;--paper:#0e1e21;--card:#14292e;--warn:#ffbc7b;--amber:#442619;--quiet:#213b40;--focus:#ffab68}
+}
+@media print{
+  :root{color-scheme:light;--ink:#112d32;--muted:#365451;--line:#bdcdca;--accent:#105343;--tint:#edf5ee;--paper:#fff;--card:#fff;--warn:#712e01;--amber:#fff2de;--quiet:#edf1f3}
+  header,.eyebrow,#date{color:var(--ink);background:white}
+  @page{margin:12mm}
+  html{font-size:13px}
+  body{font-size:10pt;line-height:1.28}
+  article{break-inside:avoid}
+  h1{font-size:19pt}
+  h2{font-size:14pt}
+  .events ol li{margin:0}
+  .wrap,main,footer{display:block;padding:4px 0}
+  .workspace,button,#filters,progress{display:none!important}
+  #paper{display:block!important}
+  article{margin-top:14px;border:none;border-top:2px solid var(--ink);border-radius:0}
+  .identity,.events,.explain{padding:5px 0}
+  .amounts>div{padding:8px}.amounts dd{font-size:13pt}
+  .identity,.amounts,li{break-inside:avoid}
+  .identity,h3,.events>p{break-after:avoid}
+  .events ol{margin-top:8px}
+  .event{grid-template-columns:minmax(0,1.55fr) repeat(2,minmax(0,1fr));padding:7px 0}
+  .event>div:first-child{grid-column:auto}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div><p class="eyebrow">CorpoSpec · Private report</p><h1>Stock reconciliation</h1><p id="date"></p></div>
+<button id="print" type="button">Print all positions</button>
+</div></header>
+<noscript>Enable local JavaScript to inspect stock, or use the text output of corpospec report stock.</noscript>
+<main>
+<div class="scope">
+<span id="status" class="badge"></span>
+<div><b>Owner</b><span id="entity"></span></div>
+<div><b>Location</b><span id="location"></span></div>
+</div>
+<p class="note" id="context"></p>
+<div id="filters" role="group" aria-label="Filter positions by finding">
+<button type="button" data-filter="all">All positions<strong></strong></button>
+<button type="button" data-filter="review">Needs review<strong></strong></button>
+<button type="button" data-filter="matched">Matched<strong></strong></button>
+<button type="button" data-filter="unchecked">Unchecked<strong></strong></button>
+</div>
+<div class="workspace">
+<aside aria-label="Position index">
+<label for="search">Find a position</label>
+<input id="search" type="search" placeholder="Item, lot, owner or location" autocomplete="off">
+<p class="note" id="matches" role="status"></p>
+<nav id="list" aria-label="Matching positions"></nav>
+<div id="pages" class="row" hidden>
+<button type="button" id="prev">Previous</button><button type="button" id="next">Next</button>
+</div>
+</aside>
+<div id="detail"></div>
+</div>
+<section id="paper" aria-label="All positions"></section>
+</main>
+<footer>Private snapshot of identifiers and quantities. A dash means unavailable. A matching count alone cannot verify a physical inspection. This report makes no network requests.</footer>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const report=JSON.parse($("data").textContent,(_,v)=>typeof v==="string"?v.replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u206f]/gu,"�"):v);
+const positions=report.positions;
+const findings={unchecked:"Unchecked",matched:"Matched",missing:"Count missing",unexpected:"Unexpected count",difference:"Difference"};
+const basis={ledger:"Movement ledger",full_count:"Full count",sample:"Sample count",observation:"Stock observation"};
+const statuses={no_activity:"No activity",book_only:"Book only",matched:"Full count matched",sample_matched:"Sample matched",differences:"Differences found"};
+const group=p=>["missing","unexpected","difference"].includes(p.finding)?"review":p.finding;
+const node=(tag,text,cls)=>{
+  const el=document.createElement(tag);
+  if(text!==undefined) el.textContent=text;
+  if(cls) el.className=cls;
+  return el;
+};
+const badge=p=>node("span",findings[p.finding],"badge "+(group(p)==="review"?"warn":p.finding==="matched"?"good":""));
+const plural=(n,name)=>n+" "+name+(n===1?"":"s");
+$("date").textContent="End of day "+report.as_of+" · "+basis[report.basis];
+$("entity").textContent=report.entity??"All owners";
+$("location").textContent=report.location??"All locations";
+$("status").textContent=statuses[report.status];
+if(report.status==="differences") $("status").classList.add("warn");
+if(["matched","sample_matched"].includes(report.status)) $("status").classList.add("good");
+$("context").textContent={
+  ledger:"Balances follow the recorded movements. No count was supplied.",
+  full_count:"A full count should cover each positive book balance at this location.",
+  sample:"Only the sampled positions were checked. Other balances remain unchecked.",
+  observation:"One stock observation checks a single lot. Other balances remain unchecked."
+}[report.basis];
+
+// Show the report's exact decimal strings. Only the decorative bar widths
+// are rounded, using integer arithmetic within a single position and unit.
+const quantity=(v,unit,signed=false)=>v===null?"—":(signed&&/^[0-9]/.test(v)&&/[1-9]/.test(v)?"+":"")+v+" "+(unit==="piece"&&!["-1","1"].includes(v)?"pieces":unit);
+function scaled(v){
+  if(v===null) return 0n;
+  const [whole,fraction=""]=v.split(".");
+  return BigInt(whole+fraction.padEnd(9,"0"));
+}
+function bar(el,v,max){
+  if(v===null||max<=0n) return;
+  const progress=node("progress");
+  progress.max=10000;
+  progress.value=Number(scaled(v)*10000n/max);
+  progress.setAttribute("aria-hidden","true");
+  el.append(progress);
+}
+function fact(list,name,value){
+  const pair=node("div");
+  pair.append(node("dt",name),node("dd",value));
+  list.append(pair);
+  return pair;
+}
+function timeline(p,print){
+  const events=node("section",undefined,"events");
+  events.append(node("h3","Movement history · "+p.movements.length));
+  if(!p.movements.length){
+    events.append(node("p","No recorded movements for this position.","note"));
+    return events;
+  }
+  events.append(node("p","In date and sequence order. Each balance follows the recorded change.","note"));
+  const list=node("ol");
+  const more=node("button","Show more movements");
+  more.type="button";
+  events.append(list,more);
+  const max=p.movements.reduce((peak,m)=>scaled(m.balance)>peak?scaled(m.balance):peak,0n);
+  let index=0;
+  function append(){
+    const end=Math.min(p.movements.length,print?p.movements.length:index+50);
+    const first=index;
+    for(;index<end;index++){
+      const m=p.movements[index];
+      const row=node("li"), content=node("div",undefined,"event"), info=node("div");
+      const kind=m.kind.replaceAll("_"," ");
+      info.append(node("b",kind.charAt(0).toUpperCase()+kind.slice(1)),node("p",m.date+" · #"+m.sequence),node("small",m.id));
+      const change=node("div",undefined,"amount"),balance=node("div",undefined,"amount");
+      change.append(node("small","Change"),node("b",quantity(m.delta,p.unit,true)));
+      balance.append(node("small","Balance"),node("b",quantity(m.balance,p.unit)));
+      if(!print) bar(balance,m.balance,max);
+      content.append(info,change,balance);
+      row.append(content);
+      list.append(row);
+    }
+    more.hidden=index===p.movements.length;
+    if(first>0){
+      const target=list.children[first];
+      target.tabIndex=-1;
+      target.focus();
+    }
+  }
+  more.addEventListener("click",append);
+  append();
+  return events;
+}
+function position(p,print=false){
+  const article=node("article");
+  const identity=node("div",undefined,"identity");
+  const row=node("div",undefined,"row");
+  const title=node("h2","Lot "+p.lot);
+  title.tabIndex=-1;
+  row.append(title,badge(p));
+  const meta=node("dl");
+  fact(meta,"Owner",p.entity);
+  fact(meta,"Location",p.location);
+  fact(meta,"Unit",p.unit);
+  identity.append(row,node("p",p.item),meta);
+  const amounts=node("dl",undefined,"amounts");
+  const book=fact(amounts,"Book",quantity(p.book,p.unit));
+  const counted=fact(amounts,"Counted",quantity(p.counted,p.unit));
+  const diff=fact(amounts,"Difference",quantity(p.difference,p.unit,true));
+  if(p.finding==="difference") diff.className="variance";
+  if(!print&&p.book!==null&&p.counted!==null){
+    const max=scaled(p.book)>scaled(p.counted)?scaled(p.book):scaled(p.counted);
+    bar(book,p.book,max);
+    bar(counted,p.counted,max);
+  }
+  const note={
+    unchecked:"No count was supplied for this position.",
+    missing:"The full count omits this positive book balance.",
+    unexpected:"This count has no matching book position. Its book balance is unknown.",
+    matched:"The count equals the recorded balance.",
+    difference:"Review the count and the movement history for this lot."
+  }[p.finding];
+  article.append(identity,amounts,node("p",note+" Difference = counted minus book.","note explain"),timeline(p,print));
+  return article;
+}
+
+let filter="all",index=0,visible=[];
+const pageSize=50;
+const list=$("list"),search=$("search"),detail=$("detail");
+const filters=[...$("filters").querySelectorAll("button")];
+function show(focus=false){
+  const start=Math.floor(index/pageSize)*pageSize;
+  const end=Math.min(visible.length,start+pageSize);
+  list.replaceChildren();
+  $("pages").hidden=visible.length<=pageSize;
+  $("prev").disabled=!start;
+  $("next").disabled=end===visible.length;
+  $("matches").textContent=visible.length>pageSize
+    ?(start+1)+"–"+end+" of "+plural(visible.length,"position")
+    :plural(visible.length,"position");
+  if(!visible.length){
+    const box=node("div",undefined,"empty");
+    if(positions.length){
+      const reset=node("button","Clear filters");
+      reset.type="button";
+      reset.addEventListener("click",()=>{search.value="";filter="all";refresh();search.focus()});
+      box.append(node("h2","No matching positions"),node("p","Try another lot, location or finding."),reset);
+    }else{
+      box.append(node("h2","No positions in scope"),node("p","Check the end date, owner and location."));
+    }
+    detail.replaceChildren(box);
+    return;
+  }
+  for(let i=start;i<end;i++){
+    const p=visible[i];
+    const button=node("button");
+    button.type="button";
+    const line=node("span",undefined,"pair");
+    line.append(badge(p),node("span","Book "+quantity(p.book,p.unit)));
+    button.append(node("b","Lot "+p.lot),node("small",p.item),node("small",p.entity+" · "+p.location),line);
+    button.addEventListener("click",()=>select(i,true));
+    list.append(button);
+  }
+  select(index,false);
+  if(focus) list.children[index-start].focus();
+}
+function select(i,focus){
+  index=i;
+  const button=list.children[i%pageSize];
+  for(const entry of list.children) entry.removeAttribute("aria-current");
+  button.setAttribute("aria-current","true");
+  const positionView=position(visible[i]);
+  detail.replaceChildren(positionView);
+  const top=button.offsetTop-list.offsetTop;
+  if(top<list.scrollTop) list.scrollTop=top;
+  else if(top+button.offsetHeight>list.scrollTop+list.clientHeight) list.scrollTop=top+button.offsetHeight-list.clientHeight;
+  if(focus) positionView.querySelector("h2").focus();
+}
+function refresh(){
+  const q=search.value.toLowerCase().trim();
+  visible=positions.filter(p=>(filter==="all"||group(p)===filter)&&
+    (!q||[p.item,p.lot,p.entity,p.location,p.unit].some(s=>s.toLowerCase().includes(q))));
+  for(const b of filters) b.setAttribute("aria-pressed",String(b.dataset.filter===filter));
+  const first=visible.findIndex(p=>group(p)==="review");
+  index=first>=0?first:Math.max(0,visible.findIndex(p=>p.finding==="matched"));
+  show();
+}
+for(const button of filters){
+  const kind=button.dataset.filter;
+  button.querySelector("strong").textContent=positions.filter(p=>kind==="all"||group(p)===kind).length;
+  button.addEventListener("click",()=>{filter=kind;refresh()});
+}
+search.addEventListener("input",refresh);
+search.addEventListener("keydown",event=>{
+  if(event.key==="ArrowDown"&&visible.length){
+    event.preventDefault();
+    list.children[index%pageSize].focus();
+  }
+});
+list.addEventListener("keydown",event=>{
+  const current=Math.floor(index/pageSize)*pageSize+[...list.children].indexOf(event.target);
+  const next=({ArrowUp:current-1,ArrowDown:current+1,Home:0,End:visible.length-1})[event.key];
+  if(typeof next!=="number") return;
+  event.preventDefault();
+  index=Math.max(0,Math.min(next,visible.length-1));
+  show(true);
+});
+$("prev").addEventListener("click",()=>{index=(Math.floor(index/pageSize)-1)*pageSize;show(true)});
+$("next").addEventListener("click",()=>{index=(Math.floor(index/pageSize)+1)*pageSize;show(true)});
+refresh();
+
+// Printing always includes the original scope, regardless of search or paging.
+function paper(){
+  if($("paper").childElementCount) return;
+  $("paper").append(node("h2",plural(positions.length,"position")+" in scope"));
+  for(const p of positions) $("paper").append(position(p,true));
+}
+$("print").addEventListener("click",()=>{paper();window.print()});
+window.addEventListener("beforeprint",paper);
+const media=window.matchMedia("print");
+if(media.matches) paper();
+media.addEventListener("change",event=>{if(event.matches) paper()});
+</script>
+</body>
+</html>

@@ -217,6 +217,21 @@ cargo run --locked -p corpospec-ontology --example dispatch |
 The [Rust component](crates/corpospec-ontology/examples/dispatch.rs) generates the courier scenarios.
 The CLI interprets only the versioned program. It never discovers or launches scripts in a company repository.
 
+## Where did the stock go?
+
+Harbor Roast received 900 kg and used 720 kg in four roasting runs. The team
+packed the 612 kg released from those runs into 240 café bags and 1,240 retail
+bags. At the end of September, 180 kg of green coffee and 40 retail bags were
+still on hand. Compare the movement history with the shelf count.
+
+```sh
+corpospec report stock . --corpospec-dir examples/roastery --as-of 2026-09-30
+corpospec report stock . --corpospec-dir examples/roastery --as-of 2026-09-30 --counts examples/flows/inventory/shelf.json --check --html shelf.html
+```
+
+[Review a discrepancy](crates/corpospec-report/STOCK.md) or inspect a single
+observation. The report keeps lots and locations separate and never changes stock.
+
 ## Verify a shipment
 
 The [distribution model](crates/corpospec-ontology/GROUP.md) moves kits and cash between two entities.
