@@ -261,6 +261,17 @@ fn link_requirements_count_every_source_once_and_preserve_direction() {
     assert_eq!(g["types"]["entity"]["isolated_without_entity"], Value::Null);
     assert_eq!(g["requirements"][0]["source"], "customer-return");
     assert_eq!(g["requirements"][0]["qualifying"], 1);
+    let specific = run(
+        &[
+            "trade-order.lines.offer=offer",
+            "customer-return.order=trade-order",
+        ],
+        true,
+    );
+    assert_eq!(specific["requirements"][1]["qualifying"], 2);
+    assert_eq!(specific["requirements"][1]["field"], "lines.offer");
+    let wrong = run(&["trade-order.party=offer"], false);
+    assert_eq!(wrong["requirements"][0]["qualifying"], 0);
     let backwards = run(&["trade-order=customer-return"], false);
     assert_eq!(backwards["requirements"][0]["qualifying"], 0);
     let mixed = run(
@@ -282,6 +293,9 @@ fn link_rule_errors_keep_user_supplied_names_out_of_the_report() {
     let dir = sample();
     for rule in [
         "PRIVATE_VALUE=customer",
+        "trade-order.lines.PRIVATE_VALUE=offer",
+        "trade-order.lines[0].offer=offer",
+        "trade-order.=offer",
         "role=PRIVATE_VALUE",
         "person",
         "manifest=entity",

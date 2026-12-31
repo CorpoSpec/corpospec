@@ -49,7 +49,7 @@ const pillars=Object.keys(audit.pillars);
 for(const label of pillars) selector.add(new Option(name(label),label));
 for(const r of graph.requirements) {
  const line=node('p',null);
- line.append(node('b',r.passed?'Met':'Hold',r.passed?'':'hold'),node('code',r.source+' → '+r.target),node('span',r.qualifying+' of '+r.records+' source records'));
+ line.append(node('b',r.passed?'Met':'Hold',r.passed?'':'hold'),node('code',r.source+(r.field?'.'+r.field:'')+' → '+r.target),node('span',r.qualifying+' of '+r.records+' source records'));
  byId('rules').append(line)
 }
 byId('boundary').textContent=graph.broken+' broken references across the checkout. The graph excludes the manifest and the scope declaration. A link records a relationship. It cannot verify delivery, payment or independent evidence.';

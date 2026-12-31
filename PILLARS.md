@@ -128,6 +128,14 @@ satisfy this rule. Several fields pointing to the same target count as one
 ordered record pair. Two targets named by one source still qualify one source.
 Repeat this option for up to 128 distinct requirements.
 
+To require an offer on **each** order line, use
+`--require-link trade-order.lines.offer=offer`. Use the canonical field
+from `report fields` without a list index. Both orders and all three lines
+must qualify at Forge. An empty list, an absent optional field or a
+different field that happens to refer to the same target fails the rule.
+The review matches the actual indexed field on each link. It stops after
+two million traversal steps and cannot pass on a partial result.
+
 Try reversing the first rule to `trade-order=customer-return`. Forge's order
 does not directly name the return. The existing 21 record requirements pass
 and the additional directional test fails. The report prints before returning

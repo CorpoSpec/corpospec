@@ -60,8 +60,8 @@ impl Assessment {
     /// Require every record of a named source type to point directly to
     /// at least one target of the chosen type. Never infer a missing link.
     pub fn with_links(root: &Path, dir: &str, rules: &[String]) -> Result<Self> {
-        let parsed = connections::parse(rules)?;
         let snap = Snapshot::load(&root.join(dir))?;
+        let parsed = connections::parse(&snap, rules)?;
         let validation = run_structured_with_dir(root, None, dir, InsightFilter::None)?;
         let inv = snap.inventory();
         let manifest = &snap.documents["manifest"][0];
@@ -242,9 +242,12 @@ impl Assessment {
             for rule in &graph.requirements {
                 writeln!(
                     text,
-                    "    {}   {} → {}   {} of {} sources",
+                    "    {}   {}{} → {}   {} of {} sources",
                     if rule.passed { "OK" } else { "HOLD" },
                     rule.source,
+                    rule.field
+                        .as_deref()
+                        .map_or_else(String::new, |f| format!(".{f}")),
                     rule.target,
                     rule.qualifying,
                     rule.records
