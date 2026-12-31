@@ -414,14 +414,16 @@ pub fn find_default_fonts_dir() -> Result<PathBuf> {
 }
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
+    // A flat or empty directory has no child directory that could
+    // incidentally create its parent. Directory order is unspecified.
+    std::fs::create_dir_all(dst)
+        .map_err(|source| ReportError::io("creating directory", dst, source))?;
     for entry in std::fs::read_dir(src).map_err(|source| ReportError::io("reading", src, source))? {
         let entry = entry?;
         let src_path = entry.path();
         let dst_path = dst.join(entry.file_name());
 
         if src_path.is_dir() {
-            std::fs::create_dir_all(&dst_path)
-                .map_err(|source| ReportError::io("creating directory", &dst_path, source))?;
             copy_dir_recursive(&src_path, &dst_path)?;
         } else {
             std::fs::copy(&src_path, &dst_path)
@@ -440,6 +442,23 @@ mod tests {
     use crate::config::{ReportConfig, ReportProfile};
     use crate::testenv::{company_dir, examples_root, missing_prerequisite};
     use std::process::Command as StdCommand;
+
+    #[test]
+    fn copying_a_flat_or_empty_directory_creates_the_destination_first() {
+        let temp = tempfile::tempdir().unwrap();
+        let src = temp.path().join("source");
+        std::fs::create_dir(&src).unwrap();
+        let empty = temp.path().join("a/empty");
+        copy_dir_recursive(&src, &empty).unwrap();
+        assert!(empty.is_dir());
+        std::fs::write(src.join("manifest.yaml"), "version: trial").unwrap();
+        let flat = temp.path().join("b/flat");
+        copy_dir_recursive(&src, &flat).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(flat.join("manifest.yaml")).unwrap(),
+            "version: trial"
+        );
+    }
 
     /// Whether a `typst` binary is on `$PATH`.
     ///
