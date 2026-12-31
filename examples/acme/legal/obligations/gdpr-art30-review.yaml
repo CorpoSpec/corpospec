@@ -19,6 +19,7 @@ status: satisfied
 evidence_refs:
   - legal/security/audit-evidence/2026-privacy-inventory
 control_refs:
+  - legal/compliance/gdpr
   - legal/security/controls/vendor-management
   - legal/security/controls/access-management
 procedure_refs:

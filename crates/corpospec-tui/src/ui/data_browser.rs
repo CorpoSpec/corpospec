@@ -1,10 +1,14 @@
-use super::widgets::section_block;
+use super::{multiline, safe, widgets::section_block};
 use crate::app::App;
 use ratatui::prelude::*;
 use ratatui::widgets::*;
 
 pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
     let b = &app.data_browser;
+    if b.links.active {
+        super::links::draw(frame, b, area);
+        return;
+    }
     let total = b.visible.len();
     let label = match &b.query {
         Some(q) => format!(" /{q}_   {total} matches "),
@@ -21,7 +25,7 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
                 .as_deref()
                 .unwrap_or("No data. Press r to reload.")
         };
-        frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: true }), inner);
+        frame.render_widget(Paragraph::new(safe(text)).wrap(Wrap { trim: true }), inner);
         return;
     };
     let wide = area.width >= 96;
@@ -65,16 +69,16 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
                 let mut item = format!(
                     "{}{marker}{}  {}",
                     " ".repeat(padding),
-                    r.key,
-                    r.value.lines().next().unwrap_or_default()
+                    safe(&r.key),
+                    safe(r.value.lines().next().unwrap_or_default())
                 );
                 if b.query.is_some() {
                     let context = r
                         .pointer
                         .split('/')
-                        .find(|s| s.ends_with(".yaml"))
+                        .find(|s| s.ends_with(".yaml") || s.ends_with(".md"))
                         .unwrap_or_else(|| r.pointer.split('/').nth(1).unwrap_or_default());
-                    item.push_str(&format!("  · {context}"));
+                    item.push_str(&format!("  · {}", safe(context)));
                 }
                 let style = if i == b.cursor {
                     Style::new().black().on_cyan().bold()
@@ -91,19 +95,24 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
         super::widgets::draw_text(
             frame,
             parts[1],
-            &format!("{}\n\n{}", row.pointer, row.value),
+            &format!("{}\n\n{}", safe(&row.pointer), multiline(&row.value)),
             b.scroll,
         );
         return;
     }
-    let mut details = vec![Line::styled(&*row.pointer, Style::new().yellow())];
+    let mut details = vec![Line::styled(safe(&row.pointer), Style::new().yellow())];
     if row.branch {
         details.push(Line::from(format!(
             "{} entries",
             row.value.trim_matches(['{', '}', '[', ']'])
         )));
     } else {
-        details.extend(row.value.lines().map(Line::from));
+        details.extend(
+            row.value
+                .lines()
+                .take(parts[1].height as usize)
+                .map(|s| Line::from(safe(s))),
+        );
     }
     let edge = if wide { Borders::LEFT } else { Borders::TOP };
     let pane = Paragraph::new(details)

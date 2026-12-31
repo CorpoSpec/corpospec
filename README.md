@@ -132,6 +132,21 @@ corpospec report pillars . --corpospec-dir examples/forge --check --html review.
 corpospec report pillars . --corpospec-dir examples/acme --format json
 ```
 
+## Trace a result to its evidence
+
+Forge recorded a quality observation. Which production run does it cite?
+Did the team link an incident? Inspect each field in a two-step route or
+browse the files that refer to the run.
+
+```sh
+corpospec report links . --corpospec-dir examples/forge --from metrics/observations/ff-0507 --to operations/incidents/2026-05-07-reference-drift --check --html route.html
+corpospec report links . --corpospec-dir examples/forge --from operations/executions/ff-0507 --direction incoming
+```
+
+[Record connections](crates/corpospec-report/README.md#trace-record-connections)
+explain exactly which fields lead from one file to another. Treat these reports
+as private. They contain filenames and field names, including custom keys.
+
 ## Reconstruct a closing balance
 
 The [worked March close](PILLARS.md#reproduce-the-march-close) links five

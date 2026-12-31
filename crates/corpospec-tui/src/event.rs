@@ -38,7 +38,10 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
         return;
     }
 
-    if app.screen == Screen::DataBrowser && app.data_browser.query.is_some() {
+    if app.screen == Screen::DataBrowser
+        && app.data_browser.query.is_some()
+        && !app.data_browser.links.active
+    {
         app.data_browser.key(key.code);
         return;
     }
@@ -63,7 +66,8 @@ fn handle_normal_key(app: &mut App, key: KeyEvent) {
                 | KeyCode::PageDown
                 | KeyCode::Esc
                 | KeyCode::Enter
-                | KeyCode::Char('j' | 'k' | 'y' | 'a' | 'i')
+                | KeyCode::Tab
+                | KeyCode::Char('j' | 'k' | 'y' | 'a' | 'i' | 'l' | 'o' | 'b' | 'f' | ' ')
         )
     {
         app.data_browser.key(key.code);

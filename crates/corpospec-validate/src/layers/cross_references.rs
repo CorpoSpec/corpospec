@@ -42,9 +42,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::refs::{ref_exists_on_disk, validate_path_ref_shape};
-use crate::schemas::{
-    SCHEMA_REF_ARTEFACT, SCHEMA_REF_KEYWORD, SCHEMA_REF_SELF, all_schemas, schema_for_path,
-};
+use crate::schemas::{SCHEMA_REF_ARTEFACT, SCHEMA_REF_SELF, all_schemas, schema_for_path};
 
 /// Layer 3: Verify all cross-references resolve to existing files and point
 /// at a record of the schema-declared target type.
@@ -110,154 +108,44 @@ pub(crate) fn layer3_with_schemas(
             continue;
         };
 
-        let mut ctx = WalkCtx {
+        let mut ctx = Resolver {
             root,
             known_ids: &known_ids,
             local_paths: &local_paths,
             require_typed_local: corpospec_types::root_by_slug(slug)
                 .is_some_and(|s| s.is_operating_record()),
             relative: &relative,
-            schema,
             errors: &mut errors,
         };
-        ctx.walk(schema, value, "");
+        crate::visit_references(schema, value, |field, raw, targets| {
+            ctx.check_ref(field, raw, targets)
+        });
     }
 
     (errors, vec![])
 }
 
-/// Shared state for one file's recursive schema-vs-data walk.
-struct WalkCtx<'a> {
+/// Resolve the declarations in a single document against this company.
+struct Resolver<'a> {
     root: &'a Path,
     known_ids: &'a HashMap<&'a str, &'a Path>,
     relative: &'a str,
     local_paths: &'a HashMap<String, &'a Path>,
     require_typed_local: bool,
-    /// The file's root schema — the resolution scope for `#/$defs/*` `$ref`s.
-    schema: &'a Value,
     errors: &'a mut Vec<String>,
 }
 
-impl WalkCtx<'_> {
-    /// Resolve a local `#/$defs/Name` `$ref` against the file's root schema.
-    /// Returns `None` for external `$ref`s (e.g. another schema's `$id`), which
-    /// the walk does not follow — those are leaf scalar formats, not nested
-    /// reference-bearing structures.
-    fn resolve_ref<'s>(&self, schema_node: &'s Value, root_schema: &'s Value) -> Option<&'s Value> {
-        let r = schema_node.get("$ref")?.as_str()?;
-        let name = r.strip_prefix("#/$defs/")?;
-        root_schema.get("$defs")?.get(name)
-    }
-
-    /// Walk a schema node against the data value at the same position.
-    ///
-    /// `path` is the dotted data path (for diagnostics). The walk descends
-    /// through `properties`, `items`, `additionalProperties`, and
-    /// `anyOf`/`oneOf`/`allOf` branches, following local `$ref`s into
-    /// `$defs`. Whenever a *property* schema carries `x-corpospec-ref`, its
-    /// data value(s) are resolved as PathRefs and the descent stops there
-    /// (PathRefs are leaf strings).
-    fn walk(&mut self, schema_node: &Value, data: &Value, path: &str) {
-        let Value::Object(node) = schema_node else {
-            return;
-        };
-
-        // Follow a local $ref to its $defs target before inspecting shape.
-        if node.contains_key("$ref") {
-            let root_schema = self.schema;
-            if let Some(target) = self.resolve_ref(schema_node, root_schema) {
-                self.walk(target, data, path);
-            }
-            return;
-        }
-
-        // Object: descend into each declared property present in the data.
-        if let Some(props) = node.get("properties").and_then(Value::as_object) {
-            let Value::Object(data_map) = data else {
-                return;
-            };
-            for (name, prop_schema) in props {
-                let Some(child) = data_map.get(name) else {
-                    continue;
-                };
-                let child_path = if path.is_empty() {
-                    name.clone()
-                } else {
-                    format!("{path}.{name}")
-                };
-
-                // A property annotated with x-corpospec-ref is a reference
-                // edge: its values are leaf PathRefs, resolved here. Do not
-                // recurse into the (string/array-of-string) data.
-                if let Some(targets) = ref_targets(prop_schema) {
-                    self.resolve_ref_field(&child_path, child, &targets);
-                    continue;
-                }
-
-                self.walk(prop_schema, child, &child_path);
-            }
-            return;
-        }
-
-        // Array: descend into each element against the item schema.
-        if let Some(items) = node.get("items") {
-            if let Value::Array(arr) = data {
-                for (i, elem) in arr.iter().enumerate() {
-                    self.walk(items, elem, &format!("{path}[{i}]"));
-                }
-            }
-            return;
-        }
-
-        // Map: descend into each value against the additionalProperties schema.
-        if let Some(extra) = node.get("additionalProperties")
-            && extra.is_object()
-            && let Value::Object(data_map) = data
-        {
-            for (k, v) in data_map {
-                self.walk(extra, v, &format!("{path}.{k}"));
-            }
-        }
-
-        // Branch nodes: an Option<T> is `anyOf:[{$ref:T},{type:null}]`; a
-        // tagged union is `oneOf:[…]`. Descend into every branch — only the
-        // structurally-matching one will find data to walk.
-        for key in ["anyOf", "oneOf", "allOf"] {
-            if let Some(Value::Array(branches)) = node.get(key) {
-                for branch in branches {
-                    self.walk(branch, data, path);
-                }
-            }
-        }
-    }
-
-    /// Resolve a reference field's data value(s) against its declared targets.
-    fn resolve_ref_field(&mut self, path: &str, data: &Value, targets: &[String]) {
-        match data {
-            Value::String(s) => self.check_ref(path, s, targets),
-            Value::Array(arr) => {
-                for (i, item) in arr.iter().enumerate() {
-                    if let Some(s) = item.as_str() {
-                        self.check_ref(&format!("{path}[{i}]"), s, targets);
-                    }
-                }
-            }
-            // null (an unset Option<PathRef>) or any other shape: nothing to
-            // resolve.
-            _ => {}
-        }
-    }
-
+impl Resolver<'_> {
     /// Verify a single PathRef value: shape, existence, and target slug.
-    fn check_ref(&mut self, path: &str, ref_value: &str, targets: &[String]) {
+    fn check_ref(&mut self, path: &str, ref_value: &str, targets: &[&str]) {
         // `self` targets are identity fields — a self-loop is not a graph edge.
-        if targets.iter().all(|t| t == SCHEMA_REF_SELF) {
+        if targets.iter().all(|&t| t == SCHEMA_REF_SELF) {
             return;
         }
         // Properties whose *only* target is an opaque artefact carry file
         // paths, not entity edges — out of scope for cross-reference
         // resolution.
-        if targets.iter().all(|t| t == SCHEMA_REF_ARTEFACT) {
+        if targets.iter().all(|&t| t == SCHEMA_REF_ARTEFACT) {
             return;
         }
         // Malformed shape is its own diagnostic class — surfaced before the
@@ -283,13 +171,13 @@ impl WalkCtx<'_> {
             let decision = by_id.is_none()
                 && by_path.is_none()
                 && !is_cross_repo_ref(ref_value)
-                && targets.iter().any(|t| t == "bdr")
+                && targets.contains(&"bdr")
                 && schema_for_path(&format!("{ref_value}.md")) == Some("bdr")
                 && self.root.join(format!("{ref_value}.md")).is_file();
             if !decision
                 && (is_cross_repo_ref(ref_value)
                     || by_id.zip(by_path).is_some_and(|(a, b)| a != b)
-                    || !target.is_some_and(|slug| targets.iter().any(|t| t == slug)))
+                    || !target.is_some_and(|slug| targets.contains(&slug)))
             {
                 self.errors.push(format!(
                     "Layer 3: {}.{} requires an unambiguous local record of type {:?}.",
@@ -310,7 +198,7 @@ impl WalkCtx<'_> {
             // If `artefact` is one of several declared targets, an
             // unresolved value is a plausible artefact path rather than a
             // dangling entity edge — skip conservatively.
-            if targets.iter().any(|t| t == SCHEMA_REF_ARTEFACT) {
+            if targets.contains(&SCHEMA_REF_ARTEFACT) {
                 return;
             }
             self.errors.push(format!(
@@ -329,8 +217,8 @@ impl WalkCtx<'_> {
         if let Some(resolved_slug) = resolved {
             let entity_targets = targets
                 .iter()
-                .any(|t| t != SCHEMA_REF_SELF && t != SCHEMA_REF_ARTEFACT);
-            if entity_targets && !targets.iter().any(|t| t == resolved_slug) {
+                .any(|&t| t != SCHEMA_REF_SELF && t != SCHEMA_REF_ARTEFACT);
+            if entity_targets && !targets.contains(&resolved_slug) {
                 self.errors.push(format!(
                     "Layer 3: {}.{} references '{}' (a `{}` record) but the schema \
                      declares target {:?}.",
@@ -338,25 +226,6 @@ impl WalkCtx<'_> {
                 ));
             }
         }
-    }
-}
-
-/// Return the `x-corpospec-ref` target slugs for a property schema node, if
-/// it carries a non-empty declaration. The keyword sits as a sibling on the
-/// property regardless of cardinality (single, optional, or array).
-fn ref_targets(prop_schema: &Value) -> Option<Vec<String>> {
-    let arr = prop_schema.get(SCHEMA_REF_KEYWORD)?.as_array()?;
-    if arr.is_empty() {
-        return None;
-    }
-    let targets: Vec<String> = arr
-        .iter()
-        .filter_map(|v| v.as_str().map(str::to_string))
-        .collect();
-    if targets.is_empty() {
-        None
-    } else {
-        Some(targets)
     }
 }
 

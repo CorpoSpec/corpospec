@@ -42,6 +42,168 @@ fn view(app: &App, width: u16, height: u16) -> String {
 }
 
 #[test]
+fn trace_a_sale_in_both_directions_and_restore_the_exact_field_search() {
+    let mut a = load("forge");
+    type_in(&mut a, "//YAML/market/orders/cedar-bend.yaml/lines/0/offer");
+    let search = view(&a, 126, 28);
+    press(&mut a, KeyCode::Tab);
+    let order = view(&a, 126, 28);
+    for label in [
+        "Links",
+        "trade-order",
+        "lines[0].offer",
+        "operations/executions/sleeves.yaml",
+        "Outgoing",
+        "Incoming",
+    ] {
+        assert!(order.contains(label), "{label}\n{order}");
+    }
+    // The exact field, not the alphabetically first target, is selected.
+    press(&mut a, KeyCode::Enter);
+    let offer = view(&a, 126, 28);
+    assert!(offer.contains("market/offers/m42.yaml"), "{offer}");
+    type_in(&mut a, "f");
+    let fields = view(&a, 100, 26);
+    assert!(
+        fields.contains("unit_price") && fields.contains("6800"),
+        "{fields}"
+    );
+    press(&mut a, KeyCode::Esc);
+    assert_eq!(offer, view(&a, 126, 28));
+    press(&mut a, KeyCode::Esc);
+    assert_eq!(order, view(&a, 126, 28));
+    type_in(&mut a, "i");
+    press(&mut a, KeyCode::Enter);
+    let incoming = view(&a, 126, 28);
+    assert!(
+        incoming.contains("operations/executions/") && incoming.contains("execution"),
+        "{incoming}"
+    );
+    for size in [(1, 1), (32, 9), (50, 15), (90, 18)] {
+        let screen = view(&a, size.0, size.1);
+        assert!(screen.contains("Links") || size.0 < 32, "{screen}");
+    }
+    press(&mut a, KeyCode::Tab);
+    assert_eq!(search, view(&a, 126, 28));
+    press(&mut a, KeyCode::Enter);
+    type_in(&mut a, "l");
+    assert_eq!(order, view(&a, 126, 28));
+    type_in(&mut a, "r");
+    assert!(!view(&a, 126, 28).contains("trade-order"));
+}
+
+#[test]
+fn links_include_decision_front_matter_and_repeated_source_fields() {
+    let mut a = load("forge");
+    type_in(&mut a, "/0002-independent-release.md");
+    press(&mut a, KeyCode::Tab);
+    let screen = view(&a, 130, 28);
+    assert!(
+        screen.contains("bdr")
+            && screen.contains("related[0]")
+            && !screen.contains("decision_makers"),
+        "{screen}"
+    );
+    type_in(&mut a, "f");
+    assert!(view(&a, 130, 28).contains("decision_makers"));
+    press(&mut a, KeyCode::Tab);
+    press(&mut a, KeyCode::Esc);
+    type_in(
+        &mut a,
+        "//YAML/knowledge/meetings/2026-03-26-release.yaml/chair",
+    );
+    press(&mut a, KeyCode::Tab);
+    let screen = view(&a, 130, 28);
+    assert!(
+        screen.contains("attendees[0].person") && screen.contains("chair"),
+        "{screen}"
+    );
+}
+
+#[test]
+fn boundaries_are_not_destinations_and_terminal_controls_never_reach_the_screen() {
+    use std::{fs, time::SystemTime};
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("tui-boundaries-{}-{nonce}", std::process::id()));
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/forge");
+    fs::create_dir(&root).unwrap();
+    fs::create_dir_all(root.join("legal/policy-docs")).unwrap();
+    fs::copy(fixture.join("manifest.yaml"), root.join("manifest.yaml")).unwrap();
+    let policy = "legal/policy-docs/supplier-code.yaml";
+    let document = fs::read_to_string(fixture.join(policy))
+        .unwrap()
+        .replace(
+            "Metal origin, scrap recovery and reporting concerns",
+            r#""Display\u202etest\u001b[0m\u2066""#,
+        )
+        .replace(
+            "people/team/maren-rowick",
+            "legal/policy-docs/supplier-code",
+        );
+    fs::write(root.join(policy), document).unwrap();
+    fs::write(
+        root.join("extra.yaml"),
+        "id: people/team/cal-mossby\nnote: private-local\n",
+    )
+    .unwrap();
+    let mut a = App::new(root.clone(), ".corpospec".into());
+    load_all(&mut a);
+    type_in(&mut a, "//YAML/legal/policy-docs/supplier-code.yaml/owner");
+    press(&mut a, KeyCode::Tab);
+    let screen = view(&a, 125, 22);
+    for label in [
+        "Untyped",
+        "extra.yaml",
+        "Artifact",
+        "Wrong type",
+        "Missing target",
+        "Broken 2",
+    ] {
+        assert!(screen.contains(label), "{label}\n{screen}");
+    }
+    for private in [
+        "private-local",
+        "heat-origin.md",
+        "cal-mossby",
+        "entity/company",
+    ] {
+        assert!(!screen.contains(private), "{screen}");
+    }
+    for key in [KeyCode::Home, KeyCode::Down, KeyCode::Down, KeyCode::Down] {
+        press(&mut a, key);
+        let before = view(&a, 92, 22);
+        press(&mut a, KeyCode::Enter);
+        assert_eq!(before, view(&a, 92, 22));
+    }
+    type_in(&mut a, "f");
+    let fields = view(&a, 125, 32);
+    assert!(
+        fields.contains("Display") && fields.contains("test"),
+        "{fields}"
+    );
+    assert!(!fields.contains(['\u{202e}', '\u{2066}', '\u{1b}']));
+    press(&mut a, KeyCode::Tab);
+    press(&mut a, KeyCode::Esc);
+    type_in(&mut a, "/extra.yaml");
+    press(&mut a, KeyCode::Tab);
+    assert!(view(&a, 90, 15).contains("Links unavailable"));
+    // A failed graph rebuild must leave source fields usable and drop old links.
+    fs::write(root.join(policy), "id: legal/policy-docs/supplier-code\n").unwrap();
+    type_in(&mut a, "r/supplier-code.yaml");
+    assert!(view(&a, 92, 22).contains("supplier-code.yaml"));
+    press(&mut a, KeyCode::Tab);
+    let invalid = view(&a, 92, 22);
+    assert!(
+        invalid.contains("invalid") && !invalid.contains("Untyped"),
+        "{invalid}"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn current_directory_with_relative_company_path_opens_the_yaml_browser() {
     let mut app = App::new(".".into(), "../../examples/relay".into());
     load_all(&mut app);
@@ -253,6 +415,17 @@ fn every_public_company_has_a_dashboard_and_all_nine_screens() {
                 }
             }
         }
+        type_in(&mut a, "/manifest.yaml");
+        press(&mut a, KeyCode::Tab);
+        let record = view(&a, 82, 16);
+        assert!(
+            record.contains("Links")
+                && record.contains("manifest.yaml")
+                && !record.contains("unavailable"),
+            "{name}\n{record}"
+        );
+        type_in(&mut a, "f");
+        assert!(view(&a, 82, 16).contains("company_id"), "{name}");
     }
 }
 

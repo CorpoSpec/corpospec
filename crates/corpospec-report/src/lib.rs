@@ -6,6 +6,7 @@ pub mod error;
 pub mod generate;
 pub mod inventory;
 pub mod lifecycle;
+pub mod links;
 pub mod loader;
 pub mod pillars;
 pub mod trial_balance;

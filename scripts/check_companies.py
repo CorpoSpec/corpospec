@@ -8,6 +8,7 @@ does not certify any company's financial position, readiness or controls.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -38,6 +39,16 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def reference_targets(schema):
+    if isinstance(schema, dict):
+        yield from schema.get("x-corpospec-ref", ())
+        for item in schema.values():
+            yield from reference_targets(item)
+    elif isinstance(schema, list):
+        for item in schema:
+            yield from reference_targets(item)
+
+
 def explorer(path):
     html = path.read_text(encoding="utf-8")
     require("Content-Security-Policy" in html and "</html>" in html, f"Incomplete {path.name}")
@@ -47,7 +58,11 @@ def explorer(path):
 
 
 class Matrix:
-    def __init__(self, binaries, examples, temp):
+    def __init__(self, binaries, examples, temp, indexes=None):
+        self.indexes = indexes
+        self.types = set()
+        self.declared = set()
+        self.observed = set()
         self.bin = binaries
         self.temp = temp
         self.examples = examples
@@ -99,8 +114,10 @@ class Matrix:
             for name in sorted(files):
                 require((generated / name).read_bytes() == (published / name).read_bytes(),
                         f"{tool[0]} generated a different {name}")
+        self.types = set(slugs)
         for slug in slugs:
             expected = json.loads((published / f"{slug}.schema.json").read_bytes())
+            self.declared.update((slug, target) for target in reference_targets(expected) if target in self.types)
             require(self.cli("schema", "show", slug) == expected, f"Embedded schema differs for {slug}")
         return {"schemas": len(slugs), "paths": len(paths["rules"]), "fields": coverage["covered"]}
 
@@ -130,6 +147,49 @@ class Matrix:
                 pair.append(pdf)
                 self.pdfs += 1
             require(pair[0] == pair[1], f"CLI outputs differ for {profile}")
+
+    def connections(self, scope, records):
+        target = self.temp / f"{self.context}-links.html"
+        trace = self.cli("report", "links", *scope, "--html", target, "--check")
+        other = json.loads(self.run("corpospec-report", "links", *scope, "--json", "--check"))
+        require(trace == other == explorer(target), "The two CLIs and offline links differ")
+        paths = {r["path"]: r["schema"] for r in trace["records"]}
+        require(len(paths) == records == len(trace["records"]) and not trace["broken"], "Links exclude a record or are broken")
+        fields = {(link["source"], field, link["target"])
+                  for link in trace["links"] for field in link["fields"]}
+        require(len(fields) == trace["typed_fields"] > 0
+                and all(a != b and a in paths and b in paths for a, _, b in fields),
+                "Duplicate field, self-loop or unknown file in typed links")
+        local = {(b["source"], b["field"], b["target"]) for b in trace["boundaries"] if b["kind"] == "local"}
+        artifacts = {(b["source"], b["field"]) for b in trace["boundaries"] if b["kind"] == "artifact"}
+        require(len(local) + len(artifacts) == len(trace["boundaries"]), "Unexpected boundary")
+        self.observed.update((paths[a], paths[b]) for a, _, b in fields)
+        connected = {path for a, _, b in fields for path in (a, b)}
+        if self.indexes:
+            index = json.loads((self.indexes / self.context / "index.json").read_bytes())
+            files = index["files"]
+            require(index["id"] == self.context and len(files) == index["record_count"]
+                    and len({f["path"] for f in files}) == len(files), "Incomplete website index")
+            source = self.examples / self.context
+            inputs = {p.relative_to(source).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                      for p in source.rglob("*") if p.is_file() and p.suffix in (".yaml", ".yml", ".md")}
+            require(inputs == {f["path"]: f["sha256"] for f in files}, "Website uses different source files")
+
+            def links(key):
+                result = []
+                for file in files:
+                    refs = file[key]
+                    require(len({ref["path"] for ref in refs}) == len(refs)
+                            and all(ref["fields"] for ref in refs), "Duplicate or empty website link")
+                    result.extend((file["path"], field, ref["path"]) for ref in refs for field in ref["fields"])
+                return sorted(result)
+
+            require(sorted(fields) == links("references") and sorted(local) == links("local_references")
+                    and sorted(artifacts) == sorted((f["path"], key) for f in files for key in f["artifact_fields"]),
+                    "Website and report disagree on the fields or targets of a connection")
+        return {"pairs": len(trace["links"]), "typed_fields": len(fields),
+                "local_fields": len(local), "artifact_fields": len(artifacts),
+                "isolated_records": len(paths.keys() - connected)}
 
     def company(self, name):
         self.context = name
@@ -218,6 +278,7 @@ class Matrix:
         self.render(scope)
         return {
             "files": tree["files_total"], "records": fields["records"],
+            "connections": self.connections(scope, fields["records"]),
             "scope_checks": sum(len(p["checks"]) for p in audit["pillars"].values()),
             "unmapped": fields["unmapped"], "validation_insights": insights,
             "fields_used": fields["usage"]["fields_used"], "stages": len(lifecycle["stages"]),
@@ -237,6 +298,12 @@ class Matrix:
         self.run("corpospec", "init", fresh, "--company-id", "starter")
         self.validate(fresh)
         companies = {name: self.company(name) for name in COMPANIES}
+        self.context = "relationship coverage"
+        declared = {slug for pair in self.declared for slug in pair}
+        observed = {slug for pair in self.observed for slug in pair}
+        require(self.observed <= self.declared, "Observed a link between undeclared record types")
+        require(declared == observed,
+                f"Missing connected example for {sorted(declared - observed)}")
         self.context = "combined inventory"
         scope = self.scope(COMPANIES[0])
         for name in COMPANIES[1:]:
@@ -252,6 +319,8 @@ class Matrix:
         return {
             "passed": True, "commands": self.commands, "pdfs": self.pdfs, "profiles": PROFILES,
             "registry": registry, "usage": combined["usage"],
+            "connections": {"linked_types": len(observed), "no_declared_links": sorted(self.types - declared),
+                            "declared_type_pairs": len(self.declared), "observed_type_pairs": len(self.observed)},
             "records": combined["records"], "unmapped": combined["unmapped"],
             "companies": companies,
             "expected_missing_count": len(self.missing), "expected_missing": self.missing,
@@ -265,9 +334,11 @@ def main():
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     parser.add_argument("--bin-dir", type=Path, default=target / "debug")
     parser.add_argument("--examples-root", type=Path, default=ROOT / "examples")
+    parser.add_argument("--site-indexes", type=Path,
+                        help="Also compare every link and source digest with dist/agents/examples")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="corpospec-check-") as directory:
-        matrix = Matrix(args.bin_dir.resolve(), args.examples_root.resolve(), Path(directory))
+        matrix = Matrix(args.bin_dir.resolve(), args.examples_root.resolve(), Path(directory), args.site_indexes)
         try:
             result = matrix.check()
         except (ValueError, KeyError, TypeError, IndexError, OSError, subprocess.SubprocessError) as error:

@@ -11,7 +11,8 @@ pub(crate) struct Row {
     pub depth: usize,
     pub parent: Option<usize>,
     pub branch: bool,
-    end: usize,
+    pub end: usize,
+    pub array: bool,
     search: String,
 }
 
@@ -27,22 +28,43 @@ pub struct DataBrowserState {
     pub(crate) unmapped: usize,
     pub(crate) query: Option<String>,
     pub(crate) reading: bool,
+    pub(crate) links: crate::links::Inspector,
     saved: usize,
 }
 
 impl DataBrowserState {
-    pub(crate) fn load(&mut self, source: Value, report: Option<Value>, inventory: Value) {
-        self.index("YAML", "", &source, None, 0);
+    pub(crate) fn load(
+        &mut self,
+        source: Value,
+        report: Option<Value>,
+        inventory: Value,
+    ) -> Result<(), String> {
+        // A long map key can appear in the pointer for thousands of children.
+        // Charge the generated index itself and only publish complete trees.
+        let mut budget = 128 * 1024 * 1024;
+        let mut rows = Vec::new();
+        Self::index(&mut rows, &mut budget, "YAML", "", &source, None)?;
+        let yaml_end = rows.len();
         if let Some(report) = report {
-            self.index("Report", "", &report, None, 0);
+            Self::index(&mut rows, &mut budget, "Report", "", &report, None)?;
         }
-        self.index("Inventory", "", &inventory, None, 0);
+        Self::index(&mut rows, &mut budget, "Inventory", "", &inventory, None)?;
+        self.links.bind(&rows[..yaml_end]);
+        self.rows = rows;
         self.expanded.insert("/YAML".into());
         self.refresh();
         self.cursor = usize::from(self.visible.len() > 1);
+        Ok(())
     }
 
-    fn index(&mut self, key: &str, path: &str, value: &Value, parent: Option<usize>, depth: usize) {
+    fn index(
+        rows: &mut Vec<Row>,
+        budget: &mut usize,
+        key: &str,
+        path: &str,
+        value: &Value,
+        parent: Option<usize>,
+    ) -> Result<(), String> {
         let pointer = format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"));
         let summary = match value {
             Value::Array(a) => format!("[{}]", a.len()),
@@ -50,32 +72,39 @@ impl DataBrowserState {
             Value::String(s) => s.clone(),
             _ => value.to_string(),
         };
-        let idx = self.rows.len();
-        self.rows.push(Row {
+        let idx = rows.len();
+        let search = format!("{key} {summary}").to_lowercase();
+        let charge = size_of::<Row>() + key.len() + pointer.len() + summary.len() + search.len();
+        *budget = budget.checked_sub(charge).ok_or(
+            "Data browser index exceeds 128 MiB. Check large records and long field names.",
+        )?;
+        rows.push(Row {
             key: key.into(),
             pointer: pointer.clone(),
-            search: format!("{key} {summary}").to_lowercase(),
+            search,
             value: summary,
-            depth,
+            depth: parent.map_or(0, |i| rows[i].depth + 1),
             parent,
             branch: false,
+            array: value.is_array(),
             end: 0,
         });
         match value {
             Value::Object(m) => {
                 for (k, v) in m {
-                    self.index(k, &pointer, v, Some(idx), depth + 1)
+                    Self::index(rows, budget, k, &pointer, v, Some(idx))?;
                 }
             }
             Value::Array(a) => {
                 for (i, v) in a.iter().enumerate() {
-                    self.index(&i.to_string(), &pointer, v, Some(idx), depth + 1)
+                    Self::index(rows, budget, &i.to_string(), &pointer, v, Some(idx))?;
                 }
             }
             _ => {}
         }
-        self.rows[idx].end = self.rows.len();
-        self.rows[idx].branch = self.rows.len() > idx + 1;
+        rows[idx].end = rows.len();
+        rows[idx].branch = rows.len() > idx + 1;
+        Ok(())
     }
 
     pub(crate) fn selected(&self) -> Option<&Row> {
@@ -118,6 +147,7 @@ impl DataBrowserState {
         self.cursor = self.visible.binary_search(&idx).unwrap_or_default();
     }
     pub(crate) fn open(&mut self, path: &str) {
+        self.links.close();
         self.query = None;
         self.reading = false;
         if let Some(idx) = self.rows.iter().position(|row| row.pointer == path) {
@@ -128,6 +158,7 @@ impl DataBrowserState {
         }
     }
     pub(crate) fn search(&mut self) {
+        self.links.close();
         self.saved = self.cursor;
         self.query = Some(String::new());
         self.reading = false;
@@ -135,6 +166,15 @@ impl DataBrowserState {
     }
     pub(crate) fn key(&mut self, code: KeyCode) {
         use KeyCode::*;
+        if self.links.active {
+            self.links.key(code, &self.rows);
+            return;
+        }
+        if code == Tab || (code == Char('l') && self.query.is_none()) {
+            self.links
+                .open(self.visible.get(self.cursor).copied(), &self.rows);
+            return;
+        }
         if let Some(q) = &mut self.query {
             match code {
                 Esc => {
@@ -156,7 +196,7 @@ impl DataBrowserState {
                     self.refresh();
                     return;
                 }
-                Char(c) if !c.is_control() && q.len() < 256 => {
+                Char(c) if !crate::ui::unsafe_character(c) && q.len() < 256 => {
                     q.push(c);
                     self.cursor = 0;
                     self.refresh();
@@ -230,13 +270,25 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
+    fn repeated_parent_keys_consume_the_browser_index_budget() {
+        let mut rows = Vec::new();
+        let mut budget = 4096;
+        let records = json!({("k".repeat(512)): vec![false; 100]});
+        let error = DataBrowserState::index(&mut rows, &mut budget, "YAML", "", &records, None)
+            .expect_err("child pointers must be charged");
+        assert!(error.contains("index exceeds"));
+        assert!(rows.len() < 10);
+    }
+
+    #[test]
     fn scope_mentions_do_not_hide_matching_field_names() {
         let mut b = DataBrowserState::default();
         b.load(
             json!({"model":["risks.mitigation"],"risk":{"mitigation":"check"}}),
             None,
             json!({}),
-        );
+        )
+        .unwrap();
         b.search();
         for c in "Mitigation".chars() {
             b.key(KeyCode::Char(c));
@@ -253,7 +305,8 @@ mod tests {
             json!({"a/b":{"~value":original},"a":{"b":{"~value":false}}}),
             None,
             json!({}),
-        );
+        )
+        .unwrap();
         b.search();
         for c in "é漢字".chars() {
             b.key(KeyCode::Char(c));

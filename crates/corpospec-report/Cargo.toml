@@ -19,6 +19,7 @@ readme = "README.md"
 include = [
     "src/**/*.rs",
     "src/lifecycle/explorer.html",
+    "src/links/explorer.html",
     "template/**",
     "fonts/**",
     "Cargo.toml",

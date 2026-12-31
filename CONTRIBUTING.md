@@ -32,7 +32,12 @@ cargo test --locked -p corpospec-tui --test terminal
 cargo test --locked -p corpospec-cli --test close
 ```
 
-The first matrix compares validator output, schemas, record usage, lifecycle
+After building the site with the same version and examples, add
+`--site-indexes ../corpospec.com/dist/agents/examples` to `check_companies.py`
+to compare source hashes, typed field paths and targets, company-specific
+references and opaque artifact fields with the site indexer.
+
+The first matrix compares validator output, schemas, record usage, record links, lifecycle
 reports, trial balances and each PDF profile across both interfaces. It requires
 at least one valid example of every registered type. Update the inventory in
 [PILLARS.md](PILLARS.md) when changing the records or the registry. It checks the analytics

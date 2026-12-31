@@ -70,6 +70,48 @@ chosen requirements. Use `--html review.html` to save a local review without
 record values, owner names or source paths. The data-room PDF includes operating
 records with their values. Treat that PDF as confidential.
 
+## Trace record connections
+
+```sh
+corpospec-report links . --corpospec-dir examples/acme --html records.html --check
+corpospec-report links . --corpospec-dir examples/acme --from governance/decisions/0032-run-latency-check.md --json
+corpospec-report links . --corpospec-dir examples/forge --from metrics/observations/ff-0507 --to operations/incidents/2026-05-07-reference-drift --check
+```
+
+A Forge observation cites the run in `evidence[0]`. The run cites the incident
+in its own `evidence[0]`. Each arrow is one declared reference, so you can
+review the source fields directly. A shared neighbour or matching text cannot
+join two unrelated records. A connection alone cannot establish cause or
+confirm that a reported event happened.
+
+- Omit `--from` to include all registered records, including isolated ones.
+  Use an ID, company-relative filename or extensionless path to select a start.
+  The default neighbourhood covers one step both ways. Choose
+  `--direction outgoing` for dependencies or `--direction incoming` to find uses.
+- Add `--to` for a shortest route. By default this searches outgoing fields
+  up to 32 steps. Use `--depth 1` through `--depth 32` to change the limit.
+  `both` searches each direction separately. Equal routes favour outgoing,
+  then filename order. Incoming searches preserve the source and target of
+  every original field. Read `scope.route` in traversal order.
+- In the offline report, search filenames, types and outgoing fields. Choose a
+  result or follow a reference. Use the browser’s Back command to retrace
+  your steps. Scoped reports show only the selected connections and boundaries
+  on the visible records. For an unrestricted view, regenerate without filters.
+- `--check` fails if there is no typed connection, the requested route is
+  absent or any visible record has a broken field. An invalid registered
+  document or ambiguous identity anywhere stops the scan. Use `validate`
+  separately to check domain rules and calculations.
+
+The report follows `x-corpospec-ref` on validated YAML and decision metadata.
+It skips self-links and prose. Indexed field names preserve array positions.
+Company-specific files and opaque artifact pointers are separate boundaries.
+A local operating requirement needs a typed target. External references, when
+accepted by the source schema, stay outside the graph. The report never opens
+a path supplied in a field. Reference values are withheld from boundary output.
+Filenames and dynamic field keys can still reveal private information. The HTML
+writer requires a new file. Scans reject symbolic links and stop when the
+index exceeds 100,000 reference fields or its 32 MiB allocation budget.
+
 ## Coverage gate
 
 Run `coverage` on a root containing the complete set of published schemas.

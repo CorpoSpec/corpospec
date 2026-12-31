@@ -59,13 +59,22 @@ pub(super) fn draw_text(frame: &mut Frame, area: Rect, text: &str, offset: u16) 
         return;
     }
     let mut lines = Vec::new();
-    for line in text.lines() {
+    // Long descriptions and grouped reference fields can be far larger than
+    // the viewport. Only wrap through the requested page.
+    let page_end = offset as usize + area.height as usize;
+    'source: for line in text.lines() {
+        if lines.len() == page_end {
+            break;
+        }
         let mut part = String::new();
         let mut width = 0;
         for g in Line::raw(line).styled_graphemes(Style::new()) {
             let w = Span::raw(g.symbol).width();
             if width + w > area.width as usize {
                 lines.push(Line::from(std::mem::take(&mut part)));
+                if lines.len() == page_end {
+                    break 'source;
+                }
                 width = 0;
             }
             width += w;

@@ -20,6 +20,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum CliCommand {
+    /// Trace typed record references and find evidence paths (private)
+    Links {
+        #[command(flatten)]
+        options: corpospec_report::links::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Compare trial balances with the posted journal by account (private)
     TrialBalance {
         #[command(flatten)]
@@ -120,6 +127,18 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     let result = match cli.command {
+        Some(CliCommand::Links { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
         Some(CliCommand::TrialBalance { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
