@@ -45,6 +45,7 @@ pub(super) struct Catalog<'a> {
     positions: Vec<stock::Position>,
     seen: BTreeSet<(&'a str, String)>,
     counted: BTreeSet<usize>,
+    movement_inputs: BTreeMap<String, u128>,
 }
 
 fn date_bound(v: &Value, start: &str, end: &str) -> Result<()> {
@@ -202,6 +203,24 @@ impl<'a> Catalog<'a> {
         } else {
             Vec::new()
         };
+        // Resolve all direct quantity readings before evaluating the first
+        // stock input. Declaring the stock first must not mask a duplicate.
+        let mut movement_inputs = BTreeMap::new();
+        for (i, input) in plan.inputs.iter().enumerate() {
+            if let Source::Field {
+                schema,
+                pointer,
+                record,
+                ..
+            } = &input.source
+                && schema == "stock-movement"
+                && pointer == "/quantity"
+                && let Some(movement) = docs.get(record.as_str())
+            {
+                let bit = 1u128.checked_shl(i as u32).context("Too many inputs.")?;
+                movement_inputs.insert(movement.id()?.to_owned(), bit);
+            }
+        }
         let result = Self {
             plan,
             docs,
@@ -209,6 +228,7 @@ impl<'a> Catalog<'a> {
             positions,
             seen: BTreeSet::new(),
             counted: BTreeSet::new(),
+            movement_inputs,
         };
         let company = result.record(&plan.entity, "entity")?;
         ensure!(
@@ -351,7 +371,8 @@ impl<'a> Catalog<'a> {
         Ok(v)
     }
 
-    pub(super) fn read(&mut self, input: &Input) -> Result<(Measure, Reading)> {
+    pub(super) fn read(&mut self, input: &Input, bit: u128) -> Result<(Measure, Reading, u128)> {
+        let mut dependencies = bit;
         let mut row = Reading {
             id: input.id.clone(),
             label: input.label.clone(),
@@ -406,6 +427,7 @@ impl<'a> Catalog<'a> {
                 );
                 let mut total = 0_i128;
                 let mut count = 0;
+                dependencies = 0;
                 for (i, p) in self.positions.iter().enumerate() {
                     if p.entity != self.plan.entity
                         || p.item != item_id
@@ -422,6 +444,15 @@ impl<'a> Catalog<'a> {
                     total = total
                         .checked_add(p.quantity)
                         .context("Stock sum exceeds exact range.")?;
+                    // A ledger position inherits the movements that
+                    // construct it. Keep a distinct bit for other postings.
+                    for movement in &p.movements {
+                        dependencies |= self
+                            .movement_inputs
+                            .get(&movement.id)
+                            .copied()
+                            .unwrap_or(bit);
+                    }
                     count += 1;
                 }
                 ensure!(
@@ -459,11 +490,10 @@ impl<'a> Catalog<'a> {
                         "Use at most one condition on each field."
                     );
                     let actual = self.select(doc, &condition.pointer)?;
-                    if condition.pointer.starts_with("/payments/")
-                        && matches!(doc.slug, "invoice-issued" | "invoice-received")
-                    {
-                        period::linked(self, doc, &condition.pointer)?;
-                    }
+                    // A condition can change the outcome as much as the
+                    // selected value. Check its own row and linked evidence.
+                    period::check(self.plan, doc.slug, doc.data, &condition.pointer)?;
+                    period::linked(self, doc, &condition.pointer)?;
                     let matched = match &condition.equals {
                         Scalar::Text(s) => actual.as_str() == Some(s),
                         Scalar::Boolean(b) => actual.as_bool() == Some(*b),
@@ -541,7 +571,14 @@ impl<'a> Catalog<'a> {
                     row.detail.push_str(&format!(" · date {key}"));
                 }
                 if let Some(unit) = per {
-                    row.detail.push_str(&format!(" · per {unit}"));
+                    if matches!(
+                        doc.slug,
+                        "pricing-plan" | "digital-product" | "invoice-issued" | "invoice-received"
+                    ) {
+                        row.detail.push_str(&format!(" · assumed per {unit}"));
+                    } else {
+                        row.detail.push_str(&format!(" · per {unit}"));
+                    }
                 }
                 if !require.is_empty() {
                     row.detail
@@ -552,6 +589,6 @@ impl<'a> Catalog<'a> {
         };
         row.value = value.display();
         row.unit = value.unit();
-        Ok((value, row))
+        Ok((value, row, dependencies))
     }
 }

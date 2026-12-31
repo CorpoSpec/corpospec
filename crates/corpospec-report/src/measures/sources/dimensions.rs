@@ -166,6 +166,41 @@ pub(super) fn object(
     Ok(())
 }
 
+// A one-off base price can be used without a rate denominator. When
+// interpreted as a rate, respect the actual item unit offered at that
+// price. Usage brackets may instead count activity, such as a settled hire.
+fn base_price(catalog: &Catalog<'_>, plan: Document<'_>, per: &str) -> Result<()> {
+    for offer in catalog.docs.values().filter(|d| d.slug == "offer") {
+        let Some(key) = offer.data["plan"].as_str() else {
+            continue;
+        };
+        if catalog.record(key, "pricing-plan")?.path != plan.path {
+            continue;
+        }
+        let v = offer.data;
+        if v["valid_from"]
+            .as_str()
+            .is_some_and(|s| s > catalog.plan.end.as_str())
+            || v["valid_to"]
+                .as_str()
+                .is_some_and(|s| s < catalog.plan.start.as_str())
+        {
+            continue;
+        }
+        catalog.owner(*offer, false)?;
+        let item = catalog.record(
+            v["item"].as_str().context("Missing offered item.")?,
+            "item-revision",
+        )?;
+        catalog.owner(item, false)?;
+        ensure!(
+            item.data["unit"] == per,
+            "The plan denominator does not agree with an active offer. Select a specific offer or calculate a conversion."
+        );
+    }
+    Ok(())
+}
+
 pub(super) fn rate(
     catalog: &Catalog<'_>,
     doc: Document<'_>,
@@ -192,6 +227,11 @@ pub(super) fn rate(
             per.is_some() && doc.data["unit"].as_str() == per,
             "A component quantity must use the output unit as denominator."
         ),
+        ("pricing-plan", "base_price_per_period") if doc.data["billing_period"] == "one_off" => {
+            if let Some(per) = per {
+                base_price(catalog, doc, per)?;
+            }
+        }
         (
             "pricing-plan",
             "base_price_per_period"

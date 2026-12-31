@@ -289,3 +289,90 @@ fn an_omitted_date_selector_cannot_admit_future_earned_revenue() {
     plan["inputs"][0]["source"]["company_scope"] = json!(false);
     invalid(&snapshot, &plan, "company_scope");
 }
+
+#[test]
+fn acquisition_and_retention_have_different_observation_dates() {
+    let snapshot = Snapshot::load(&example("acme")).unwrap();
+    let mut plan = area();
+    plan["entity"] = json!("entity/acme-corp");
+    plan["start"] = json!("2025-08-01");
+    plan["end"] = json!("2025-08-31");
+    plan["inputs"][0]["source"] = json!({"kind":"field", "schema":"cohort",
+        "record":"metrics/cohorts/early-adopters","pointer":"/size","unit":"count","company_scope":true});
+    plan["inputs"][1]["source"] = json!({"kind":"assumption","units":126,"scale":0,"unit":"count"});
+    invalid(&snapshot, &plan, "acquired after");
+    plan["end"] = json!("2025-09-30");
+    assert!(decode(&plan).evaluate(&snapshot).unwrap().passed);
+    plan["inputs"][0]["source"]["pointer"] = json!("/retention/6/retained");
+    invalid(&snapshot, &plan, "cohort observation");
+    plan["end"] = json!("2026-03-15");
+    assert!(decode(&plan).evaluate(&snapshot).unwrap().passed);
+}
+
+#[test]
+fn a_condition_cannot_borrow_a_milestone_or_payment_from_the_future() {
+    let mut plan = area();
+    plan["entity"] = json!("entity/studio");
+    plan["end"] = json!("2026-01-31");
+    plan["as_of"] = plan["end"].clone();
+    plan["inputs"][0]["source"] = json!({"kind":"field","schema":"roadmap-initiative",
+        "record":"product/roadmap/mill-house","pointer":"/budget_amount","currency":"/budget_currency",
+        "require":[{"pointer":"/milestones/1/status","equals":"achieved"}]});
+    plan["inputs"][1]["source"] = json!({"kind":"assumption","units":18500,"scale":0,"unit":"USD"});
+    let studio = Snapshot::load(&example("studio")).unwrap();
+    invalid(&studio, &plan, "predates");
+    plan["as_of"] = json!("2026-03-24");
+    assert!(decode(&plan).evaluate(&studio).unwrap().passed);
+
+    plan["entity"] = json!("entity/creator-acme");
+    plan["end"] = json!("2026-09-30");
+    plan["as_of"] = plan["end"].clone();
+    plan["inputs"][0]["source"] = json!({"kind":"field","schema":"invoice-issued",
+        "record":"financials/subledger/invoices-issued/pipelineco-q3","pointer":"/total_gross",
+        "currency":"/currency","require":[{"pointer":"/status","equals":"paid"}]});
+    let creator = Snapshot::load(&example("creator-acme")).unwrap();
+    invalid(&creator, &plan, "predates");
+    plan["as_of"] = json!("2026-10-12");
+    assert!(decode(&plan).evaluate(&creator).unwrap().passed);
+}
+
+#[test]
+fn a_ledger_balance_cannot_independently_confirm_its_own_opening_movement() {
+    let snapshot = Snapshot::load(&example("forge")).unwrap();
+    let mut plan = area();
+    plan["entity"] = json!("entity/company");
+    for key in ["start", "end", "as_of"] {
+        plan[key] = json!("2026-05-01");
+    }
+    plan["inputs"][0]["source"] = json!({"kind":"field","schema":"stock-movement",
+        "record":"operations/stock-movements/opening","pointer":"/quantity"});
+    plan["inputs"][1]["source"] = json!({"kind":"stock","item":"product/revisions/wr80",
+        "location":"operations/locations/dispatch","lot":"WR-0418"});
+    invalid(&snapshot, &plan, "distinct evidence");
+    plan["inputs"].as_array_mut().unwrap().reverse();
+    invalid(&snapshot, &plan, "distinct evidence");
+}
+
+#[test]
+fn a_flat_bag_price_cannot_be_read_as_the_price_per_kilogram() {
+    let snapshot = Snapshot::load(&example("roastery")).unwrap();
+    let mut plan = area();
+    plan["entity"] = json!("entity/company");
+    plan["start"] = json!("2026-09-01");
+    plan["end"] = json!("2026-09-30");
+    plan["as_of"] = json!("2026-10-05");
+    plan["inputs"][0]["source"] = json!({"kind":"field","schema":"pricing-plan",
+        "record":"commercial/plans/pier-retail","pointer":"/base_price_per_period",
+        "currency":"/currency","per":"kg"});
+    plan["inputs"][1]["source"] = json!({"kind":"assumption","units":16,"scale":0,"unit":"USD"});
+    invalid(&snapshot, &plan, "plan denominator");
+    plan["inputs"][0]["source"]["per"] = json!("count");
+    plan["inputs"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"bags","label":"One bag",
+        "source":{"kind":"assumption","units":1,"scale":0,"unit":"count"}}));
+    plan["steps"] = json!([{"id":"total","label":"One bag sale","op":"multiply","left":"actual","right":"bags"}]);
+    plan["checks"][0]["left"] = json!("total");
+    assert!(decode(&plan).evaluate(&snapshot).unwrap().passed);
+}

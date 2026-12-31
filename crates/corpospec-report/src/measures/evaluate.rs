@@ -70,19 +70,19 @@ impl Plan {
             id(&input.id)?;
             label(&input.label)?;
             ensure!(!env.contains_key(input.id.as_str()), "Duplicate input ID.");
-            let (value, row) = catalog
-                .read(input)
-                .with_context(|| format!("Input {} is unavailable", input.id))?;
             let bit = 1_u128 << i;
+            let (value, row, dependencies) = catalog
+                .read(input, bit)
+                .with_context(|| format!("Input {} is unavailable", input.id))?;
             if !matches!(input.source, Source::Assumption { .. }) {
-                observed |= bit;
+                observed |= dependencies;
             }
             values.push(row);
             env.insert(
                 input.id.as_str(),
                 Item {
                     value,
-                    dependencies: bit,
+                    dependencies,
                 },
             );
         }

@@ -75,6 +75,31 @@ fn selected_row<'a>(v: &'a Value, pointer: &str) -> Result<&'a Value> {
     v[key].get(i).context("Missing selected row.")
 }
 
+// A cohort's period is its acquisition date. Offsets are measured in
+// calendar months from that anchor (including end-of-month clamping).
+fn cohort(plan: &Plan, data: &Value, pointer: &str) -> Result<()> {
+    let acquired = day(date(&data["period"])?)?;
+    let end = day(&plan.end)?;
+    ensure!(
+        acquired <= end,
+        "The cohort was acquired after the measurement interval."
+    );
+    if pointer.starts_with("/retention/") {
+        let offset = selected_row(data, pointer)?["period_offset"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .context("Missing cohort offset.")?;
+        let when = acquired
+            .checked_add_months(Months::new(offset))
+            .context("Cohort observation date is out of range.")?;
+        ensure!(
+            day(&plan.start)? <= when && when <= end,
+            "The selected cohort observation is outside the measurement interval."
+        );
+    }
+    Ok(())
+}
+
 fn month(plan: &Plan, data: &Value, pointer: &str) -> Result<()> {
     let row = selected_row(data, pointer)?;
     let first = day(date(&row["month"])?)?;
@@ -163,7 +188,8 @@ pub(super) fn check(plan: &Plan, slug: &str, data: &Value, pointer: &str) -> Res
                 &data["reporting_period_end"],
             )?;
         }
-        "revenue-stream" => month(plan, data, pointer)?,
+        "revenue-stream" if pointer.starts_with("/monthly_amounts/") => month(plan, data, pointer)?,
+        "cohort" => cohort(plan, data, pointer)?,
         "video" | "channel" | "audience-snapshot" => {
             available(plan, &data["provenance"]["synced_at"])?;
             if slug == "audience-snapshot" {
@@ -187,7 +213,7 @@ pub(super) fn check(plan: &Plan, slug: &str, data: &Value, pointer: &str) -> Res
         }
         "sponsorship" => available(plan, &data["period"]["start"])?,
         "accrual-schedule" => available(plan, &data["start"])?,
-        "fixed-asset" if pointer.starts_with("/disposal_proceeds") => {
+        "fixed-asset" if pointer.starts_with("/disposal_proceeds") || pointer == "/disposed_at" => {
             available(plan, &data["disposed_at"])?
         }
         "statutory-contribution" => {
@@ -204,6 +230,16 @@ pub(super) fn check(plan: &Plan, slug: &str, data: &Value, pointer: &str) -> Res
     Ok(())
 }
 
+fn receipt(catalog: &Catalog<'_>, payment: &Value) -> Result<()> {
+    let id = payment["bank_transaction"]
+        .as_str()
+        .context("Missing payment evidence.")?;
+    let trx = catalog.record(id, "bank-transaction")?;
+    catalog.owner(trx, false)?;
+    available(catalog.plan, &trx.data["booking_date"])?;
+    available(catalog.plan, &trx.data["value_date"])
+}
+
 // Resolve period IDs using the same alias and owner checks as other inputs.
 // A filename, even one containing a calendar month, is never date evidence.
 pub(super) fn linked(catalog: &Catalog<'_>, doc: Document<'_>, pointer: &str) -> Result<()> {
@@ -214,13 +250,17 @@ pub(super) fn linked(catalog: &Catalog<'_>, doc: Document<'_>, pointer: &str) ->
         "accrual-schedule" if pointer.starts_with("/release_periods/") => selected_row(v, pointer)?,
         "journal" | "trial-balance" | "reconciliation" => v,
         "invoice-issued" | "invoice-received" if pointer.starts_with("/payments/") => {
-            let payment = selected_row(v, pointer)?;
-            let id = payment["bank_transaction"]
-                .as_str()
-                .context("Missing payment evidence.")?;
-            let trx = catalog.record(id, "bank-transaction")?;
-            catalog.owner(trx, false)?;
-            return available(plan, &trx.data["value_date"]);
+            return receipt(catalog, selected_row(v, pointer)?);
+        }
+        "invoice-issued" | "invoice-received" if pointer == "/status" && v["status"] == "paid" => {
+            let payments = v["payments"]
+                .as_array()
+                .filter(|p| !p.is_empty())
+                .context("A paid status needs dated payment evidence.")?;
+            for payment in payments {
+                receipt(catalog, payment)?;
+            }
+            return Ok(());
         }
         _ => return Ok(()),
     };
@@ -231,6 +271,25 @@ pub(super) fn linked(catalog: &Catalog<'_>, doc: Document<'_>, pointer: &str) ->
     catalog.owner(period, false)?;
     let (a, b) = (&period.data["start"], &period.data["end"]);
     match doc.slug {
+        "fixed-asset" => {
+            contained(plan, a, b)?;
+            ensure!(
+                date(&v["acquired_at"])? <= date(b)?
+                    && (v["disposed_at"].is_null() || date(&v["disposed_at"])? >= date(a)?),
+                "The schedule period does not overlap the asset's lifetime."
+            );
+            let mut selected = false;
+            for row in v["schedule"]
+                .as_array()
+                .context("Invalid asset schedule.")?
+            {
+                let key = row["period"].as_str().context("Missing schedule period.")?;
+                if catalog.record(key, "accounting-period")?.path == period.path {
+                    ensure!(!selected, "Duplicate period in the asset schedule.");
+                    selected = true;
+                }
+            }
+        }
         "journal" => date_bound(&v["effective_date"], date(a)?, date(b)?)?,
         "trial-balance" | "reconciliation" => date_bound(&v["as_of"], date(a)?, date(b)?)?,
         _ => contained(plan, a, b)?,

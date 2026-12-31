@@ -105,7 +105,9 @@ define which fields can supply a calculation. Unknown scalar meanings fail
 closed. Invoice line quantities and usage limits have no built-in physical
 unit. The plan supplies that interpretation. Use `require` to guard the
 invoice, line product, price bracket, status, scope and other relevant facts.
-Conditions compare exact string, boolean or integer values. They are
+Conditions compare exact string, boolean or integer values. A condition on a
+milestone uses that row's actual dates. Requiring a paid status also checks
+the listed bank entries through the review date. These constraints are
 assumptions about context and never contribute numeric evidence themselves.
 
 Use `company_scope: true` only for company-wide inputs without direct
@@ -113,6 +115,14 @@ entity ownership. The report flags these. The reader still checks known
 owners through bank accounts, channels, sponsorships and products.
 Duplicate readings, overlapping stock positions, missing fields, extension
 data and cross-company references cannot supply a second independent input.
+A closing quantity inherits the contributing movement IDs. An opening
+posting alone cannot confirm an independent physical count. Use a separate
+count observation for that claim.
+
+A denominator on a legacy price is a plan assumption. A one-off base price
+must use the unit in any active linked offers when supplied as a rate. For
+example, Roastery sells a 300 g bag for USD 16. The base price is per bag.
+Use an explicit mass conversion before comparing prices per kilogram.
 
 ## Define the period
 
@@ -125,6 +135,14 @@ must match the interval. Reported monthly amounts require the complete month.
 Dated agreements can precede the period and receipts can arrive later,
 through `as_of`. Use `during` with a date pointer to require an event in
 the reporting interval itself. Dates in another array row do not qualify.
+
+Cohort size is known from acquisition. A retention row belongs to the
+acquisition date plus its offset in calendar months, clamped to the last
+day of a shorter month. The observation must fall within the selected
+interval. A depreciation row must use a unique accounting period for the
+asset within the interval. That period must overlap its lifetime. A schedule
+can start mid-life and omit periods. An explicit posting limits charges
+allocated in that currency but cannot establish which asset incurred them.
 
 These checks use available dates. An undated amount or mutable status on
 a current document cannot establish an earlier state. For historical claims
