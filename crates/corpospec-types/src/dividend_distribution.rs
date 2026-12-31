@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::common::*;
 
+mod amounts;
+pub use amounts::{Allocation, Amount, Breakdown};
+
 /// Distribution kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -139,20 +142,16 @@ pub struct DividendDistribution {
 }
 
 impl DividendDistribution {
-    /// Whether the lines reconcile against `total_gross` and
-    /// `total_net`.
+    /// Check the exact unit extension, withholding, net and totals of every
+    /// decoded recipient. Use Breakdown::reconcile for validation at input.
     pub fn lines_reconcile(&self) -> bool {
-        let line_gross: f64 = self.lines.iter().map(|l| l.gross_amount).sum();
-        let line_with: f64 = self.lines.iter().map(|l| l.withholding_tax).sum();
-        let line_net: f64 = self.lines.iter().map(|l| l.net_amount).sum();
-        (line_gross - self.total_gross).abs() < 0.01
-            && (line_with - self.total_withholding).abs() < 0.01
-            && (line_net - self.total_net).abs() < 0.01
+        serde_json::to_value(self).is_ok_and(|v| Breakdown::reconcile(&v).is_ok())
     }
 
-    /// Whether all recipients have been paid.
+    /// Whether a nonempty recipient list reports every line paid.
+    /// This does not establish a date or independently confirm receipt.
     pub fn all_recipients_paid(&self) -> bool {
-        self.lines.iter().all(|l| l.paid)
+        !self.lines.is_empty() && self.lines.iter().all(|l| l.paid)
     }
 }
 
@@ -200,6 +199,47 @@ mod tests {
             withholding_filing_ref: Some(PathRef("financial/tax_returns/kapesta-q2-2027".into())),
             ug_reserve_compliant: Some(true),
             confidentiality: Confidentiality::Restricted,
+        }
+    }
+
+    #[test]
+    fn exact_arithmetic_rejects_offsetting_errors_and_empty_claims() {
+        let mut d = sample_distribution();
+        d.total_net += 0.000001;
+        assert!(!d.lines_reconcile());
+        d = sample_distribution();
+        d.lines[0].net_amount -= 100.0;
+        d.lines[1].net_amount += 100.0;
+        assert!(!d.lines_reconcile());
+        d = sample_distribution();
+        d.lines[0].units_held += 1.0;
+        assert!(!d.lines_reconcile());
+        d.lines.clear();
+        d.total_net = 0.0;
+        d.total_gross = 0.0;
+        d.total_withholding = 0.0;
+        assert!(!d.lines_reconcile());
+        assert!(!d.all_recipients_paid());
+    }
+
+    #[test]
+    fn fractional_units_and_tax_keep_all_nine_places() {
+        let mut d = sample_distribution();
+        d.lines.truncate(1);
+        d.per_unit_amount = 0.0001;
+        d.lines[0].units_held = 0.00003;
+        d.lines[0].gross_amount = 3e-9;
+        d.lines[0].withholding_tax = 1e-9;
+        d.lines[0].net_amount = 2e-9;
+        d.total_net = 2e-9;
+        d.total_gross = 3e-9;
+        d.total_withholding = 1e-9;
+        assert!(d.lines_reconcile());
+        let exact = Breakdown::reconcile(&serde_json::to_value(&d).unwrap()).unwrap();
+        assert_eq!(exact.total.net.to_string(), "0.000000002");
+        for bad in [0.0, -0.0001, 1e-10, f64::INFINITY, f64::NAN, f64::MAX] {
+            d.per_unit_amount = bad;
+            assert!(!d.lines_reconcile());
         }
     }
 

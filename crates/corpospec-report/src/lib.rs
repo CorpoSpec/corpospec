@@ -6,6 +6,7 @@ pub mod config;
 pub mod confirmations;
 pub mod coverage;
 pub mod disclosure;
+pub mod distributions;
 pub mod error;
 pub mod generate;
 pub mod inventory;

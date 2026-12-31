@@ -42,6 +42,13 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Review declared distributions, shareholder units and payment evidence (private)
+    Distributions {
+        #[command(flatten)]
+        options: corpospec_report::distributions::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Inspect field summaries, presence and withheld data by record type (private)
     Register {
         #[command(flatten)]
@@ -231,6 +238,18 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Some(CliCommand::Disclosure { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Distributions { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
                 println!();

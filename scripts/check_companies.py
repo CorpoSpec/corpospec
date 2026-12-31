@@ -301,6 +301,26 @@ class Matrix:
                 require(case["closed_on"] is None and case["claim"] is None,
                         "The report disclosed a later outcome")
 
+    def distributions(self, scope):
+        args = [*scope, "--as-of", "2026-10-21"]
+        html = self.temp / f"{self.context}-distributions.html"
+        result = self.cli("report", "distributions", *args, "--html", html)
+        other = json.loads(self.run("corpospec-report", "distributions", *args, "--json"))
+        require(result == other == explorer(html) and not result["passed"],
+                "Unconfirmed declarations must stay open in every interface")
+        if self.context != "roastery":
+            require(not result["distributions"], "Distribution attributed to the wrong company")
+            return 0
+        row, = result["distributions"]
+        recipient, = row["recipients"]
+        require(row["currency"] == "USD" and row["per_unit"] == "20"
+                and row["total"] == {"units": "100", "gross": "2000", "withholding": "0", "net": "2000"}
+                and row["vote"] == "recorded" and row["approval_confirmation"] == "unconfirmed"
+                and row["ownership"] == "no_snapshot" and recipient["current_units"] == "matches"
+                and recipient["timing"] == "overdue" and row["dated_net"] == row["confirmed_net"] == "0",
+                "Current holdings or a recorded vote incorrectly established payment or entitlement")
+        return 1
+
     def collections(self, scope):
         # Independent invoice totals at the fixed cutoff. No payroll or
         # grant transfers count towards ordinary customer/supplier cash.
@@ -481,6 +501,7 @@ class Matrix:
             "connections": self.connections(scope, fields["records"]),
             "stock_positions": self.stock(scope),
             "delivered_sessions": self.sessions(scope),
+            "distributions": self.distributions(scope),
             "invoice_cash": self.collections(scope),
             "location_tco2e": self.disclosure(scope),
             "scope_checks": sum(len(p["checks"]) for p in audit["pillars"].values()),

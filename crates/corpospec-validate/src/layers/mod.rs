@@ -18,6 +18,7 @@ pub mod cross_references;
 mod delivery;
 mod demand;
 pub mod disclosure;
+pub mod distributions;
 pub mod domain_consistency;
 pub mod foundation;
 pub mod ledger;
