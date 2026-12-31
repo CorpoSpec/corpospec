@@ -11,6 +11,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 
 from check_companies import COMPANIES, Matrix, ROOT, explorer, require
@@ -85,6 +86,28 @@ def check_company(matrix, company):
     return {r["pillar"] for r in comparisons}, sum(r["matched"] for r in comparisons), len(comparisons)
 
 
+def paths(matrix):
+    root = matrix.temp / "fieldwork"
+    shutil.copytree(matrix.examples / "fieldwork", root, symlinks=True)
+    require(not any(p.is_symlink() for p in root.rglob("*")), "Expected local fixtures")
+    path = PLANS / "fieldwork.json"
+    scope = (".", "--corpospec-dir", root, "--plan", path, "--check", "--require-schema", "training-completion")
+    source = (root / "people/training-completions/plot-leaders-coordination.yaml").read_text()
+    alternate = source.replace("plot-leaders-coordination", "extra").replace("line-1", "line-4")
+    for filename in ["people/training-completions/extra.yml", "people/training-completions/extra.YAML",
+                     "People/training-completions/extra.yaml", "governance/decisions/extra.MD", "manifest.yml"]:
+        file = root / filename
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(alternate)
+        for command in [CLI, REPORT]:
+            require(not invoke(matrix, *command, *scope, status=1),
+                    "A registered collection must reject near-matching filenames")
+        file.unlink()
+    (root / "notes.yml").write_text("topic: training")
+    local = json.loads(invoke(matrix, *CLI, *scope, status=0))
+    require(local["local"] == 1, "A genuine local extension should remain visible")
+
+
 def adverse(matrix):
     payroll = pair(matrix, "acme", plan("payroll-sample"), False)["comparisons"][0]
     require(not payroll["passed"] and payroll["matched"] == 1 and payroll["control"]["short"] == 46,
@@ -144,6 +167,7 @@ def main():
         require(pillars == PILLARS, "Extend the explicit population plans to every pillar")
         require(covered == set(matrix.cli("schema", "list")["schemas"]), "Missing registry type")
         adverse(matrix)
+        paths(matrix)
         print(json.dumps(dict(commands=matrix.commands, pillars=len(pillars), schemas=len(covered),
                               documents=documents, comparisons=cases, expected_rows=matched), sort_keys=True))
 

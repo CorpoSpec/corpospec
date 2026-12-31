@@ -8,7 +8,7 @@ type Directory<'a> = BTreeMap<&'static str, Vec<Document<'a>>>;
 const MAX_INTEGER: u64 = 9_007_199_254_740_991;
 
 fn visible(s: &str, max: usize) -> bool {
-    !s.trim().is_empty() && s.len() <= max && !s.chars().any(crate::private_html::unsafe_char)
+    s.len() <= max && corpospec_validate::layers::stock::visible_label(s)
 }
 
 fn pointer(s: &str) -> bool {
@@ -101,6 +101,7 @@ impl Comparison {
         self.expected == self.matched
             && self.actual == self.matched
             && self.incomplete == 0
+            && self.empty_expected == self.empty_confirmed
             && self.control.as_ref().is_none_or(Totals::passed)
     }
 }
@@ -189,6 +190,7 @@ fn compare(
         pillar,
         lines: pop.rows.is_some(),
         expected: pop.expected.len(),
+        empty_expected: pop.empty_for.len(),
         ..Default::default()
     };
     let columns: Vec<_> = pop.keys.iter().chain(&pop.values).collect();
@@ -203,6 +205,19 @@ fn compare(
             pop.keys.iter().any(|c| c.starts_with('@')),
             "Include a line field in the line key."
         );
+    }
+    let mut empty = BTreeSet::new();
+    if !pop.empty_for.is_empty() {
+        ensure!(
+            pop.rows.as_deref().is_some_and(|p| !p[1..].contains('/')),
+            "Name a top-level collection when confirming empty documents."
+        );
+        for id in &pop.empty_for {
+            ensure!(
+                visible(id, 4096) && empty.insert(id.as_str()),
+                "Use unique IDs for expected empty collections."
+            );
+        }
     }
     let mut expected = BTreeMap::new();
     for (i, tuple) in pop.expected.iter().enumerate() {
@@ -226,9 +241,20 @@ fn compare(
         };
         let lines = if let Some(path) = &pop.rows {
             budget.charge(path.len() + 64)?;
-            match doc
-                .1
-                .pointer(path)
+            let collection = doc.1.pointer(path);
+            if doc.1["id"].as_str().is_some_and(|id| empty.remove(id)) {
+                if collection.is_none_or(|v| v.as_array().is_some_and(Vec::is_empty)) {
+                    result.empty_confirmed += 1;
+                    continue;
+                }
+                // Compare unexpected lines too. An exception cannot hide a populated document.
+                result.incomplete += 1;
+                result.note("Expected an empty collection", None, Some(pos), None);
+                if !collection.is_some_and(Value::is_array) {
+                    continue;
+                }
+            }
+            match collection
                 .and_then(Value::as_array)
                 .filter(|v| !v.is_empty())
             {
@@ -296,6 +322,10 @@ fn compare(
                 result.note("Unexpected key", None, Some(pos), None);
             }
         }
+    }
+    if !empty.is_empty() {
+        result.incomplete += empty.len();
+        result.note("Missing document for empty collection", None, None, None);
     }
     if let Some(control) = &pop.control {
         ensure!(
@@ -474,6 +504,63 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn labels_must_be_visible_in_expectations_and_records() {
+        for s in [
+            "",
+            " ",
+            "\u{200b}",
+            "\u{feff}",
+            "\u{2800}",
+            "\u{0301}",
+            "a\u{2060}b",
+        ] {
+            let mut plan = lines();
+            plan.expected[0][0] = Cell::Text(s.to_string());
+            assert!(result(&plan, &json!({})).is_err());
+            let document = json!({"batch":s,"lines":[{"number":1}]});
+            let actual = result(&lines(), &document).unwrap();
+            assert_eq!(actual.samples[0].issue, "Incomplete key");
+        }
+        assert!(visible("Ēmile 東京", 64));
+    }
+
+    #[test]
+    fn explicit_empty_collections_cannot_hide_documents_or_lines() {
+        let mut p = lines();
+        p.empty_for.push("company/group".into());
+        let present = json!({"batch":"pay","lines":[
+            {"number":1,"paid":false,"net":0,"a/b~c":"USD"},
+            {"number":2,"paid":true,"net":-7,"a/b~c":"USD"}
+        ]});
+        let run = |other: &Value| {
+            let docs = BTreeMap::from([("integration-run", vec![("a", &present), ("b", other)])]);
+            compare(
+                "integration-run",
+                "integrations",
+                &docs,
+                &p,
+                &mut Budget {
+                    rows: 12,
+                    bytes: 32000,
+                },
+            )
+            .unwrap()
+        };
+        assert!(run(&json!({"id":"company/group"})).passed);
+        assert!(run(&json!({"id":"company/group","lines":[]})).passed);
+        for other in [
+            json!({"id":"another"}),
+            json!({"id":"company/group","lines":null}),
+            json!({"id":"company/group","lines":[{}]}),
+        ] {
+            assert!(!run(&other).passed);
+        }
+        assert!(!result(&p, &present).unwrap().passed);
+        p.empty_for.push("company/group".into());
+        assert!(result(&p, &present).is_err());
     }
 
     #[test]

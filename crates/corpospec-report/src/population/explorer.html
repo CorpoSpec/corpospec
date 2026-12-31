@@ -127,6 +127,8 @@ function card(c,i){
   const differences=['missing','unexpected','changed','duplicates','incomplete']
     .filter(k=>c[k]).map(k=>count(c[k])+' '+k);
   if(differences.length) add(node,'p',differences.join(' · '),'issue');
+  if(c.empty_expected) add(node,'p',count(c.empty_confirmed)+' of '+count(c.empty_expected)+
+    ' expected empty collections confirmed',c.empty_confirmed===c.empty_expected?'':'issue');
   const t=c.control;
   if(t){
     const details=['short','excess','unassigned','invalid'].filter(k=>t[k]).map(k=>count(t[k])+' '+k);

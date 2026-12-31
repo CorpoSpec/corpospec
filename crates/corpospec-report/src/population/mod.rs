@@ -64,6 +64,11 @@ pub struct Population {
     /// Omit for documents. Otherwise a JSON pointer to a required nonempty array in each document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rows: Option<String>,
+    /// Exact document IDs that must have no entries for this top-level collection.
+    /// These documents must exist. Missing or empty arrays in other records still fail.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 50000))]
+    pub empty_for: Vec<String>,
     /// Composite identity. Use $/id for document fields, $file for relative filenames,
     /// @/key for fields in each line or @ for a scalar line.
     #[schemars(length(min = 1, max = 16))]
@@ -159,6 +164,8 @@ pub struct Comparison {
     pub pillar: &'static str,
     pub schema: &'static str,
     pub lines: bool,
+    pub empty_expected: usize,
+    pub empty_confirmed: usize,
     pub control: Option<Totals>,
     pub expected: usize,
     pub actual: usize,
@@ -204,6 +211,36 @@ impl Options {
     }
 }
 
+// Account for lookalike files before the inventory discards local bodies.
+// A .yml file can be a genuine extension, but must never hide an extra
+// record under a registered collection or singleton.
+fn check_path(path: &str) -> Result<()> {
+    let lower = path.to_ascii_lowercase();
+    let message = "Use canonical paths and extensions for registered records.";
+    if lower.starts_with("governance/decisions/") {
+        ensure!(
+            path.starts_with("governance/decisions/") && path.ends_with(".md"),
+            message
+        );
+    } else if !lower.ends_with(".md") {
+        ensure!(path.ends_with(".yaml") || path.ends_with(".yml"), message);
+        let canonical = lower
+            .strip_suffix(".yml")
+            .map(|stem| format!("{stem}.yaml"));
+        if let Some(expected) =
+            corpospec_types::root_for_path(canonical.as_deref().unwrap_or(&lower))
+        {
+            ensure!(
+                path.ends_with(".yaml")
+                    && corpospec_types::root_for_path(path)
+                        .is_some_and(|r| r.slug == expected.slug),
+                message
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Review a stable local checkout. The report never includes untrusted
 /// selectors, source names, file paths or data from either input.
 pub fn review(root: &Path, dir: &str, plan: &Plan, scope: Scope<'_>) -> Result<Report> {
@@ -211,14 +248,8 @@ pub fn review(root: &Path, dir: &str, plan: &Plan, scope: Scope<'_>) -> Result<R
         .map_err(|_| anyhow!("Check the plan version, list sizes, columns and scalar limits."))?;
     let invalid =
         || anyhow!("Check registered records, IDs, paths and references with corpospec validate.");
-    let snapshot = Snapshot::load_guarded(&root.join(dir), |path| {
-        ensure!(
-            path.ends_with(".yaml") || path.ends_with(".yml"),
-            "Use lowercase YAML extensions."
-        );
-        Ok(())
-    })
-    .map_err(|_| invalid())?;
+    let snapshot =
+        Snapshot::load_with_path_check(&root.join(dir), check_path).map_err(|_| invalid())?;
     if snapshot.inventory().invalid != 0
         || !run_structured_with_dir(root, None, dir, InsightFilter::None)
             .map_err(|_| invalid())?
@@ -261,6 +292,14 @@ impl Report {
             writeln!(out,"  {}. {} / {}   {} of {} {} matched   {} missing   {} extra   {} changed   {} duplicates   {} incomplete",
                 i+1, c.pillar,c.schema,c.matched,c.expected,if c.lines {"lines"} else {"documents"},
                 c.missing,c.unexpected,c.changed,c.duplicates,c.incomplete).unwrap();
+            if c.empty_expected != 0 {
+                writeln!(
+                    out,
+                    "     {} of {} expected empty collections confirmed",
+                    c.empty_confirmed, c.empty_expected
+                )
+                .unwrap();
+            }
             if let Some(t) = &c.control {
                 writeln!(
                     out,

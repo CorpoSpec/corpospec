@@ -141,7 +141,9 @@ pub(crate) fn discover(root: &Path, depth: usize, files: &mut Vec<PathBuf>) -> R
             .extension()
             .and_then(|v| v.to_str())
             .is_some_and(|ext| {
-                ext.eq_ignore_ascii_case("yaml") || ext.eq_ignore_ascii_case("yml") || ext == "md"
+                ext.eq_ignore_ascii_case("yaml")
+                    || ext.eq_ignore_ascii_case("yml")
+                    || ext.eq_ignore_ascii_case("md")
             })
         {
             ensure!(
@@ -405,6 +407,23 @@ impl Snapshot {
     /// Check all YAML-like filenames, including case variants, in the same
     /// traversal as the snapshot. The normal inventory keeps local files local.
     pub(crate) fn load_guarded(dir: &Path, guard: impl Fn(&str) -> Result<()>) -> Result<Self> {
+        Self::scan(dir, false, |path| {
+            if path
+                .rsplit_once('.')
+                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("md"))
+            {
+                Ok(())
+            } else {
+                guard(path)
+            }
+        })
+    }
+
+    /// Check candidate filenames including decision Markdown before path dispatch.
+    pub(crate) fn load_with_path_check(
+        dir: &Path,
+        guard: impl Fn(&str) -> Result<()>,
+    ) -> Result<Self> {
         Self::scan(dir, false, guard)
     }
 
@@ -431,12 +450,10 @@ impl Snapshot {
                 .to_str()
                 .context("Expected UTF-8 company paths.")?
                 .replace('\\', "/");
+            guard(&relative)?;
             let markdown = relative.ends_with(".md");
-            if !markdown {
-                guard(&relative)?;
-                if !relative.ends_with(".yaml") && !relative.ends_with(".yml") {
-                    continue;
-                }
+            if !markdown && !relative.ends_with(".yaml") && !relative.ends_with(".yml") {
+                continue;
             }
             if markdown && !relative.starts_with("governance/decisions/") {
                 continue;

@@ -98,8 +98,13 @@ excerpt of Fieldwork’s plan is enough for a standalone training review.
   then read `@/holder` for each entry or `@` for a scalar entry. Use JSON
   Pointer escaping for slashes and tildes. Avoid positional array indices
   in place of a line comparison. Only selected fields participate.
+- A top-level collection can have an explicit `empty_for` list of document
+  IDs. Each listed document must exist with that field absent or equal to
+  `[]`. Null and populated arrays fail. Every other document still requires
+  a nonempty collection. Keep at least one positive row expectation.
 - Each tuple starts with the composite key, followed by values in listed order.
-  Booleans, nonblank text and integers from −9,007,199,254,740,991 through
+  Booleans, visible text without control or invisible formatting characters
+  and integers from −9,007,199,254,740,991 through
   9,007,199,254,740,991 are exact. Strings and numbers never coerce.
   Missing, null, fractional and floating point cells cannot match. Select
   integer minor units with currency and scale for exact money. Use
@@ -128,7 +133,10 @@ excerpt of Fieldwork’s plan is enough for a standalone training review.
 This check uses the registered YAML and decision metadata seen by the field
 inventory, with structural validation and reference checks. It excludes
 decision prose, artifact bytes, unregistered content and other columns.
-The counts themselves can be sensitive. Store review files privately.
+Use lowercase `.yaml` at registered paths and `.md` under
+`governance/decisions/`. A `.yml` in a registered collection blocks
+comparison. Unrelated Markdown, top-level `schemas/` and `.git/` are
+outside the inventory. The counts themselves can be sensitive. Store review files privately.
 Use [signed confirmations](../confirmations/) to check the provenance of
 supported measurements. Keep the approved source population separate from
 the company being tested.
