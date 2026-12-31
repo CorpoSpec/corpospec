@@ -39,9 +39,9 @@ the outcome. A group may need the same controls separately for each entity.
 
 ## Audit of the fifteen pillars
 
-The table compares v0.19.0 with the v0.21.0 development format. “Types” counts registered document
+The table compares v0.19.0 with v0.21.0. “Types” counts registered document
 types in each version. “Used” counts distinct types and field paths populated
-across the eight public companies in the development format. Each last column identifies a
+across the eight public companies in v0.21.0. The last column identifies a
 boundary for further work. Companies choose applicable records individually.
 
 | Pillar | Types before → now | Used types · fields | What can now be checked | What still requires separate work |
@@ -109,7 +109,7 @@ the combined result before changing coverage expectations.
 ## Resolve company-specific records before migrating them
 
 The [local record review](LOCAL-RECORDS.tsv) lists all 38 ACME files
-outside the development registry. Each row gives the source path, its
+outside the v0.21.0 registry. Each row gives the source path, its
 subject area, the first pillar to review, related record types, an action,
 existing records a reviewer can compare and the reason for the action. A citation in this table does not add a link to the business graph.
 
@@ -305,7 +305,7 @@ people in a small group. Keep the output private.
 
 The v0.20.0 example set included 991 registered documents with 3,668 of
 4,822 paths populated. Removing directory records left 71 isolated documents.
-The development version keeps the same 198 document types. Five of those 71
+Version 0.21.0 keeps the same 198 document types. Five of those 71
 now have direct business evidence, and two new records describe the survey
 measurement. The 38 local records remain separate.
 
@@ -332,7 +332,7 @@ measurement. The 38 local records remain separate.
   uses the same structure. Moving one cent from sponsorships to ads in April
   leaves the total unchanged and fails the stream comparison.
 
-Run these checks with a local development build.
+Run these checks with a local v0.21.0 build.
 
 ```sh
 corpospec report pillars . --corpospec-dir examples/acme \
@@ -536,7 +536,7 @@ at EUR 3,000 × 1.10 = USD 3,300. It reduces deferred revenue (account 2100)
 and increases subscription revenue (4000). The customer paid earlier. No cash
 changes hands on this entry.
 
-Run these commands on a development checkout with matching binaries.
+Run these commands on a v0.21.0 checkout with matching binaries.
 
 ```sh
 corpospec validate . --corpospec-dir examples/acme
@@ -574,7 +574,7 @@ Berlin entry to 3,301. Validation should flag the stale digest. Review the
 change, recompute the digest in that copy, and validate again. The entry
 still balances but the conversion and the account totals no longer agree.
 
-## Moving to the v0.21.0 development format
+## Moving to v0.21.0
 
 Review changes on a separate checkout with matching schemas and binaries.
 Keep the prior release available while migrating. Rebuild generated clients

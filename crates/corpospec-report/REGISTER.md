@@ -55,7 +55,7 @@ disclosure rules and can include identifiable records.
 ## Interpret the decisions
 
 The [decision table](src/register/fields.tsv) covers all 4,826 canonical
-paths across 198 record types in this development version.
+paths across 198 record types in v0.21.0.
 
 | Rule | Paths | Output |
 | --- | ---: | --- |

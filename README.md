@@ -10,11 +10,14 @@ Markdown files and review changes in Git.
 [AI agent guide](https://corpospec.com/agents/) ·
 [Published schemas](https://corpospec.com/schemas/)
 
-This checkout targets **v0.21.0 development**. Use its local build and
-checked-in schemas together. The [example audit](PILLARS.md#what-changed-since-v0200)
-traces Berlin's incorporation, a parent's direct stake, a private survey
-response rate and two months of creator receipts. Published versions remain
-separate from this development work.
+**CorpoSpec v0.21.0** pairs 198 document types with tools for checking
+which records belong in a company. For example, a payroll total can agree
+while a statement is missing. [Compare the expected and recorded rows](examples/flows/population/README.md)
+and [trace the evidence across all 15 pillars](PILLARS.md#what-changed-since-v0200).
+
+[Upgrading from v0.20.0](PILLARS.md#moving-to-v0210) covers optional filing
+and ownership links, survey measurements, and support for older field names.
+Use schemas, generated clients and tools from the same version.
 
 ## Why Company as Code?
 
