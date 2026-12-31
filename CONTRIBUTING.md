@@ -29,7 +29,10 @@ local company records. CI exercises a company-only export during the
 `--features schema` test pass. Run from the workspace root.
 
 ```sh
-export CORPOSPEC_EXAMPLES_ROOT="$(cd ../corpospec.com/content/examples && pwd)"
+(
+set -e
+CORPOSPEC_EXAMPLES_ROOT="$(cd ../corpospec.com/content/examples && pwd)"
+export CORPOSPEC_EXAMPLES_ROOT
 cargo build --locked --workspace --bins
 python3 scripts/check_companies.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_local_claims.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
@@ -45,6 +48,7 @@ python3 scripts/check_relay.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_measures.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 cargo test --locked -p corpospec-tui --test terminal
 cargo test --locked -p corpospec-cli --test close --test transition
+)
 ```
 
 To check both the workspace and a website export, run the full suite twice.
@@ -52,8 +56,9 @@ The example suites use the selected root. Keep all eight companies from one
 checkout for each run.
 
 ```sh
-env -u CORPOSPEC_EXAMPLES_ROOT CI=true scripts/check.sh
-CI=true CORPOSPEC_EXAMPLES_ROOT="$(cd ../corpospec.com/content/examples && pwd)" scripts/check.sh
+site_examples="$(cd ../corpospec.com/content/examples && pwd)" &&
+  env -u CORPOSPEC_EXAMPLES_ROOT CI=true scripts/check.sh &&
+  CI=true CORPOSPEC_EXAMPLES_ROOT="$site_examples" scripts/check.sh
 ```
 
 The v0.20.0 export contains 991 registered documents. The v0.21.0 set has
