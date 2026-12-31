@@ -114,6 +114,26 @@ pub struct BrandValue {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct BrandFoundation {
+    /// Palette selected for this brand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["brand-colors"])))]
+    pub colors_ref: Option<PathRef>,
+    /// Type system selected for this brand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["brand-typography"])))]
+    pub typography_ref: Option<PathRef>,
+    /// Logo rules selected for this brand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["brand-logo"])))]
+    pub logo_ref: Option<PathRef>,
+    /// Icon set selected for this brand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["brand-iconography"])))]
+    pub iconography_ref: Option<PathRef>,
+    /// Default writing guidance for this brand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["brand-voice"])))]
+    pub voice_ref: Option<PathRef>,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
     pub name: String,

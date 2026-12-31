@@ -11,6 +11,36 @@ fn bail<T>(message: impl Into<String>) -> Result<T> {
     Err(ReportError::Message(message.into()))
 }
 
+// These fields also occur on records already used by general templates.
+// The only template view of the new links is the filtered data-room appendix.
+// Clear the typed fields, never unrelated keys with the same spelling.
+fn separate_operating_links(data: &mut corpospec_types::aggregate::CompanyData) {
+    data.manifest.operating_model = None;
+    if let Some(brand) = &mut data.brand.foundation {
+        brand.colors_ref = None;
+        brand.typography_ref = None;
+        brand.logo_ref = None;
+        brand.iconography_ref = None;
+        brand.voice_ref = None;
+    }
+    if let Some(sizing) = &mut data.market.sizing {
+        sizing.icps.clear();
+    }
+    if let Some(strategy) = &mut data.market.gtm_strategy {
+        strategy.market_sizing = None;
+        strategy.competitive_landscape.clear();
+    }
+    for action in &mut data.legal.action_items {
+        action.entity = None;
+        action.owner = None;
+        action.filing = None;
+        action.depends_on.clear();
+    }
+    for statement in &mut data.financials.models {
+        statement.revenue_breakdown = None;
+    }
+}
+
 pub fn run_generate(
     root: &Path,
     output: &Path,
@@ -78,6 +108,7 @@ pub fn run_generate(
     }
 
     // Serialize company data and inject report_config
+    separate_operating_links(&mut data);
     let mut data_value = serde_json::to_value(&data)?;
     let config_value = serde_json::to_value(config)?;
     if let Some(obj) = data_value.as_object_mut() {
@@ -453,6 +484,172 @@ mod tests {
     }
 
     #[test]
+    fn operating_links_render_only_selected_records_and_exact_stream_amounts() {
+        if !typst_available() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let templates = tmp.path().join("installed");
+        unpack_templates(&templates).unwrap();
+        let file = tmp.path().join("operating.pdf");
+        for (company, period, present, absent) in [
+            (
+                "acme",
+                None,
+                &[
+                    "governance/model",
+                    "brand/colors",
+                    "brand/logo",
+                    "brand/typography",
+                    "brand/iconography",
+                    "brand/voice",
+                    "governance/decisions/0015-equity-pool",
+                    "legal/regulatory-filings/berlin-registration",
+                    "Prerequisite",
+                    "people/team/alex-chen",
+                    "market/competitors/asana",
+                    "market/tam-sam-som",
+                    "market/icp/smb-saas-founder",
+                    "product/overview",
+                    "Retention decimals",
+                    "financials/tax/statutory/us-ca-sui-2026",
+                    "US-CA",
+                    "financials/tax/statutory/de-rv-2026",
+                ][..],
+                &["HRB ACME-EXAMPLE", "California Unemployment Insurance Code"][..],
+            ),
+            (
+                "acme",
+                Some("2025-09"),
+                &[
+                    "2025-09-30",
+                    "legal/regulatory-filings/berlin-registration",
+                    "2025-09-15",
+                ][..],
+                &[
+                    "governance/model",
+                    "market/competitors/asana",
+                    "governance/decisions/0015-equity-pool",
+                    "legal/action-items/de-transparenzregister",
+                    "financials/tax/statutory/us-ca-sui-2026",
+                ][..],
+            ),
+            (
+                "creator-acme",
+                Some("2026-10"),
+                &[
+                    "2026-10-01",
+                    "2026-10-31",
+                    "creator/revenue-streams/course-revenue",
+                    "61250.00 USD",
+                    "18500.00 USD",
+                    "7389.30 USD",
+                    "3970.00 USD",
+                    "1490.70 USD",
+                ][..],
+                &["289000"][..],
+            ),
+            (
+                "creator-acme",
+                Some("2026-09"),
+                &["Operating records"][..],
+                &["financials/actuals/2026-10", "61250.00 USD", "7389.30 USD"][..],
+            ),
+        ] {
+            let config = crate::config::build_config(
+                "data-room",
+                Some("operating-records"),
+                None,
+                period.map(str::to_owned),
+            )
+            .unwrap();
+            run_generate(
+                &examples_root(),
+                &file,
+                Some(&templates),
+                None,
+                true,
+                &config,
+                Some(company),
+            )
+            .unwrap();
+            if let Ok(output) = StdCommand::new("pdftotext").arg(&file).arg("-").output() {
+                assert!(output.status.success());
+                let raw = String::from_utf8(output.stdout).unwrap();
+                let text = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+                for needle in present {
+                    assert!(
+                        text.contains(needle),
+                        "{company} {period:?} missing {needle}"
+                    );
+                }
+                for needle in absent {
+                    assert!(
+                        !text.contains(needle),
+                        "{company} {period:?} leaked {needle}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn operating_links_are_separate_from_general_template_data() {
+        let mut acme = loader::load_company_data(&examples_root().join("acme")).unwrap();
+        let before = serde_json::to_value(&acme).unwrap();
+        separate_operating_links(&mut acme);
+        let after = serde_json::to_value(&acme).unwrap();
+        for path in [
+            "/manifest/operating_model",
+            "/brand/foundation/colors_ref",
+            "/market/sizing/icps",
+            "/market/gtm_strategy/market_sizing",
+            "/market/gtm_strategy/competitive_landscape",
+        ] {
+            assert!(
+                before.pointer(path).is_some() && after.pointer(path).is_none(),
+                "{path}"
+            );
+        }
+        for path in ["/market/icps", "/market/gtm_strategy/custom", "/entities"] {
+            assert!(before.pointer(path).is_some(), "{path}");
+            assert_eq!(before.pointer(path), after.pointer(path), "{path}");
+        }
+        let actions = after["legal"]["action_items"].as_array().unwrap();
+        assert!(actions.iter().any(|a| a.get("custom").is_some()));
+        for action in actions {
+            assert!(action.get("item").is_some());
+            for key in ["entity", "owner", "filing", "depends_on"] {
+                assert!(action.get(key).is_none(), "{key}");
+            }
+        }
+
+        let mut creator = loader::load_company_data(&examples_root().join("creator-acme")).unwrap();
+        assert!(
+            creator
+                .financials
+                .models
+                .iter()
+                .any(|m| m.revenue_breakdown.is_some())
+        );
+        separate_operating_links(&mut creator);
+        assert!(
+            creator
+                .financials
+                .models
+                .iter()
+                .all(|m| m.revenue_breakdown.is_none())
+        );
+        assert!(
+            creator
+                .financials
+                .models
+                .iter()
+                .any(|m| m.income_statement.is_some())
+        );
+    }
+
+    #[test]
     fn non_data_room_profiles_do_not_supply_operating_records_to_templates() {
         if !typst_available() {
             return;
@@ -469,6 +666,20 @@ mod tests {
             .replace("FF-0507", "PRIVATE_LOT_MARKER");
         assert!(body.contains("PRIVATE_LOT_MARKER"));
         std::fs::write(observation, body).unwrap();
+        // Use the profile's filename alias only on the private sizing link.
+        // The existing market section still gets the profile's canonical ID.
+        std::fs::rename(
+            company.join("market/icp/shutdown-depot.yaml"),
+            company.join("market/icp/private-link-marker.yaml"),
+        )
+        .unwrap();
+        let sizing = company.join("market/tam-sam-som.yaml");
+        let body = std::fs::read_to_string(&sizing).unwrap().replace(
+            "market/icp/shutdown-depot",
+            "market/icp/private-link-marker",
+        );
+        assert!(body.contains("private-link-marker"));
+        std::fs::write(sizing, body).unwrap();
         let templates = tmp.path().join("check-profile");
         std::fs::create_dir_all(&templates).unwrap();
         std::fs::write(
@@ -477,6 +688,14 @@ mod tests {
 #let requested = "operating-records" in info.report_config.sections
 #assert(("operating_records" in info) == requested)
 #assert(json.encode(info).contains("PRIVATE_LOT_MARKER") == requested)
+#assert(json.encode(info).contains("private-link-marker") == requested)
+#assert("operating_model" not in info.manifest)
+#assert("icps" not in info.market.sizing)
+#assert(info.market.icps.first().id == "market/icp/shutdown-depot")
+#if requested {
+  assert(info.operating_records.manifest.first().operating_model == "governance/model")
+  assert(info.operating_records.at("market-sizing").first().icps == ("market/icp/private-link-marker",))
+}
 Profile check"#,
         )
         .unwrap();

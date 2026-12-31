@@ -70,7 +70,7 @@ pub enum ContributionBearer {
     Shared,
 }
 
-/// One statutory contribution rule (per kind × jurisdiction × year).
+/// One statutory contribution rule per kind, jurisdiction, optional subdivision and year.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]
@@ -80,6 +80,14 @@ pub struct StatutoryContribution {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
     pub jurisdiction: IsoCountry,
+    /// Optional country-prefixed subdivision such as US-CA. Distinguishes
+    /// separate regional rules in the same employer's reference schedule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(regex(pattern = r"^[A-Z]{2}-[A-Z0-9]{1,3}$"))
+    )]
+    pub subdivision: Option<String>,
     pub kind: StatutoryKind,
     pub effective_year: i32,
     /// Rate as percentage of assessment base.
@@ -150,6 +158,7 @@ mod tests {
         StatutoryContribution {
             id: PathRef("people/statutory/de-rv-2026".into()),
             jurisdiction: IsoCountry("DE".into()),
+            subdivision: None,
             kind: StatutoryKind::DeRv,
             effective_year: 2026,
             rate_pct: 18.6,
@@ -182,6 +191,7 @@ mod tests {
         let r = StatutoryContribution {
             id: PathRef("people/statutory/us-futa-2026".into()),
             jurisdiction: IsoCountry("US".into()),
+            subdivision: None,
             kind: StatutoryKind::UsFuta,
             effective_year: 2026,
             rate_pct: 6.0,

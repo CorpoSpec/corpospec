@@ -333,7 +333,8 @@ const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
     ("campaign", &["MarketingCampaign"]),
     ("contract", &["ContractRecord"]),
     ("equity", &["StockOption", "ConvertibleInstrument"]),
-    ("financial", &["BankAccount"]),
+    ("financial", &["BankAccount", "RevenueStreamAmount"]),
+    ("tax_profile", &["ContributionSchedule"]),
     ("governance", &["BoardMember", "Risk"]),
     (
         "integration",

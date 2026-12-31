@@ -5,6 +5,7 @@
       "description": "Retention data for a single period within a cohort.",
       "properties": {
         "period_offset": {
+          "description": "Strictly increasing observation offset. Gaps and reactivation are allowed.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -15,6 +16,7 @@
           "type": "integer"
         },
         "retention_rate": {
+          "description": "Fraction of the original cohort active at this offset, from 0 to 1.",
           "format": "double",
           "type": "number"
         }
@@ -54,11 +56,35 @@
     "period": {
       "$ref": "#/$defs/IsoDate"
     },
+    "product": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Product for which the acquisition group is tracked, if product-specific.",
+      "x-corpospec-ref": [
+        "product"
+      ]
+    },
     "retention": {
       "items": {
         "$ref": "#/$defs/CohortPeriod"
       },
       "type": "array"
+    },
+    "retention_decimals": {
+      "description": "Decimal places in the retained fraction, rounded half up. Omit for\nlegacy data with varying precision across observations.",
+      "format": "uint8",
+      "maximum": 9,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
     },
     "size": {
       "format": "uint64",

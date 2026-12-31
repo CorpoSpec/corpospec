@@ -8,11 +8,13 @@
 //! parsed YAML, some take the raw file list, some take the data root).
 //! The runner calls each `layerN_*` free function directly.
 
+mod associations;
 pub mod bdr_completeness;
 mod capital;
 mod commerce;
 pub mod company_completeness;
 pub mod cross_references;
+mod demand;
 pub mod domain_consistency;
 pub mod foundation;
 pub mod ledger;

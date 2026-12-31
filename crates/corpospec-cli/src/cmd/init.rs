@@ -115,6 +115,7 @@ pub fn run(path: &Path, company_id: &str, jurisdiction: &str) -> Result<()> {
         created: IsoDate(today_iso()),
         schema_version: Semver(INITIAL_SCHEMA_VERSION.to_string()),
         pillars: declared_pillars(),
+        operating_model: None,
         connected_repos: Vec::new(),
     };
     let manifest_yaml = serde_yaml::to_string(&manifest).context("serializing manifest.yaml")?;

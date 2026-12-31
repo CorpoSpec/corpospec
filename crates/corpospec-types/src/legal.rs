@@ -829,6 +829,22 @@ pub enum LegalActionItemPriority {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct LegalActionItem {
+    /// Entity responsible for this action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["entity"])))]
+    pub entity: Option<PathRef>,
+    /// Person accountable for following up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["person"])))]
+    pub owner: Option<PathRef>,
+    /// Filing associated with the action. Completion requires filing evidence when linked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["regulatory-filing"])))]
+    pub filing: Option<PathRef>,
+    /// Prerequisite actions for the same entity. Complete them before closing this action.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["legal-action-item"])))]
+    pub depends_on: Vec<PathRef>,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
     pub item: String,

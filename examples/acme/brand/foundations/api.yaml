@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/brand-foundation.schema.json
 id: brand/foundations/api
+voice_ref: brand/voices/api
 name: Acme API
 purpose: Help developers put workflow approvals inside the tools their teams already use.
 values:

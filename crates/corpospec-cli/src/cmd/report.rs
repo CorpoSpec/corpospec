@@ -134,9 +134,7 @@ pub fn links(options: &corpospec_report::links::Options, format: OutputFormat) -
         OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
         _ => crate::output::render(&report, format)?,
     }
-    if options.check {
-        report.enforce()?;
-    }
+    options.enforce(&report)?;
     Ok(())
 }
 

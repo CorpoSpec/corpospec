@@ -3,6 +3,7 @@ corpospec_version: "0.20.0"
 company_id: "acme-corp"
 created: "2025-06-15"
 schema_version: "0.20.0"
+operating_model: governance/model
 pillars:
   - entity
   - financials

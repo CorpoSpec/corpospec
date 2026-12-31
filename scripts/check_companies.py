@@ -150,8 +150,8 @@ class Matrix:
 
     def connections(self, scope, records):
         target = self.temp / f"{self.context}-links.html"
-        trace = self.cli("report", "links", *scope, "--html", target, "--check")
-        other = json.loads(self.run("corpospec-report", "links", *scope, "--json", "--check"))
+        trace = self.cli("report", "links", *scope, "--html", target, "--require-connected")
+        other = json.loads(self.run("corpospec-report", "links", *scope, "--json", "--require-connected"))
         require(trace == other == explorer(target), "The two CLIs and offline links differ")
         paths = {r["path"]: r["schema"] for r in trace["records"]}
         require(len(paths) == records == len(trace["records"]) and not trace["broken"], "Links exclude a record or are broken")
@@ -165,6 +165,8 @@ class Matrix:
         require(len(local) + len(artifacts) == len(trace["boundaries"]), "Unexpected boundary")
         self.observed.update((paths[a], paths[b]) for a, _, b in fields)
         connected = {path for a, _, b in fields for path in (a, b)}
+        require(connected == paths.keys() and not trace["isolated"],
+                "Every registered example record should have a typed incoming or outgoing link")
         if self.indexes:
             index = json.loads((self.indexes / self.context / "index.json").read_bytes())
             files = index["files"]
@@ -341,6 +343,7 @@ class Matrix:
         declared = {slug for pair in self.declared for slug in pair}
         observed = {slug for pair in self.observed for slug in pair}
         require(self.observed <= self.declared, "Observed a link between undeclared record types")
+        require(declared == self.types, "A registered type has no declared relationship")
         require(declared == observed,
                 f"Missing connected example for {sorted(declared - observed)}")
         self.context = "combined inventory"

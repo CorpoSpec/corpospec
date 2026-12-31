@@ -53,7 +53,7 @@ fn discovery_indexes_every_schema_in_every_example_without_source_values() {
         assert_eq!(data.roots.len(), 193);
         assert_eq!(
             data.roots.values().map(|u| u.fields.len()).sum::<usize>(),
-            4678
+            4704
         );
         let report = corpospec_report::lifecycle::Assessment::explore(&snap);
         assert_eq!(report.stages.len(), 17);
@@ -216,7 +216,7 @@ fn schema_catalog_and_coverage_work_programmatically() {
         .assert()
         .success();
     let body = json(&result.get_output().stdout);
-    assert_eq!(body["total"], 4678);
+    assert_eq!(body["total"], 4704);
     assert_eq!(body["total"], body["covered"]);
     assert_eq!(body["passed"], true);
     let schema = cli().args(["lifecycle", "--schema"]).assert().success();
@@ -433,9 +433,9 @@ fn field_counts_across_directories_use_distinct_paths_and_never_join_records() {
     assert_eq!(doc["directories"], 8);
     assert_eq!(
         doc["usage"],
-        json!({"schemas":193,"schemas_used":193,"fields":4678,"fields_used":3500})
+        json!({"schemas":193,"schemas_used":193,"fields":4704,"fields_used":3525})
     );
-    assert_eq!(doc["records"], 937);
+    assert_eq!(doc["records"], 938);
     assert_eq!(doc["roots"]["manifest"]["fields"]["company_id"], 8);
     let content = fs::read_to_string(&html).unwrap();
     assert!(content.contains("Unused fields"));

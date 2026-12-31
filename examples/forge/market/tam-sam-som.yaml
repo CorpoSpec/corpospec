@@ -3,6 +3,8 @@ id: market/tam-sam-som
 name: Annual spend on repair depot shutdown kits
 currency: USD
 as_of: "2026-05-31"
+icps:
+  - market/icp/shutdown-depot
 description: >-
   Illustrative annual planning model. A representative release consists of 360 sleeves and 120
   rings at the current depot prices. Each release is worth USD 29520.

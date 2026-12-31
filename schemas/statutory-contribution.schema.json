@@ -128,7 +128,7 @@
   "$id": "https://corpospec.com/schemas/v0.20.0/statutory-contribution.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "One statutory contribution rule (per kind × jurisdiction × year).",
+  "description": "One statutory contribution rule per kind, jurisdiction, optional subdivision and year.",
   "properties": {
     "annual_cap": {
       "description": "Beitragsbemessungsgrenze / annual wage-base cap. None ⇒ uncapped.",
@@ -198,6 +198,14 @@
     "statutory_basis": {
       "description": "Statutory basis citation.",
       "type": "string"
+    },
+    "subdivision": {
+      "description": "Optional country-prefixed subdivision such as US-CA. Distinguishes\nseparate regional rules in the same employer's reference schedule.",
+      "pattern": "^[A-Z]{2}-[A-Z0-9]{1,3}$",
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "required": [

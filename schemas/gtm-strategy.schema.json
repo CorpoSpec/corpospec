@@ -648,6 +648,16 @@
         }
       ]
     },
+    "competitive_landscape": {
+      "description": "Distinct market profiles considered as of the strategy date.\nEach profile retains its own relationship type, including partners.",
+      "items": {
+        "$ref": "#/$defs/PathRef"
+      },
+      "type": "array",
+      "x-corpospec-ref": [
+        "competitor"
+      ]
+    },
     "custom": {
       "anyOf": [
         {
@@ -688,6 +698,20 @@
       "$ref": "#/$defs/PathRef",
       "x-corpospec-ref": [
         "self"
+      ]
+    },
+    "market_sizing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PathRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Sizing snapshot informing the strategy, dated no later than its as_of.",
+      "x-corpospec-ref": [
+        "market-sizing"
       ]
     },
     "model": {

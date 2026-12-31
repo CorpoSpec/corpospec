@@ -134,6 +134,14 @@ Relay received USD 1,710 after refunds. The creator earned USD 18,500 after
 the September placement and collected the invoice in October. Both examples
 distinguish the customer’s purchase from cash received by the operator.
 
+## Find a disconnected record
+
+Run `corpospec report links . --corpospec-dir examples/acme --require-connected --html connections.html`
+to find documents that have no typed link to another record. Follow the
+[partner extension decision](examples/acme/governance/decisions/0033-partner-extension-review.md)
+to its six policy sources. The stricter check is optional for companies
+that deliberately keep standalone records.
+
 ## Review the company model
 
 [Review all fifteen pillars](PILLARS.md) and choose which records your company

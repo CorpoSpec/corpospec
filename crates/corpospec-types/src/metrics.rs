@@ -175,8 +175,17 @@ pub struct Cohort {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
     pub name: String,
+    /// Product for which the acquisition group is tracked, if product-specific.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
+    pub product: Option<PathRef>,
     pub period: IsoDate,
     pub size: u64,
+    /// Decimal places in the retained fraction, rounded half up. Omit for
+    /// legacy data with varying precision across observations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(range(max = 9)))]
+    pub retention_decimals: Option<u8>,
     pub retention: Vec<CohortPeriod>,
 }
 
@@ -187,7 +196,9 @@ pub struct Cohort {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct CohortPeriod {
+    /// Strictly increasing observation offset. Gaps and reactivation are allowed.
     pub period_offset: u32,
     pub retained: u64,
+    /// Fraction of the original cohort active at this offset, from 0 to 1.
     pub retention_rate: f64,
 }

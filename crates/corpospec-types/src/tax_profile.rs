@@ -112,6 +112,10 @@ pub struct ParticipationExemption {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct TaxProfile {
+    /// Rate libraries available for this entity's payroll jurisdictions.
+    /// No rate is applied to an individual solely because it is listed here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contribution_schedules: Vec<ContributionSchedule>,
     /// PathRef identifier, conventionally
     /// `entity/tax-profile/<entity-slug>`.
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
@@ -166,6 +170,22 @@ pub struct TaxProfile {
     pub note: Option<String>,
 }
 
+/// One entity's reference rates for a jurisdiction, assessment currency and year.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+pub struct ContributionSchedule {
+    #[cfg_attr(feature="schema",schemars(extend("x-corpospec-ref"=["entity"])))]
+    pub employer: PathRef,
+    pub jurisdiction: IsoCountry,
+    pub assessment_currency: IsoCurrency,
+    pub effective_year: i32,
+    #[cfg_attr(feature="schema",schemars(extend("x-corpospec-ref"=["statutory-contribution"]), length(min=1)))]
+    pub rules: Vec<PathRef>,
+}
+
 impl TaxProfile {
     /// Whether the entity is in a CFC inclusion under any declared regime.
     pub fn is_cfc_included(&self) -> bool {
@@ -194,6 +214,7 @@ mod tests {
             tax_residency: IsoCountry("DE".into()),
             place_of_effective_management: Some(IsoCountry("DE".into())),
             cfc_status: vec![],
+            contribution_schedules: vec![],
             dba_treaties: vec![DbaTreaty {
                 other_country: IsoCountry("US".into()),
                 citation: "DBA Germany-USA 1989, MLI revised 2021".into(),

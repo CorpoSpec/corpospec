@@ -114,6 +114,7 @@ pub(crate) fn layer3_with_schemas(
             local_paths: &local_paths,
             require_typed_local: corpospec_types::root_by_slug(slug)
                 .is_some_and(|s| s.is_operating_record()),
+            slug,
             relative: &relative,
             errors: &mut errors,
         };
@@ -129,6 +130,7 @@ pub(crate) fn layer3_with_schemas(
 struct Resolver<'a> {
     root: &'a Path,
     known_ids: &'a HashMap<&'a str, &'a Path>,
+    slug: &'a str,
     relative: &'a str,
     local_paths: &'a HashMap<String, &'a Path>,
     require_typed_local: bool,
@@ -162,7 +164,7 @@ impl Resolver<'_> {
         // records. Neither a directory, alias, shadowed path nor a company
         // extension can substitute for the declared target type. Markdown
         // decisions are validated separately in Layer 5.
-        if self.require_typed_local {
+        if self.require_typed_local || super::associations::local_link(self.slug, path) {
             let by_id = self.known_ids.get(ref_value);
             let by_path = self.local_paths.get(ref_value);
             let target = by_id

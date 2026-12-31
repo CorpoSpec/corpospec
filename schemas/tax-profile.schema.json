@@ -75,6 +75,46 @@
         }
       ]
     },
+    "ContributionSchedule": {
+      "additionalProperties": false,
+      "description": "One entity's reference rates for a jurisdiction, assessment currency and year.",
+      "properties": {
+        "assessment_currency": {
+          "$ref": "#/$defs/IsoCurrency"
+        },
+        "effective_year": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "employer": {
+          "$ref": "#/$defs/PathRef",
+          "x-corpospec-ref": [
+            "entity"
+          ]
+        },
+        "jurisdiction": {
+          "$ref": "#/$defs/IsoCountry"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/PathRef"
+          },
+          "minItems": 1,
+          "type": "array",
+          "x-corpospec-ref": [
+            "statutory-contribution"
+          ]
+        }
+      },
+      "required": [
+        "employer",
+        "jurisdiction",
+        "assessment_currency",
+        "effective_year",
+        "rules"
+      ],
+      "type": "object"
+    },
     "DbaTreaty": {
       "description": "Double-taxation agreement between the entity's tax residency and\nanother jurisdiction.",
       "properties": {
@@ -218,6 +258,13 @@
       "description": "Per-regime CFC determinations.",
       "items": {
         "$ref": "#/$defs/CfcDeclaration"
+      },
+      "type": "array"
+    },
+    "contribution_schedules": {
+      "description": "Rate libraries available for this entity's payroll jurisdictions.\nNo rate is applied to an individual solely because it is listed here.",
+      "items": {
+        "$ref": "#/$defs/ContributionSchedule"
       },
       "type": "array"
     },

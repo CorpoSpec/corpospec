@@ -16,6 +16,7 @@ type Adjacency<'a> = BTreeMap<&'a str, Vec<&'a str>>;
 pub(super) struct Graph<'a> {
     aliases: BTreeMap<&'a str, &'a str>,
     typed: BTreeMap<&'a str, &'static str>,
+    isolated: BTreeSet<&'a str>,
     fields: BTreeMap<Pair<'a>, BTreeSet<String>>,
     boundaries: BTreeSet<Boundary>,
 }
@@ -97,6 +98,7 @@ impl<'a> Graph<'a> {
                 .context("Unknown record type.")?
                 .slug;
             graph.typed.insert(path, slug);
+            graph.isolated.insert(path);
         }
         let schemas = all_schemas();
         for (source, value) in snapshot.records() {
@@ -133,6 +135,11 @@ impl<'a> Graph<'a> {
                 } else if let (Some(path), Some(schema)) = (target, actual) {
                     if targets.contains(&schema) {
                         if source != path {
+                            // Direction filters and failed routes can hide all
+                            // edges on a connected record. Decide isolation
+                            // on the whole company before narrowing the view.
+                            graph.isolated.remove(source);
+                            graph.isolated.remove(path);
                             graph
                                 .fields
                                 .entry((source, path))
@@ -159,6 +166,10 @@ impl<'a> Graph<'a> {
                 });
             });
             result?;
+        }
+        for path in &graph.isolated {
+            // These names also appear in the report's record list.
+            budget.charge(path.len() + 32)?;
         }
         Ok(graph)
     }
@@ -281,6 +292,12 @@ impl<'a> Graph<'a> {
             None
         };
         let included = |p: &str| scope.is_none() || visible.contains(p);
+        let isolated = self
+            .isolated
+            .into_iter()
+            .filter(|p| included(p))
+            .map(str::to_owned)
+            .collect();
         let records = self
             .typed
             .into_iter()
@@ -314,6 +331,7 @@ impl<'a> Graph<'a> {
             typed_fields,
             boundaries,
             broken,
+            isolated,
         })
     }
 }

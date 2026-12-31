@@ -3,10 +3,128 @@
 use super::{Result, bail, period_to_date_range};
 use crate::{error::ReportError, inventory::Snapshot};
 use corpospec_types::published_roots;
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, path::Path};
 
 type OperatingRecords = BTreeMap<&'static str, Vec<Value>>;
+
+// Unlike the operating roots these also serve other purposes. Only project
+// expressly linked records, never their complete legacy or extension data.
+const PROJECTED: &[&str] = &[
+    "manifest",
+    "brand-foundation",
+    "option-plan",
+    "legal-action-item",
+    "tax-profile",
+    "statutory-contribution",
+    "market-sizing",
+    "gtm-strategy",
+    "cohort",
+    "financial-model",
+];
+
+fn select(doc: &Value, fields: &[&str]) -> Map<String, Value> {
+    let mut result = Map::new();
+    for &field in fields {
+        let value = &doc[field];
+        if !value.is_null() && !value.as_array().is_some_and(Vec::is_empty) {
+            result.insert(field.to_owned(), value.clone());
+        }
+    }
+    result
+}
+
+fn projection(slug: &str, doc: &Value) -> Option<Value> {
+    let (links, context): (&[&str], &[&str]) = match slug {
+        "manifest" => (&["operating_model"], &["created"]),
+        "brand-foundation" => (
+            &[
+                "colors_ref",
+                "typography_ref",
+                "logo_ref",
+                "iconography_ref",
+                "voice_ref",
+            ],
+            &["id"],
+        ),
+        "option-plan" => (&["pool_decision"], &["id", "entity", "effective_from"]),
+        "legal-action-item" => (
+            &["entity", "owner", "filing", "depends_on"],
+            &["id", "status", "due_date"],
+        ),
+        "statutory-contribution" => (
+            &["subdivision"],
+            &[
+                "id",
+                "kind",
+                "jurisdiction",
+                "assessment_currency",
+                "effective_year",
+            ],
+        ),
+        "market-sizing" => (&["icps"], &["id", "as_of"]),
+        "gtm-strategy" => (
+            &["market_sizing", "competitive_landscape"],
+            &["id", "as_of"],
+        ),
+        "cohort" => (
+            &["product", "retention_decimals"],
+            &["id", "period", "size"],
+        ),
+        "tax-profile" => {
+            let schedules: Vec<_> = doc["contribution_schedules"]
+                .as_array()?
+                .iter()
+                .map(|s| {
+                    select(
+                        s,
+                        &[
+                            "employer",
+                            "jurisdiction",
+                            "assessment_currency",
+                            "effective_year",
+                            "rules",
+                        ],
+                    )
+                })
+                .collect();
+            return (!schedules.is_empty()).then(|| {
+                json!({
+                    "id": doc["id"],
+                    "entity": doc["entity"],
+                    "contribution_schedules": schedules,
+                })
+            });
+        }
+        "financial-model" => {
+            let lines: Vec<_> = doc["revenue_breakdown"]
+                .as_array()?
+                .iter()
+                .map(|line| {
+                    json!({
+                        "stream": line["stream"],
+                        "amount": select(&line["amount"], &["minor", "scale", "currency"]),
+                    })
+                })
+                .collect();
+            return (!lines.is_empty()).then(|| {
+                json!({
+                    "id": doc["id"],
+                    "entity": doc["entity"],
+                    "period": select(&doc["period"], &["start", "end"]),
+                    "revenue_breakdown": lines,
+                })
+            });
+        }
+        _ => return None,
+    };
+    let mut fields = select(doc, links);
+    if fields.is_empty() {
+        return None;
+    }
+    fields.extend(select(doc, context));
+    Some(Value::Object(fields))
+}
 
 pub(crate) fn operating_records(root: &Path, period: Option<&str>) -> Result<OperatingRecords> {
     let window = period
@@ -17,7 +135,8 @@ pub(crate) fn operating_records(root: &Path, period: Option<&str>) -> Result<Ope
         ReportError::msg("Cannot read data-room records. Run corpospec validate on this company.")
     })?;
     let mut result = BTreeMap::new();
-    for spec in published_roots().filter(|r| r.is_operating_record()) {
+    for spec in published_roots().filter(|r| r.is_operating_record() || PROJECTED.contains(&r.slug))
+    {
         if snapshot.inventory.roots[spec.slug].invalid > 0 {
             return bail(format!(
                 "Invalid {} record. Run corpospec validate before generating this data room.",
@@ -27,9 +146,16 @@ pub(crate) fn operating_records(root: &Path, period: Option<&str>) -> Result<Ope
         let Some(mut docs) = snapshot.documents.remove(spec.slug) else {
             continue;
         };
-        for doc in &mut docs {
-            if let Some(fields) = doc.as_object_mut() {
-                fields.remove("custom");
+        if PROJECTED.contains(&spec.slug) {
+            docs = docs
+                .iter()
+                .filter_map(|doc| projection(spec.slug, doc))
+                .collect();
+        } else {
+            for doc in &mut docs {
+                if let Some(fields) = doc.as_object_mut() {
+                    fields.remove("custom");
+                }
             }
         }
         if let Some((lo, hi)) = &window {
@@ -50,6 +176,11 @@ pub(crate) fn operating_records(root: &Path, period: Option<&str>) -> Result<Ope
         if !docs.is_empty() {
             result.insert(spec.slug, docs);
         }
+    }
+    // The local scope review is a singleton. Do not list the manifest's
+    // link to a review whose effective date falls after the selected period.
+    if window.is_some() && !result.contains_key("company-model") {
+        result.remove("manifest");
     }
     Ok(result)
 }
@@ -73,7 +204,26 @@ fn in_window(slug: &str, v: &mut Value, lo: &str, hi: &str) -> bool {
             && stop.as_str().is_none_or(|day| first < day)
     };
     let complete = |v: &Value| during(&v["period_start"]) && during(&v["period_end"]);
+    // All supported windows (year, quarter and month) lie in one calendar year.
+    let in_year = |v: &Value| {
+        v["effective_year"]
+            .as_i64()
+            .is_some_and(|year| lo.get(..4).and_then(|s| s.parse::<i64>().ok()) == Some(year))
+    };
     match slug {
+        "manifest" => v["created"].as_str().is_some_and(|day| day <= hi),
+        "brand-foundation" => true,
+        "option-plan" => v["effective_from"].as_str().is_some_and(|day| day <= hi),
+        "legal-action-item" => v["due_date"].is_null() || during(&v["due_date"]),
+        "tax-profile" => v["contribution_schedules"]
+            .as_array_mut()
+            .is_some_and(|schedules| {
+                schedules.retain(in_year);
+                !schedules.is_empty()
+            }),
+        "statutory-contribution" => in_year(v),
+        "cohort" => during(&v["period"]),
+        "financial-model" => during(&v["period"]["start"]) && during(&v["period"]["end"]),
         "metric-snapshot" => {
             if v["values"].is_array() {
                 during(&v["recorded_at"])
@@ -128,7 +278,9 @@ fn in_window(slug: &str, v: &mut Value, lo: &str, hi: &str) -> bool {
             &v["retired_on"],
         ),
         "retention-action" => active(&v["triggered_on"], &v["completion"]["completed_on"]),
-        "company-model" => v["as_of"].as_str().is_some_and(|day| day <= hi),
+        "company-model" | "market-sizing" | "gtm-strategy" => {
+            v["as_of"].as_str().is_some_and(|day| day <= hi)
+        }
         "location" | "integration-binding" => true,
         _ => false,
     }
@@ -163,13 +315,65 @@ mod tests {
             published_roots()
                 .filter(|r| r.is_operating_record())
                 .map(|r| r.slug)
+                .chain(PROJECTED.iter().copied())
                 .collect()
         );
     }
 
     #[test]
+    fn link_projections_require_opt_in_and_discard_other_fields() {
+        for &slug in PROJECTED {
+            let legacy = json!({
+                "id":"some/record","custom":{"marker":1},"note":"private",
+                "depends_on":[],"retention_decimals":null,"icps":[],
+                "competitive_landscape":[],"contribution_schedules":[],
+            });
+            assert!(projection(slug, &legacy).is_none(), "{slug}");
+        }
+        let cohort = json!({"id":"metrics/cohorts/x","retention_decimals":0,"retention":[1]});
+        assert_eq!(
+            projection("cohort", &cohort).unwrap(),
+            json!({
+                "id":"metrics/cohorts/x", "retention_decimals":0,
+            })
+        );
+        let statement = json!({
+            "id":"financials/actuals/t","entity":"entity/x",
+            "period":{"start":"2026-03-01","end":"2026-03-31","extra":"marker"},
+            "custom":{"extra":"marker"},"balance_sheet":{"extra":"marker"},
+            "revenue_breakdown":[{"stream":"creator/revenue-streams/x","extra":"marker",
+                "amount":{"minor":1000,"currency":"USD","scale":2,"extra":"marker"}}],
+        });
+        let projected = projection("financial-model", &statement).unwrap();
+        assert_eq!(projected["revenue_breakdown"][0]["amount"]["minor"], 1000);
+        assert!(!projected.to_string().contains("marker"));
+    }
+
+    #[test]
+    fn linked_schedules_filter_each_year_independently() {
+        let mut profile = json!({"contribution_schedules":[
+            {"effective_year":2025},{"effective_year":2026},{"effective_year":2027}
+        ]});
+        assert!(in_window(
+            "tax-profile",
+            &mut profile,
+            "2026-04-01",
+            "2026-04-30"
+        ));
+        assert_eq!(
+            profile["contribution_schedules"],
+            json!([{"effective_year":2026}])
+        );
+        assert!(!in_window(
+            "tax-profile",
+            &mut profile,
+            "2025-01-01",
+            "2025-12-31"
+        ));
+    }
+
+    #[test]
     fn active_records_respect_approval_and_exclusive_stop_dates() {
-        use serde_json::json;
         let selected = |slug: &str, v: &mut Value| in_window(slug, v, "2026-04-01", "2026-04-30");
         let mut term = json!({"effective_from":"2026-01-01","retired_on":"2026-04-01"});
         assert!(!selected("knowledge-term", &mut term));

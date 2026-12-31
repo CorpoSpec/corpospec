@@ -3,6 +3,10 @@ id: market/tam-sam-som
 name: "Market Sizing Model"
 description: "Total addressable market for workflow automation and operations software."
 as_of: "2026-03-01"
+icps:
+  - market/icp/smb-saas-founder
+  - market/icp/mid-market-ops
+  - market/icp/enterprise-it
 currency: USD
 
 tam:

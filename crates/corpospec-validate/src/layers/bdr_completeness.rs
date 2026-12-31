@@ -5,29 +5,77 @@
 //! - required frontmatter fields (`id`, `status`, `date`, `decision_makers`, `pillars`, `risk_level`)
 //! - renderable title (frontmatter `title:` or body `# H1`)
 //! - required section headers (Problem Statement / Alternatives / Decision)
-//!   accepting both ADR-style and memo-style headings.
+//!   accepting both ADR-style and memo-style headings
+//! - decision identities, local links and supersession history.
 
-use crate::collect::data_glob;
+use crate::yaml::Budget;
 use serde_json::Value;
 use std::fs;
-use std::path::Path;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
-use crate::frontmatter::extract_frontmatter;
+mod links;
 
 /// Layer 5: BDR (Business Decision Record) completeness.
 ///
+/// This standalone check reads only Markdown decisions. Full validation
+/// also checks names against the YAML records already decoded by Layer 1.
+///
 /// Returns (error_messages, warning_messages).
 pub fn layer5_bdr_completeness(root: &Path) -> (Vec<String>, Vec<String>) {
-    let decisions_dir = root.join("governance").join("decisions");
-    if !decisions_dir.is_dir() {
-        return (vec![], vec![]);
+    layer5_with_records(root, &[])
+}
+
+// Traverse the same nested collection as the record index without
+// following links out of the selected company or recursing on the stack.
+fn decision_files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut base = root.to_owned();
+    for segment in ["governance", "decisions"] {
+        base.push(segment);
+        match base.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Ok(meta) if !meta.is_dir() => {
+                return Err(std::io::Error::other(
+                    "expected a local decisions directory",
+                ));
+            }
+            Err(e) => return Err(e),
+            Ok(_) => {}
+        }
     }
+    let mut dirs = vec![base];
+    let mut files = Vec::new();
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_symlink() {
+                return Err(std::io::Error::other(
+                    "use local decision files without symbolic links",
+                ));
+            }
+            if kind.is_dir() {
+                dirs.push(entry.path());
+            } else if entry.path().extension().is_some_and(|s| s == "md") {
+                if !kind.is_file() {
+                    return Err(std::io::Error::other("expected a regular Markdown file"));
+                }
+                files.push(entry.path());
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
 
-    let mut errors: Vec<String> = Vec::new();
-    let mut warnings: Vec<String> = Vec::new();
-
-    let entries = match data_glob(&decisions_dir, "*.md") {
-        Ok(entries) => entries,
+pub(crate) fn layer5_with_records(
+    root: &Path,
+    yaml: &[(PathBuf, Value)],
+) -> (Vec<String>, Vec<String>) {
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+    let paths = match decision_files(root) {
+        Ok(paths) => paths,
         Err(e) => {
             return (
                 vec![format!("Layer 5: Cannot list decisions: {e}")],
@@ -35,47 +83,41 @@ pub fn layer5_bdr_completeness(root: &Path) -> (Vec<String>, Vec<String>) {
             );
         }
     };
-    for entry in entries {
-        let path = match entry {
-            Ok(p) => p,
-            Err(e) => {
-                errors.push(format!("Layer 5: Cannot list decisions: {e}"));
-                continue;
-            }
-        };
-
-        let content = match fs::read_to_string(&path) {
-            Ok(c) => c,
-            Err(e) => {
-                errors.push(format!("Layer 5: Cannot read {}: {}", path.display(), e));
-                continue;
-            }
-        };
-
-        let Some(fm_str) = extract_frontmatter(&content) else {
-            errors.push(format!(
-                "Layer 5: {} has no YAML frontmatter.",
-                path.display()
-            ));
-            continue;
-        };
-        let fm: Value = match serde_yaml::from_str(&fm_str) {
-            Ok(v) => v,
-            Err(e) => {
-                errors.push(format!(
-                    "Layer 5: {} frontmatter parse error: {}",
-                    path.display(),
-                    e
-                ));
-                continue;
-            }
-        };
-
+    let mut decisions = Vec::new();
+    let mut budget = Budget::with_limit(128 * 1024 * 1024);
+    for path in paths {
         let relative = path
             .strip_prefix(root)
             .unwrap_or(&path)
             .to_string_lossy()
-            .to_string();
+            .replace('\\', "/");
+        let mut content = String::new();
+        const LIMIT: u64 = 4 * 1024 * 1024;
+        match fs::File::open(&path).and_then(|f| f.take(LIMIT + 1).read_to_string(&mut content)) {
+            Ok(len) if len as u64 <= LIMIT => {}
+            Ok(_) => {
+                errors.push(format!(
+                    "Layer 5: {relative} exceeds the 4 MiB decision record limit."
+                ));
+                continue;
+            }
+            Err(e) => {
+                errors.push(format!("Layer 5: Cannot read {relative}: {e}"));
+                continue;
+            }
+        }
+
+        let Some((source, body)) = split_frontmatter(&content) else {
+            errors.push(format!("Layer 5: {relative} has no YAML frontmatter."));
+            continue;
+        };
+        let fm = match budget.parse(source.as_bytes()) {
+            Ok(v) => v,
+            Err(e) => {
+                errors.push(format!("Layer 5: {relative} frontmatter parse error: {e}"));
+                continue;
+            }
+        };
 
         let required = [
             "id",
@@ -102,7 +144,6 @@ pub fn layer5_bdr_completeness(root: &Path) -> (Vec<String>, Vec<String>) {
             .and_then(|v| v.as_str())
             .map(|s| !s.trim().is_empty())
             .unwrap_or(false);
-        let body = body_after_frontmatter(&content);
         let has_body_h1 = body.lines().any(|l| {
             l.strip_prefix("# ")
                 .map(|t| !t.trim().is_empty())
@@ -149,7 +190,9 @@ pub fn layer5_bdr_completeness(root: &Path) -> (Vec<String>, Vec<String>) {
             ),
         ];
         for (concept, variants) in &required_concepts {
-            let found = variants.iter().any(|v| content.contains(v));
+            let found = body
+                .lines()
+                .any(|line| variants.iter().any(|v| line.starts_with(v)));
             if !found {
                 errors.push(format!(
                     "Layer 5: {} is missing required section for '{}'.",
@@ -157,24 +200,30 @@ pub fn layer5_bdr_completeness(root: &Path) -> (Vec<String>, Vec<String>) {
                 ));
             }
         }
+        decisions.push((relative, fm));
     }
 
+    links::validate(&decisions, root, yaml, &mut errors, &mut warnings);
     (errors, warnings)
 }
 
-/// Return the markdown body after the YAML frontmatter block, or the full
-/// content if no frontmatter is present. Mirrors the runtime logic in the
-/// server so validator warnings stay consistent with what UIs would surface.
-fn body_after_frontmatter(content: &str) -> &str {
-    let trimmed = content.trim_start();
-    if !trimmed.starts_with("---") {
-        return content;
+/// A delimiter occupies its own line. Inline punctuation in a quoted
+/// title or an indented block scalar does not end the YAML document.
+fn split_frontmatter(content: &str) -> Option<(&str, &str)> {
+    let source = content.trim_start();
+    let mut lines = source.split_inclusive('\n');
+    let first = lines.next()?;
+    if first.trim_end() != "---" {
+        return None;
     }
-    let after_first = &trimmed[3..];
-    match after_first.find("---") {
-        Some(end) => &after_first[end + 3..],
-        None => content,
+    let mut pos = first.len();
+    for line in lines {
+        if line.trim_end() == "---" {
+            return Some((&source[first.len()..pos], &source[pos + line.len()..]));
+        }
+        pos += line.len();
     }
+    None
 }
 
 #[cfg(test)]
@@ -217,6 +266,214 @@ Chose Germany.
         let path = decisions_dir.join("0001-sample.md");
         fs::write(&path, content).unwrap();
         path
+    }
+
+    fn write_decision(root: &Path, file: &str, id: &str, day: &str, links: &str) {
+        let path = root.join("governance/decisions").join(format!("{file}.md"));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let content = format!(
+            r#"---
+id: "{id}"
+title: "A title --- with punctuation"
+status: accepted
+date: "{day}"
+decision_makers: [Operations director, Legal / finance]
+pillars: [governance]
+risk_level: low
+{links}
+---
+
+## Problem Statement
+Context
+## Considered Options
+Alternatives
+## Decision
+Outcome
+"#
+        );
+        fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn accepts_legacy_ids_reciprocal_related_links_and_external_decisions() {
+        let dir = TempDir::new().unwrap();
+        write_decision(
+            dir.path(),
+            "archive/old",
+            "BDR-0001",
+            "2024-02-29",
+            "related: [governance/decisions/current]",
+        );
+        write_decision(
+            dir.path(),
+            "current",
+            "governance/decisions/new",
+            "2026-01-03",
+            "related: [BDR-0001, partner:governance/decisions/other]\nsupersedes: [governance/decisions/archive/old, partner:governance/decisions/previous]",
+        );
+        let (errors, warnings) = layer5_bdr_completeness(dir.path());
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    #[test]
+    fn duplicate_decision_ids_and_id_path_shadows_fail_even_without_links() {
+        for id in ["BDR-0001", "governance/decisions/original"] {
+            let dir = TempDir::new().unwrap();
+            write_decision(dir.path(), "original", "BDR-0001", "2025-01-01", "");
+            write_decision(dir.path(), "other", id, "2025-02-01", "");
+            let (errors, _) = layer5_bdr_completeness(dir.path());
+            assert!(
+                errors
+                    .iter()
+                    .any(|e| e.contains("original.md") && e.contains("other.md")),
+                "{errors:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn full_validation_checks_yaml_and_markdown_names_together() {
+        let dir = TempDir::new().unwrap();
+        let data = dir.path().join(".corpospec");
+        write_decision(
+            &data,
+            "memo",
+            "governance/decisions/alias",
+            "2025-01-01",
+            "",
+        );
+        fs::create_dir_all(data.join("notes")).unwrap();
+        fs::write(
+            data.join("notes/local.yaml"),
+            "id: governance/decisions/memo",
+        )
+        .unwrap();
+        fs::write(
+            data.join("governance/decisions/alias.yaml"),
+            "id: notes/other",
+        )
+        .unwrap();
+        let report = crate::runner::run_structured(dir.path(), None).unwrap();
+        let bdr = report.layers.iter().find(|r| r.layer == 5).unwrap();
+        for file in ["notes/local.yaml", "governance/decisions/alias.yaml"] {
+            assert!(
+                bdr.errors
+                    .iter()
+                    .any(|e| e.contains(file) && e.contains("memo.md")),
+                "{:?}",
+                bdr.errors
+            );
+        }
+    }
+
+    #[test]
+    fn aliases_cannot_hide_missing_duplicate_or_self_links() {
+        let dir = TempDir::new().unwrap();
+        write_decision(dir.path(), "old", "BDR-1", "2025-01-01", "");
+        for field in ["related", "supersedes"] {
+            for (list, reason) in [
+                ("[governance/decisions/missing]", "unresolved"),
+                ("[BDR-404]", "unresolved"),
+                ("[BDR-1, governance/decisions/old]", "duplicate"),
+                ("[BDR-2]", "itself"),
+                ("[governance/decisions/new]", "itself"),
+            ] {
+                write_decision(
+                    dir.path(),
+                    "new",
+                    "BDR-2",
+                    "2025-01-02",
+                    &format!("{field}: {list}"),
+                );
+                let (errors, warnings) = layer5_bdr_completeness(dir.path());
+                if field == "related" && reason == "unresolved" {
+                    assert!(errors.is_empty(), "{errors:?}");
+                    assert!(
+                        warnings
+                            .iter()
+                            .any(|e| e.contains(field) && e.contains(reason))
+                    );
+                } else {
+                    assert!(
+                        errors
+                            .iter()
+                            .any(|e| e.contains(field) && e.contains(reason)),
+                        "{field} {list}: {errors:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn supersession_rejects_later_predecessors_and_same_day_cycles() {
+        let dir = TempDir::new().unwrap();
+        let day = "2026-04-02";
+        write_decision(
+            dir.path(),
+            "a",
+            "BDR-A",
+            day,
+            "supersedes: [governance/decisions/b]",
+        );
+        write_decision(dir.path(), "b", "BDR-B", day, "supersedes: [BDR-C]");
+        write_decision(dir.path(), "c", "BDR-C", day, "");
+        assert!(layer5_bdr_completeness(dir.path()).0.is_empty());
+        write_decision(dir.path(), "c", "BDR-C", day, "supersedes: [BDR-A]");
+        assert!(
+            layer5_bdr_completeness(dir.path())
+                .0
+                .iter()
+                .any(|e| e.contains("cycle"))
+        );
+        write_decision(dir.path(), "c", "BDR-C", "2026-04-03", "");
+        let errors = layer5_bdr_completeness(dir.path()).0;
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("b.md") && e.contains("c.md") && e.contains("later")),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn malformed_identity_date_and_relations_are_diagnosed_without_echoing_prose() {
+        let dir = TempDir::new().unwrap();
+        for (id, day, extra, field) in [
+            ("", "2026-01-01", "", "id"),
+            ("governance/../other", "2026-01-01", "", "id"),
+            ("BDR-1", "2026-02-29", "", "date"),
+            ("BDR-1", "2026-01-01", "related: null", "related"),
+            ("BDR-1", "2026-01-01", "related: [' ']", "related"),
+            ("BDR-1", "2026-01-01", "supersedes: [42]", "supersedes"),
+            (
+                "BDR-1",
+                "2026-01-01",
+                "related: [other:governance/../bad]",
+                "related",
+            ),
+            (
+                "BDR-1",
+                "2026-01-01",
+                "supersedes: private-label",
+                "supersedes",
+            ),
+            (
+                "BDR-1",
+                "2026-01-01",
+                "related: []\nrelated: [private-label]",
+                "frontmatter",
+            ),
+        ] {
+            write_decision(dir.path(), "bad", id, day, extra);
+            let errors = layer5_bdr_completeness(dir.path()).0;
+            assert!(
+                errors.iter().any(|e| e.contains(field)),
+                "{field} {extra}: {errors:?}"
+            );
+            assert!(!errors.join(" ").contains("private-label"));
+        }
     }
 
     #[test]

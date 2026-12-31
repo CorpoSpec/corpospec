@@ -20,6 +20,7 @@ fn string_sample(schema: &Value) -> Value {
             "sample",
             "sample/item",
             "US",
+            "US-CA",
             "USD",
             "Q1",
             "#123456",
@@ -167,7 +168,7 @@ fn every_canonical_field_has_schema_valid_inventory_evidence() {
         })
         .collect::<std::collections::HashMap<_, _>>();
     assert_eq!(canonical.len(), 193);
-    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4678);
+    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4704);
     let mut batches: Vec<Vec<(PathBuf, Value)>> = vec![];
     for root in published_roots() {
         let schema = &schemas[root.slug];

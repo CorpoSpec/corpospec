@@ -83,6 +83,7 @@ checks, exact quantities and historical movement view.
 
 ```sh
 corpospec-report links . --corpospec-dir examples/acme --html records.html --check
+corpospec report links . --corpospec-dir examples/forge --require-connected --format json
 corpospec-report links . --corpospec-dir examples/acme --from governance/decisions/0032-run-latency-check.md --json
 corpospec-report links . --corpospec-dir examples/forge --from metrics/observations/ff-0507 --to operations/incidents/2026-05-07-reference-drift --check
 ```
@@ -110,6 +111,15 @@ confirm that a reported event happened.
   absent or any visible record has a broken field. An invalid registered
   document or ambiguous identity anywhere stops the scan. Use `validate`
   separately to check domain rules and calculations.
+- `--require-connected` runs `--check` and also fails if any registered
+  record has no typed link to or from another registered record in that
+  checkout. Use it without `--from`. Separate groups of linked records
+  can pass. A record can legitimately stand alone, so review each gap
+  before deciding whether to add a reference.
+- Read `isolated` in JSON or choose **Isolated records** in the HTML filter.
+  Type part of a filename and press Enter to open the first match. A path
+  report lists only visible records. A connection outside the selected
+  route still counts when deciding whether a visible record is isolated.
 
 The report follows `x-corpospec-ref` on validated YAML and decision metadata.
 It skips self-links and prose. Indexed field names preserve array positions.
