@@ -32,6 +32,11 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
         return;
     }
 
+    // Keep measure shortcuts separate from search, editing and PDF actions.
+    if app.measures.active {
+        crate::measures::key(app, key.code);
+        return;
+    }
     // Event form overlay in simulation
     if app.screen == Screen::Simulation && app.simulation.show_event_form {
         handle_event_form_key(app, key);
@@ -39,8 +44,9 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
     }
 
     if app.screen == Screen::DataBrowser
-        && app.data_browser.query.is_some()
-        && !app.data_browser.links.active
+        && (app.data_browser.links.filter.is_some()
+            || (app.data_browser.query.is_some() && !app.data_browser.links.active)
+            || (app.data_browser.links.active && key.code == KeyCode::Char('/')))
     {
         app.data_browser.key(key.code);
         return;
@@ -76,6 +82,13 @@ fn handle_normal_key(app: &mut App, key: KeyEvent) {
     match key.code {
         KeyCode::Char('q') => app.should_quit = true,
         KeyCode::Char('?') => app.show_help = true,
+        KeyCode::Char('m') => {
+            if app.measures.path.is_some() {
+                app.measures.active = true;
+            } else {
+                app.set_status("Start the TUI with --measure-plan PATH to review measures.".into());
+            }
+        }
 
         KeyCode::Char('/') => {
             app.screen = Screen::DataBrowser;
@@ -116,7 +129,7 @@ fn handle_normal_key(app: &mut App, key: KeyEvent) {
         // Reload
         KeyCode::Char('r') => {
             crate::data::load_all(app);
-            if app.load_error.is_none() && app.status.is_none() {
+            if app.load_error.is_none() && app.status.is_none() && !app.measures.active {
                 app.set_status("Data reloaded".into());
             }
         }

@@ -1,17 +1,16 @@
 //! Typed error surface for the `corpospec-tui` library.
 //!
-//! The TUI's fallible surface is small: terminal raw-mode toggling,
-//! alt-screen enter/leave, crossterm event polling, and ratatui rendering
-//! all surface as `std::io::Error`. A thin `TuiError` enum with a
-//! `#[from]` bridge to `io::Error` replaces the previous `anyhow::Result`.
-//! Callers in `corpospec-cli`'s binary continue to consume via `?` —
-//! `anyhow::Error`'s blanket `From<E: Error>` impl lifts `TuiError` at
-//! the binary boundary.
+//! Return a bounded diagnostic before entering the terminal for an unavailable
+//! explicit review. Never copy plan contents or company fields to stderr.
 
 use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum TuiError {
+    #[error(
+        "Measures unavailable. Check the company and --measure-plan with corpospec report measures."
+    )]
+    Measures,
     /// Terminal IO failure (raw-mode toggle, alt-screen enter/leave,
     /// ratatui draw, crossterm event poll or read).
     #[error("terminal IO error")]

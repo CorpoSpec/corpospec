@@ -1,7 +1,17 @@
 use super::{multiline, safe, widgets::section_block};
-use crate::app::App;
+use crate::{
+    app::App,
+    browser::{DataBrowserState, Row},
+};
 use ratatui::prelude::*;
 use ratatui::widgets::*;
+
+pub(super) fn field_details(b: &DataBrowserState, row: &Row, path: &str) -> String {
+    let context = b
+        .context(row)
+        .map_or_else(String::new, |s| format!("{}\n", safe(s)));
+    format!("{context}{}\n\n{}", safe(path), multiline(&row.value))
+}
 
 pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
     let b = &app.data_browser;
@@ -11,6 +21,7 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
     }
     let total = b.visible.len();
     let label = match &b.query {
+        Some(q) if total == 1 => format!(" /{q}_   1 match "),
         Some(q) => format!(" /{q}_   {total} matches "),
         None => format!(" Data  {} of {total} ", (b.cursor + 1).min(total)),
     };
@@ -70,7 +81,7 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
                     "{}{marker}{}  {}",
                     " ".repeat(padding),
                     safe(&r.key),
-                    safe(r.value.lines().next().unwrap_or_default())
+                    safe(r.preview())
                 );
                 if b.query.is_some() {
                     let context = r
@@ -95,12 +106,16 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
         super::widgets::draw_text(
             frame,
             parts[1],
-            &format!("{}\n\n{}", safe(&row.pointer), multiline(&row.value)),
+            &field_details(b, row, &row.pointer),
             b.scroll,
         );
         return;
     }
-    let mut details = vec![Line::styled(safe(&row.pointer), Style::new().yellow())];
+    let mut details = Vec::new();
+    if let Some(value) = b.context(row) {
+        details.push(Line::styled(safe(value), Style::new().cyan().bold()));
+    }
+    details.push(Line::styled(safe(&row.pointer), Style::new().yellow()));
     if row.branch {
         details.push(Line::from(format!(
             "{} entries",
@@ -132,5 +147,12 @@ pub fn draw(frame: &mut Frame, app: &App, area: Rect) {
 }
 
 pub fn path_at_cursor(app: &App) -> Option<String> {
-    app.data_browser.selected().map(|r| r.pointer.clone())
+    let b = &app.data_browser;
+    if b.links.active {
+        return b
+            .rows
+            .get(b.links.selected_field()?)
+            .map(|r| r.pointer.clone());
+    }
+    b.selected().map(|r| r.pointer.clone())
 }

@@ -361,6 +361,7 @@ pub struct App {
     pub validation: ValidationScreenState,
     pub data_browser: DataBrowserState,
     pub report: ReportScreenState,
+    pub(crate) measures: crate::measures::Review,
 
     // Status bar
     pub status: Option<(String, Instant)>,
@@ -392,8 +393,17 @@ impl App {
             validation: ValidationScreenState::default(),
             data_browser: DataBrowserState::default(),
             report: ReportScreenState::default(),
+            measures: Default::default(),
             status: None,
         }
+    }
+
+    /// Open the review when load_all reads this company. A path is never
+    /// inferred from a company, a record or the current directory.
+    pub fn with_measure_plan(mut self, path: PathBuf) -> Self {
+        self.measures.path = Some(path);
+        self.measures.active = true;
+        self
     }
 
     pub fn set_status(&mut self, msg: String) {

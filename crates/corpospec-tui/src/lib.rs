@@ -4,6 +4,7 @@ pub mod data;
 pub mod error;
 pub mod event;
 mod links;
+mod measures;
 pub mod ui;
 
 use std::io;
@@ -22,10 +23,46 @@ pub use error::{TuiError, TuiResult};
 
 type Result<T> = TuiResult<T>;
 
+/// Browse company records and optionally inspect one explicit measurement plan.
+#[derive(clap::Parser)]
+#[command(version)]
+pub struct Options {
+    /// Path to the repository root
+    #[arg(default_value = ".")]
+    root: PathBuf,
+    /// CorpoSpec directory name within the repository root
+    #[arg(long, default_value = ".corpospec")]
+    corpospec_dir: String,
+    /// Open a local JSON measurement plan on the checked company records
+    #[arg(long, value_name = "PATH")]
+    measure_plan: Option<PathBuf>,
+}
+
+impl Options {
+    pub fn run(self) -> Result<()> {
+        let mut app = App::new(self.root, self.corpospec_dir);
+        if let Some(path) = self.measure_plan {
+            app = app.with_measure_plan(path);
+        }
+        data::load_all(&mut app);
+        if app.measures.path.is_some() && app.measures.report.is_none() {
+            return Err(TuiError::Measures);
+        }
+        interactive(&mut app)
+    }
+}
+
 /// Run the interactive TUI.
 pub fn run(root: PathBuf, corpospec_dir_name: String) -> Result<()> {
-    let mut app = App::new(root, corpospec_dir_name);
-    data::load_all(&mut app);
+    Options {
+        root,
+        corpospec_dir: corpospec_dir_name,
+        measure_plan: None,
+    }
+    .run()
+}
+
+fn interactive(app: &mut App) -> Result<()> {
     struct Restore;
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -40,7 +77,7 @@ pub fn run(root: PathBuf, corpospec_dir_name: String) -> Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    run_loop(&mut terminal, &mut app)
+    run_loop(&mut terminal, app)
 }
 
 fn run_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App) -> Result<()> {

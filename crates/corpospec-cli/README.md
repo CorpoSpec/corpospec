@@ -54,6 +54,7 @@ corpospec schema paths --format json         # export ordered file path rules
 corpospec init <path> --company-id <id>
 corpospec tree <root>                        # list files by pillar
 corpospec tui <root>                         # launch interactive TUI
+corpospec tui <root> --measure-plan <path>   # inspect comparisons and follow source fields
 ```
 
 Global flag `--format {text,json,yaml}` returns machine-readable

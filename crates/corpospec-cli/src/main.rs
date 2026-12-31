@@ -211,15 +211,7 @@ enum Commands {
     },
 
     /// Interactive terminal UI
-    Tui {
-        /// Path to the repository root
-        #[arg(default_value = ".")]
-        root: PathBuf,
-
-        /// CorpoSpec directory name within the repository root
-        #[arg(long, default_value = ".corpospec")]
-        corpospec_dir: String,
-    },
+    Tui(corpospec_tui::Options),
 
     /// Initialize a new CorpoSpec repository
     Init {
@@ -503,10 +495,7 @@ fn main() -> ExitCode {
             corpospec_dir,
         } => cmd::divergence::run(&root, &corpospec_dir, format),
 
-        Commands::Tui {
-            root,
-            corpospec_dir,
-        } => corpospec_tui::run(root, corpospec_dir).map_err(Into::into),
+        Commands::Tui(options) => options.run().map_err(Into::into),
 
         Commands::ContentHash { file } => cmd::schema::hash(&file, format),
         Commands::Schema { command } => match command {
