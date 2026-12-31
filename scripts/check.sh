@@ -17,7 +17,8 @@ trap 'rm -rf "$exports"' EXIT
 # Exercise the website layout on an existing test pass. Export only company
 # directories, so a test that tries to read plans from the export will fail.
 mkdir "$exports/examples"
-for manifest in "${CORPOSPEC_EXAMPLES_ROOT:-examples}"/*/manifest.yaml; do
+companies="${CORPOSPEC_EXAMPLES_ROOT:-examples}"
+for manifest in "$companies"/*/manifest.yaml; do
   cp -R "${manifest%/*}" "$exports/examples/"
 done
 test ! -e "$exports/examples/flows"
@@ -44,19 +45,15 @@ for manifest in examples/*/manifest.yaml; do
 done
 cargo run --locked -p corpospec-report -- coverage .
 cargo build --locked --workspace --bins
-python3 scripts/check_companies.py
+# Keep the published field-usage table tied to this workspace. With a
+# separate export, independently count its fields against the same CLI too.
 python3 scripts/test_field_usage.py
 python3 scripts/check_field_usage.py --check
-python3 scripts/check_local_claims.py
-python3 scripts/check_programs.py
-python3 scripts/check_creator.py
-python3 scripts/check_continuity.py
-python3 scripts/check_retention.py
-python3 scripts/check_subscriptions.py
-python3 scripts/check_confirmations.py
-python3 scripts/check_imports.py
-python3 scripts/check_population.py
-python3 scripts/check_relay.py
-python3 scripts/check_measures.py
+if [[ -n ${CORPOSPEC_EXAMPLES_ROOT:-} ]]; then
+  python3 scripts/check_field_usage.py --examples-root "$companies"
+fi
+for suite in companies local_claims programs creator continuity retention subscriptions confirmations imports population relay measures; do
+  python3 "scripts/check_$suite.py" --examples-root "$companies"
+done
 python3 scripts/test_release.py
 python3 scripts/release.py

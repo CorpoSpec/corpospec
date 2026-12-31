@@ -46,6 +46,18 @@ cargo test --locked -p corpospec-tui --test terminal
 cargo test --locked -p corpospec-cli --test close --test transition
 ```
 
+For a full replay, set the same `CORPOSPEC_EXAMPLES_ROOT` and run
+`CI=true scripts/check.sh`. Keep all eight companies from one checkout.
+The published v0.20.0 export contains 991 registered documents. The
+development set has 993, including a survey definition and its observation.
+The survey rule must fail on an empty selection in the published export and
+match one of four ACME observations in the development set. Both sets
+check first-pass yield against Forge’s production execution.
+
+The retention replay checks the schema comment for each release and compares
+the underlying batch before applying the simulated hold. The field table
+in `PILLARS.md` tracks the workspace. The export gets a separate field count.
+
 After building the site with the same version and examples, add
 `--site-indexes ../corpospec.com/dist/agents/examples` to `check_companies.py`
 to compare source hashes, typed field paths and targets, company-specific

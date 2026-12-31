@@ -346,6 +346,13 @@ fn malformed_linked_measurements_do_not_disappear_from_coverage() {
 
 #[test]
 fn survey_measurements_cannot_bypass_the_floor_or_substitute_an_unchecked_snapshot() {
+    check_survey_privacy(&examples_root());
+    if let Some((export, true)) = exported_relations() {
+        check_survey_privacy(&export);
+    }
+}
+
+fn check_survey_privacy(root: &Path) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("company");
     for path in [
@@ -357,7 +364,7 @@ fn survey_measurements_cannot_bypass_the_floor_or_substitute_an_unchecked_snapsh
     ] {
         let dst = dir.join(path);
         fs::create_dir_all(dst.parent().unwrap()).unwrap();
-        fs::copy(companies().join("acme").join(path), dst).unwrap();
+        fs::copy(root.join("acme").join(path), dst).unwrap();
     }
     let mut company = load_company_data(&dir).unwrap();
     assert_eq!(company.entities.len(), 1);
@@ -394,7 +401,30 @@ fn survey_measurements_cannot_bypass_the_floor_or_substitute_an_unchecked_snapsh
 
 #[test]
 fn registration_links_and_survey_rates_stay_in_the_private_operating_view() {
-    let root = companies();
+    check_operating_links(&examples_root(), true);
+    if let Some((export, linked)) = exported_relations() {
+        check_operating_links(&export, linked);
+    }
+}
+
+// Keep current privacy checks active even when the export predates the links.
+fn exported_relations() -> Option<(PathBuf, bool)> {
+    let root = PathBuf::from(std::env::var_os("CORPOSPEC_EXAMPLES_ROOT")?);
+    let version = |company: &str| {
+        let manifest = load_company_data(&root.join(company)).unwrap().manifest;
+        assert_eq!(manifest.schema_version, manifest.corpospec_version);
+        manifest.corpospec_version.0
+    };
+    let release = version("acme");
+    assert_eq!(release, version("creator-acme"));
+    assert!(matches!(
+        release.as_str(),
+        "0.20.0" | env!("CARGO_PKG_VERSION")
+    ));
+    Some((root, release != "0.20.0"))
+}
+
+fn check_operating_links(root: &Path, linked: bool) {
     let acme = root.join("acme");
     let mut data = load_company_data(&acme).unwrap();
     super::separate_operating_links(&mut data);
@@ -411,31 +441,43 @@ fn registration_links_and_survey_rates_stay_in_the_private_operating_view() {
         );
     }
     let private = crate::loader::operating_records(&acme, Some("2026-01")).unwrap();
-    let observation = &private["metric-observation"][0];
-    assert_eq!(observation["value"]["units"], 7895);
-    assert!(observation.get("evidence").is_none());
+    if linked {
+        let observation = &private["metric-observation"][0];
+        assert_eq!(observation["value"]["units"], 7895);
+        assert!(observation.get("evidence").is_none());
+    } else {
+        assert!(!private.contains_key("metric-observation"));
+    }
     assert!(!private.contains_key("consolidation") && !private.contains_key("jurisdiction-de"));
+    let register = crate::loader::operating_records(&acme, Some("2025-09")).unwrap();
+    for kind in ["consolidation", "jurisdiction-de"] {
+        assert_eq!(register.contains_key(kind), linked);
+    }
+    let creator = root.join("creator-acme");
+    for (period, expected) in [("2026-04", linked), ("2026-10", true)] {
+        let records = crate::loader::operating_records(&creator, Some(period)).unwrap();
+        assert_eq!(records.contains_key("financial-model"), expected);
+    }
     if !pdf_available() {
         return;
     }
-    let links = render(&root, "acme", "data-room", "operating-records", "2025-09");
-    for marker in [
-        "Incorporation filing",
-        "legal/regulatory-filings/berlin-registration",
-        "Direct interest at inclusion",
-        "entity/ownership/eu-subsidiary",
-    ] {
-        assert!(links.contains(marker), "missing {marker}");
+    let links = render(root, "acme", "data-room", "operating-records", "2025-09");
+    for marker in ["Incorporation filing", "Direct interest at inclusion"] {
+        assert_eq!(links.contains(marker), linked, "{marker}");
     }
-    let summary = render(&root, "acme", "data-room", "operating-records", "2026-01");
-    assert!(summary.contains("78.95%"));
+    if linked {
+        assert!(links.contains("legal/regulatory-filings/berlin-registration"));
+        assert!(links.contains("entity/ownership/eu-subsidiary"));
+    }
+    let summary = render(root, "acme", "data-room", "operating-records", "2026-01");
+    assert_eq!(summary.contains("78.95%"), linked);
     assert!(
         !summary.contains("january-handoffs") && !summary.contains("Commercial and administration")
     );
-    let general = render(&root, "acme", "monthly-update", "key-metrics", "2026-01");
+    let general = render(root, "acme", "monthly-update", "key-metrics", "2026-01");
     assert!(!general.contains("78.95%") && !general.contains("Survey participation"));
     let april = render(
-        &root,
+        root,
         "creator-acme",
         "data-room",
         "operating-records",
@@ -448,6 +490,6 @@ fn registration_links_and_survey_rates_stay_in_the_private_operating_view() {
         "2640.00 USD",
         "1017.25 USD",
     ] {
-        assert!(april.contains(marker), "missing {marker}");
+        assert_eq!(april.contains(marker), linked, "{marker}");
     }
 }

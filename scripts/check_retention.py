@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 from check_companies import ROOT, require
+from example_release import CURRENT, header, manifest_version
 
 
 ACTION = "privacy/retention-actions/withdrawal-evidence"
@@ -123,7 +124,12 @@ class Review:
 def run(review):
     original = (review.source / f"{ACTION}.yaml").read_text(encoding="utf-8")
     timeline = SCENARIO.read_text(encoding="utf-8")
-    require(timeline.startswith(original) and "batch: receipt-042" in original,
+    # Only the generated schema comment changes between these releases.
+    # Keep every byte of the actual batch under comparison.
+    previous = header("retention-action", manifest_version(review.source))
+    current = header("retention-action", CURRENT)
+    require(original.startswith(previous) and timeline.startswith(current + original[len(previous):])
+            and "batch: receipt-042" in original,
             "The simulation must extend the unchanged acknowledgement batch")
     for suffix in ("placement", "release", "completion"):
         require(timeline.count(f"evidence/simulated/retention/042-{suffix}") == 1, "Missing simulation evidence")

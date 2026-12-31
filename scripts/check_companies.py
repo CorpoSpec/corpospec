@@ -20,8 +20,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from example_release import COMPANIES, is_v020
+
 ROOT = Path(__file__).resolve().parents[1]
-COMPANIES = ("acme", "creator-acme", "fieldwork", "forge", "relay", "roastery", "studio", "swim")
 PROFILES = ("founder-briefing", "monthly-update", "board-pack", "data-room")
 REVIEW_DATE = "2026-12-30"
 EXPECTED_ERRORS = {
@@ -81,8 +82,6 @@ LINK_CASES = {
         LinkCase("accounting-period", "status=hard_close", "closed_by", "person", 1, 5),
         LinkCase("contract", "type=customer-agreement", "counterparty", "customer", 3, 24),
         LinkCase("feature-flag", "kind=experiment", "decision_ref", "ab-experiment", 2, 5),
-        LinkCase("metric-observation", "calculation=survey_response_rate", "evidence", "engagement-survey",
-                 1, 4, unspecified=3),
         LinkCase("integration", "status=draft", "pipeline.mappings.target", "metric", 6, 15),
         LinkCase("brand-portfolio", "architecture_role=endorsed", "parent_brand_id", "brand-portfolio", 1, 2),
         LinkCase("integration", "status=active", "pipeline.mappings.target", "metric", 9, 15, qualifying=8),
@@ -105,6 +104,8 @@ LINK_CASES = {
         LinkCase("gdpr-processing-record", "lawful_basis=consent", "dpia_ref", "gdpr-dpia", 1, 2),
     ],
     "forge": [
+        LinkCase("metric-observation", "calculation=first_pass_yield", "evidence", "execution",
+                 1, 2, unspecified=1),
         LinkCase("supply-chain-due-diligence", "status=approved", "policy_statement_ref", "policy-doc", 1, 1),
         LinkCase("supply-chain-due-diligence", "status=filed", "policy_statement_ref", "policy-doc", 0, 1,
                  qualifying=0),
@@ -625,6 +626,16 @@ class Matrix:
                     "The field shifts and March aggregate disagree")
         return sheet["location_total"]
 
+    def link_cases(self, company):
+        yield from LINK_CASES.get(company, ())
+        if company == "acme":
+            # The published release predates the survey. An empty selection
+            # must fail there. Current examples must supply the fourth reading.
+            older = is_v020(self.examples)
+            yield LinkCase("metric-observation", "calculation=survey_response_rate",
+                           "evidence", "engagement-survey", 0 if older else 1, 3 if older else 4,
+                           unspecified=3, qualifying=0 if older else None)
+
     def pillars(self, scope):
         rule = {
             "acme": "journal=coa",
@@ -639,7 +650,7 @@ class Matrix:
         # Batch by company and expected exit. Include the same unconditional
         # requirement in both runs so an unmet condition must block the review.
         for blocked in (False, True):
-            cases = [case for case in LINK_CASES.get(self.context, ()) if (case.qualifying is not None) == blocked]
+            cases = [case for case in self.link_cases(self.context) if (case.qualifying is not None) == blocked]
             if blocked and not cases:
                 break
             checks = [pair for case in cases for pair in case.rules()]
@@ -803,7 +814,7 @@ class Matrix:
         html = self.temp / "combined.html"
         combined = self.cli("report", "fields", *scope, "--html", html)
         covered = {combined["roots"][case.source]["pillar"] for name in companies
-                   for case in LINK_CASES.get(name, ()) if case.qualifying is None}
+                   for case in self.link_cases(name) if case.qualifying is None}
         require(len(covered) == 15, "Exercise conditional links from each source pillar")
         require(combined["directories"] == len(COMPANIES) and explorer(html)[1] == combined
                 and combined["usage"]["fields"] == registry["fields"]

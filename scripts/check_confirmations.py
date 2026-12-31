@@ -15,7 +15,8 @@ import subprocess
 import tempfile
 
 from check_companies import Matrix, ROOT, explorer, require
-from check_subscriptions import invoke
+from check_subscriptions import CUSTOMERS, READING, invoke
+from example_release import is_v020
 
 FLOWS = ROOT / "examples/flows"
 CASES = {
@@ -69,7 +70,7 @@ def independent(root, ids, policy):
                 **{k: policy[k] for k in ("book", "start", "end")})
 
 
-def sample(matrix, company):
+def sample(matrix, company, v020):
     matrix.context = company
     root = matrix.examples / company
     when, count = CASES[company]
@@ -78,14 +79,16 @@ def sample(matrix, company):
     ids = ([AREA] if company == "fieldwork" else
            sorted(str(p.relative_to(root).with_suffix("")) for p in (root / "metrics/observations").glob("*.yaml")))
     if company == "acme":
-        # Derive the signed population from the service periods. A separate
-        # workforce reading belongs to neither the service nor the trust window.
+        # Both releases sign the same three service readings. Only v0.21
+        # includes a workforce reading outside the service and trust windows.
         paths = sorted(str(p.relative_to(root).with_suffix(""))
                        for p in (root / "commercial/subscriptions").glob("*.yaml"))
         subscriptions = load(root, paths)
         usage = sorted(period["observation"] for sub in subscriptions.values() for period in sub["periods"])
-        require(sorted([*usage, SURVEY]) == ids, "Review the split between service and survey observations")
-        ids = usage
+        service = sorted(f"{READING}{customer}-march" for customer in CUSTOMERS)
+        require(usage == service and ids == (service if v020 else sorted([*service, SURVEY])),
+                "Review the split between service and survey observations")
+        ids = service
     require(len(ids) == count, "Review a changed inventory")
     select = [arg for key in ids for arg in ("--record", key)]
     if company == "fieldwork":
@@ -183,7 +186,7 @@ def adverse(matrix):
     require(not invoke(matrix, *CLI, ".", "--corpospec-dir", matrix.examples / "acme",
                        "--record", SURVEY, "--as-of", "2026-04-01", "--policy", controls / "policy.json",
                        "--evidence", controls / "evidence.json", "--check", status=1),
-            "March subscription confirmations cannot cover a January survey")
+            "March subscription confirmations cannot cover a missing or unrelated survey")
     for customer, old, new in [("havel-druck", 64, 19), ("mur-atelier", 19, 64)]:
         path = root / "metrics/observations" / f"{customer}-march.yaml"
         path.write_text(path.read_text().replace(f"units: {old}", f"units: {new}"))
@@ -209,7 +212,8 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="corpospec-confirmations-") as directory:
         matrix = Matrix(args.bin_dir.resolve(), args.examples_root.resolve(), Path(directory).resolve())
-        readings = sum(sample(matrix, name) for name in CASES)
+        v020 = is_v020(matrix.examples)
+        readings = sum(sample(matrix, name, v020) for name in CASES)
         baseline = matrix.commands
         adverse(matrix)
         print(json.dumps(dict(commands=matrix.commands, signed_readings=readings,
