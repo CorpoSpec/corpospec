@@ -83,6 +83,30 @@ fn inspect<'a>(keys: &Keys<'a>, claims: &mut Claims<'a>, sub: &Subscription) -> 
     }
     need(!sub.events.is_empty(), "record at least one decision")?;
     let history = History::replay(keys, sub, NaiveDate::MAX, NaiveDate::MAX)?;
+    // A customer snapshot cannot date each status change. Bound paid access
+    // only by explicit dates, with the last day inclusive for a closed account.
+    let onboarded = date(text(account, "onboarded_at")?)?;
+    let closed = matches!(
+        text(account, "status")?,
+        "churned" | "terminated" | "archived"
+    );
+    let last = account["churned_at"]
+        .as_str()
+        .filter(|_| closed)
+        .map(date)
+        .transpose()?;
+    for segment in history.active.iter().filter(|s| s.start < s.stop) {
+        need(
+            segment.start >= onboarded,
+            "paid service predates customer onboarding",
+        )?;
+        if let Some(last) = last {
+            need(
+                segment.stop.pred_opt().is_some_and(|day| day <= last),
+                "paid service extends beyond customer churn",
+            )?;
+        }
+    }
     let begins = date(text(contract, "effective_date")?)?;
     let ends = fixed_end(contract)?;
     if matches!(text(contract, "status")?, "expired" | "terminated") && ends.is_none() {

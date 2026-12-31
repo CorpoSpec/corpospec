@@ -271,7 +271,16 @@ def counterexamples(matrix, docs):
     late["events"][0]["trial_until"] = "2026-02-28"
     other = SUB + "duplicate"
     receipt = docs["integrations/runs/havel-druck-march"]
+    customer = docs[sub["customer"]]
+    charge = docs[invoice]["lines"][0]
+    credit = dict(docs[invoice], id=INVOICE + "havel-offset", invoice_number="AC-C26-004",
+                  lines=[charge, dict(charge, quantity=-2, total_net=-2000)], total_net=-1000,
+                  total_gross=-1000, payments=[], status="issued", journal_entries=[])
     cases = {
+        "positive line on a credit": ("non-credit", with_period(invoice=credit["id"]), credit),
+        "late onboarding": ("customer onboarding", dict(customer, onboarded_at=MAY)),
+        "paid access after closure": ("customer churn", dict(customer, status="churned",
+                                                             churned_at="2026-03-20")),
         "customer agreement": ("customer agreement", dict(sub, customer="commercial/customers/sihl-form")),
         "foreign plan": ("subscription entity", dict(docs[PLAN], entity=SUBSIDIARY)),
         "new list price": ("list price", dict(docs[PLAN], base_price_per_period=1050)),

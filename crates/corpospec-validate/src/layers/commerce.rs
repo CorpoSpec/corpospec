@@ -9,6 +9,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const NANO: i128 = 1_000_000_000;
 
+/// A credit can carry ordinary issued status and include positive lines.
+/// Zero faces are permitted (discounts or free places). Only compare signs.
+pub(super) fn issued_non_credit(invoice: &Value) -> bool {
+    matches!(
+        invoice["status"].as_str(),
+        Some("issued" | "partially_paid" | "paid" | "overdue" | "written_off")
+    ) && ["total_net", "total_gross"]
+        .into_iter()
+        .all(|field| invoice[field].as_f64().is_some_and(|n| n >= 0.0))
+}
+
 fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }

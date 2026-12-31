@@ -130,7 +130,7 @@ fn recognition_source(
                     customer,
                 )
                 && date(text(invoice, "issued_at")?)? <= filed
-                && !matches!(text(invoice, "status")?, "draft" | "credit_noted")
+                && super::super::commerce::issued_non_credit(invoice)
                 && period.invoice.as_ref().is_none_or(|key| {
                     target(keys, &key.0, "invoice-issued").is_ok_and(|v| std::ptr::eq(v, invoice))
                 })
@@ -240,12 +240,12 @@ pub(super) fn validate_period<'a>(
                 target(keys, &sub.customer.0, "customer")?,
             ) && target(keys, text(bill, "entity")?, "entity")?["id"] == sub.entity.0
                 && date(text(bill, "issued_at")?)? <= filed
-                && !matches!(text(bill, "status")?, "draft" | "credit_noted")
+                && super::super::commerce::issued_non_credit(bill)
                 && std::ptr::eq(
                     target(keys, text(line, "product")?, "product")?,
                     target(keys, &sub.product.0, "product")?,
                 ),
-            "invoice evidence must belong to this customer, product and entity and already be issued",
+            "invoice evidence must belong to this customer, product and entity and be an issued non-credit invoice",
         )?;
         need(
             seg.covers_cycle(start, end)

@@ -328,3 +328,43 @@ fn a_sales_delivery_can_only_corroborate_its_own_customer_and_product() {
     f.get_mut(order).unwrap()["side"] = json!("buy");
     rejects(&f, "support activity");
 }
+
+#[test]
+fn keep_earlier_trials_and_reactivations_out_of_paid_account_bounds() {
+    let path = "commercial/customers/havel-druck.yaml";
+    let mut f = files();
+    f.get_mut(path).unwrap()["churned_at"] = json!("2026-03-20");
+    replay(&f, "2026-03-31", "2026-04-01").unwrap();
+    for state in ["churned", "archived", "terminated"] {
+        f.get_mut(path).unwrap()["status"] = json!(state);
+        rejects(&f, "customer churn");
+    }
+    f.get_mut(path).unwrap()["churned_at"] = json!("2026-04-30");
+    replay(&f, "2026-03-31", "2026-04-01").unwrap();
+    f.get_mut(path).unwrap()["onboarded_at"] = json!("2026-03-02");
+    rejects(&f, "customer onboarding");
+}
+
+#[test]
+fn a_positive_line_on_a_credit_cannot_support_billing_or_recognition() {
+    let mut f = files();
+    let invoice = f.get_mut(INVOICE).unwrap();
+    invoice["status"] = json!("issued");
+    let mut offset = invoice["lines"][0].clone();
+    offset["quantity"] = json!(-2);
+    offset["total_net"] = json!(-2000);
+    invoice["lines"].as_array_mut().unwrap().push(offset);
+    invoice["total_net"] = json!(-1000);
+    invoice["total_gross"] = json!(-1000);
+    invoice["payments"] = json!([]);
+    rejects(&f, "non-credit");
+    for name in [MUR, SIHL] {
+        f.get_mut(name).unwrap()["periods"][0]["recognition"] = Value::Null;
+    }
+    let period = &mut f.get_mut(SUB).unwrap()["periods"][0];
+    period["invoice"] = Value::Null;
+    period["invoice_line"] = Value::Null;
+    f.get_mut("financials/accruals/berlin-pilot.yaml").unwrap()["source_document"] =
+        json!("financials/subledger/invoices-issued/havel-druck-march");
+    rejects(&f, "recognition source");
+}

@@ -53,6 +53,10 @@ can support recurring access. Name a metric if collecting readings.
   Each term ends before `renew_on`. Access expires automatically without
   a further decision. Renewal must start at that boundary. A pause can
   immediately follow renewal on the same day. Otherwise days must differ.
+- Paid days cannot precede customer onboarding. A free trial or prepayment
+  can precede it. For a churned, terminated or archived customer, an explicit
+  churn date is the latest possible service day. An active or paused record
+  can reflect later reactivation. A snapshot cannot date those transitions.
 - A pause suspends service and fees. Resume restores the retained rate
   without extending expiry. Cancellation and termination end access
   immediately. A later purchase requires its own agreement record.
@@ -83,6 +87,8 @@ starts before the window, count only the days inside the window.
    the authenticity nor the numeric accuracy of incoming values.
 2. Select the issued invoice and one-based line number. Match its entity,
    customer, product, currency, quantity, unit rate and net amount.
+   A credit cannot support billing or serve as the invoice named by a
+   recognition schedule, even if it includes a positive line.
    The period must cover a full billing cycle anchored on the term start
    or resumption. A pause or amendment can leave a partial period requiring
    separate review. An invoice can be prepaid or issued later, no later
