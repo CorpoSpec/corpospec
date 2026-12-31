@@ -234,3 +234,95 @@ fn group_evidence_is_not_interchangeable_between_entities() {
     assert_eq!(rule["entity_scoped"], true);
     assert!(!held.to_string().contains("acme-corp"));
 }
+
+#[test]
+fn link_requirements_count_every_source_once_and_preserve_direction() {
+    let dir = sample();
+    let run = |rules: &[&str], ok: bool| {
+        let mut cmd = cli(&dir);
+        for rule in rules {
+            cmd.args(["--require-link", rule]);
+        }
+        let result = cmd.assert().code(if ok { 0 } else { 1 });
+        let data: Value = serde_json::from_slice(&result.get_output().stdout).unwrap();
+        assert_eq!(data["requirements_met"], ok);
+        assert!(!data.to_string().contains("cedar-bend"));
+        data["connections"].clone()
+    };
+    let g = run(
+        &["stock-movement=location", "customer-return=trade-order"],
+        true,
+    );
+    assert_eq!(g["all"]["records"], 78);
+    assert_eq!(g["all"]["components"], 1);
+    assert_eq!(g["without_entity"]["components"], 3);
+    assert_eq!(g["without_directory"]["components"], 6);
+    assert_eq!(g["without_directory"]["isolated"], 3);
+    assert_eq!(g["types"]["entity"]["isolated_without_entity"], Value::Null);
+    assert_eq!(g["requirements"][0]["source"], "customer-return");
+    assert_eq!(g["requirements"][0]["qualifying"], 1);
+    let backwards = run(&["trade-order=customer-return"], false);
+    assert_eq!(backwards["requirements"][0]["qualifying"], 0);
+    let mixed = run(
+        &[
+            "bank-transaction=invoice-issued",
+            "customer-return=trade-order",
+        ],
+        false,
+    );
+    assert_eq!(mixed["requirements"][0]["qualifying"], 1);
+    assert!(mixed["requirements"][0]["records"].as_u64().unwrap() > 1);
+    assert_eq!(mixed["requirements"][1]["passed"], true);
+    let absent = run(&["video=channel"], false);
+    assert_eq!(absent["requirements"][0]["records"], 0);
+}
+
+#[test]
+fn link_rule_errors_keep_user_supplied_names_out_of_the_report() {
+    let dir = sample();
+    for rule in [
+        "PRIVATE_VALUE=customer",
+        "role=PRIVATE_VALUE",
+        "person",
+        "manifest=entity",
+        "company-model=role",
+        "person=role=entity",
+    ] {
+        let path = dir.path().join("invalid.html");
+        let failure = cli(&dir)
+            .args(["--require-link", rule, "--html"])
+            .arg(&path)
+            .assert()
+            .failure();
+        assert!(failure.get_output().stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&failure.get_output().stderr).contains("PRIVATE_VALUE"));
+        assert!(!path.exists());
+    }
+    cli(&dir)
+        .args([
+            "--require-link",
+            "person=role",
+            "--require-link",
+            "person=role",
+        ])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn unavailable_graph_cannot_confirm_a_requirement() {
+    let dir = sample();
+    fs::write(
+        dir.path()
+            .join(".corpospec/operations/returns/cedar-bend.yaml"),
+        "not: a return\n",
+    )
+    .unwrap();
+    let outcome = cli(&dir)
+        .args(["--require-link", "stock-movement=location"])
+        .assert()
+        .code(1);
+    let data: Value = serde_json::from_slice(&outcome.get_output().stdout).unwrap();
+    assert_eq!(data["connections"], Value::Null);
+    assert_eq!(data["requirements_met"], false);
+}

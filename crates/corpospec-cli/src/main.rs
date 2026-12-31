@@ -284,6 +284,9 @@ enum ReportCommand {
         root: PathBuf,
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: String,
+        /// Require every SOURCE record to link directly to a TARGET (repeatable, implies --check)
+        #[arg(long, value_name = "SOURCE=TARGET")]
+        require_link: Vec<String>,
         /// Require a valid operating model and all specified minima
         #[arg(long)]
         check: bool,
@@ -430,10 +433,18 @@ fn main() -> ExitCode {
             ReportCommand::Readiness(options) => cmd::report::readiness(&options, format),
             ReportCommand::Pillars {
                 root,
+                require_link,
                 corpospec_dir,
                 check,
                 html,
-            } => cmd::report::pillars(&root, &corpospec_dir, check, html.as_deref(), format),
+            } => cmd::report::pillars(
+                &root,
+                &corpospec_dir,
+                &require_link,
+                check,
+                html.as_deref(),
+                format,
+            ),
             ReportCommand::Fields {
                 root,
                 corpospec_dir,

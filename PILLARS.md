@@ -103,6 +103,67 @@ retention reports follow that policy. Run `corpospec report links --check`
 to block on it. Supersession links, wrong types and ambiguous identities
 remain errors. No report infers an identity from a decision number.
 
+## Which connections survive a change in scope?
+
+A contract and an invoice can both name the company without identifying
+one another. The pillar review counts direct references between registered
+business records. It leaves out the manifest and the operating model. The
+offline view lets you select a source pillar and inspect the types of records
+that reach a destination pillar. The three views remove records and their
+links only for this analysis. No files change.
+
+```sh
+corpospec report pillars . --corpospec-dir examples/forge \
+  --require-link customer-return=trade-order --html supply.html
+corpospec-report pillars . --corpospec-dir examples/swim \
+  --require-link training-completion=training-module --json
+```
+
+Each `--require-link SOURCE=TARGET` uses registered schema names. It implies
+`--check`, so the operating model and validation must pass too. At least one
+source must exist. **Every** record of that source type must name another
+local record of the target type in a declared reference field. A self-reference,
+an untyped file, an evidence pointer or a path through an intermediary cannot
+satisfy this rule. Several fields pointing to the same target count as one
+ordered record pair. Two targets named by one source still qualify one source.
+Repeat this option for up to 128 distinct requirements.
+
+Try reversing the first rule to `trade-order=customer-return`. Forge's order
+does not directly name the return. The existing 21 record requirements pass
+and the additional directional test fails. The report prints before returning
+status 1. This is a deliberate test. A company should only require a relation
+when it applies to every source of that type. A customer payment rule applied
+to a mixed account of purchases and sales would be too broad.
+
+A link requirement also needs a complete reference audit. Broken links
+anywhere in the checkout, including a historical citation, keep the gate
+open. With no link requirements, the previous scope test is unchanged. An
+unavailable graph is reported separately. Run `report links` privately to
+identify individual files or diagnose a conflict.
+
+| Company | Business records | All groups | Groups without entities | Groups without entities, people or roles | Isolated in the last view |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ACME | 452 | 3 | 31 | 71 | 42 |
+| Creator ACME | 75 | 1 | 2 | 6 | 4 |
+| Fieldwork | 59 | 1 | 2 | 8 | 6 |
+| Forge | 78 | 1 | 3 | 6 | 3 |
+| Relay | 62 | 1 | 1 | 5 | 4 |
+| Roastery | 137 | 1 | 3 | 6 | 3 |
+| Studio | 47 | 1 | 2 | 8 | 5 |
+| Swim | 65 | 2 | 2 | 7 | 4 |
+
+A group is a connected component when walking links in either direction.
+An isolated record forms a group of one. Across the eight checkouts the
+975 business records have 2,628 ordered pairs and 2,868 indexed references.
+After excluding entity, person and role records, 71 remaining records have
+no neighbours. This can be legitimate. For instance, an appointment may
+depend on an individual. Review the intended relationship before adding a
+reference. A connection alone cannot establish performance or payment.
+
+The review returns only aggregate counts, registered type names and the
+approved model's canonical field names. Counts can still identify people in
+a small group. Keep the output private.
+
 ## What connects the pillars?
 
 [Recurring service](crates/corpospec-report/SUBSCRIPTIONS.md) connects

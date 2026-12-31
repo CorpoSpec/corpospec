@@ -3,6 +3,18 @@
 Unified `corpospec` CLI for the [CorpoSpec](https://corpospec.com)
 Company as Code standard.
 
+## Check direct links across pillars
+
+```sh
+corpospec report pillars . --corpospec-dir examples/forge \
+  --require-link customer-return=trade-order --html supply.html
+```
+
+Use a new private filename. Each requested pair implies `--check` and
+requires all source records to name a target directly. The graph compares
+the whole checkout with views that exclude entities, people and roles.
+See [how to read the counts](../../PILLARS.md#which-connections-survive-a-change-in-scope).
+
 ## Subcommands
 
 ```

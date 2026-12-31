@@ -153,6 +153,9 @@ enum CliCommand {
         root: PathBuf,
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: String,
+        /// Require every SOURCE record to link directly to a TARGET (repeatable, implies --check)
+        #[arg(long, value_name = "SOURCE=TARGET")]
+        require_link: Vec<String>,
         /// Require a valid operating model and all specified minima
         #[arg(long)]
         check: bool,
@@ -465,26 +468,28 @@ fn main() -> ExitCode {
         }),
         Some(CliCommand::Pillars {
             root,
+            require_link,
             corpospec_dir,
             check,
             html,
             json,
         }) => {
-            corpospec_report::pillars::Assessment::load(&root, &corpospec_dir).and_then(|audit| {
-                if let Some(path) = html {
-                    audit.write_html(&path)?;
-                }
-                if json {
-                    serde_json::to_writer_pretty(std::io::stdout().lock(), &audit)?;
-                    println!();
-                } else {
-                    print!("{}", audit.text());
-                }
-                if check {
-                    audit.enforce()?;
-                }
-                Ok(())
-            })
+            corpospec_report::pillars::Assessment::with_links(&root, &corpospec_dir, &require_link)
+                .and_then(|audit| {
+                    if let Some(path) = html {
+                        audit.write_html(&path)?;
+                    }
+                    if json {
+                        serde_json::to_writer_pretty(std::io::stdout().lock(), &audit)?;
+                        println!();
+                    } else {
+                        print!("{}", audit.text());
+                    }
+                    if check || !require_link.is_empty() {
+                        audit.enforce()?;
+                    }
+                    Ok(())
+                })
         }
         Some(CliCommand::Generate {
             root,

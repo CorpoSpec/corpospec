@@ -95,11 +95,12 @@ pub fn fields(
 pub fn pillars(
     root: &Path,
     dir: &str,
+    rules: &[String],
     check: bool,
     html: Option<&Path>,
     format: OutputFormat,
 ) -> Result<()> {
-    let audit = corpospec_report::pillars::Assessment::load(root, dir)?;
+    let audit = corpospec_report::pillars::Assessment::with_links(root, dir, rules)?;
     if let Some(path) = html {
         audit.write_html(path)?;
     }
@@ -107,7 +108,7 @@ pub fn pillars(
         OutputFormat::Text => crate::output::text(|out| out.write_all(audit.text().as_bytes()))?,
         _ => crate::output::render(&audit, format)?,
     }
-    if check {
+    if check || !rules.is_empty() {
         audit.enforce()?;
     }
     Ok(())

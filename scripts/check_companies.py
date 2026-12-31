@@ -222,13 +222,48 @@ class Matrix:
             require(all(f["treatment"] == "withhold" for f in entries[slug]["fields"]),
                     f"Counts only for restricted records of type {slug}")
 
-    def connections(self, scope, records):
+    def check_network(self, paths, links, connections):
+        # Reconstruct each projection independently from the individual files.
+        # Typed links stay directed, but components are weakly connected.
+        remove = {"manifest", "company-model"}
+        for label, extra in (("all", ()), ("without_entity", ("entity",)),
+                             ("without_directory", ("entity", "person", "role"))):
+            active = {path: slug for path, slug in paths.items() if slug not in remove.union(extra)}
+            graph = {path: set() for path in active}
+            kinds = set()
+            pairs = fields = 0
+            for link in links:
+                a, b = link["source"], link["target"]
+                if a in active and b in active:
+                    graph[a].add(b)
+                    graph[b].add(a)
+                    pairs += 1
+                    fields += len(link["fields"])
+                    kinds.add((active[a], active[b]))
+            unseen = set(active)
+            sizes = []
+            while unseen:
+                frontier = {unseen.pop()}
+                size = 0
+                while frontier:
+                    size += len(frontier)
+                    frontier = {n for k in frontier for n in graph[k]} & unseen
+                    unseen.difference_update(frontier)
+                sizes.append(size)
+            require(connections[label] == {
+                "records": len(active), "types": len(set(active.values())), "pairs": pairs,
+                "type_pairs": len(kinds), "fields": fields, "components": len(sizes),
+                "largest": max(sizes, default=0), "isolated": sizes.count(1),
+            }, f"Unexpected pillar network for {label}")
+
+    def connections(self, scope, records, network):
         target = self.temp / f"{self.context}-links.html"
         trace = self.cli("report", "links", *scope, "--html", target, "--require-connected")
         other = json.loads(self.run("corpospec-report", "links", *scope, "--json", "--require-connected"))
         require(trace == other == explorer(target), "The two CLIs and offline links differ")
         paths = {r["path"]: r["schema"] for r in trace["records"]}
         require(len(paths) == records == len(trace["records"]) and not trace["broken"], "Links exclude a record or are broken")
+        self.check_network(paths, trace["links"], network)
         fields = {(link["source"], field, link["target"])
                   for link in trace["links"] for field in link["fields"]}
         require(len(fields) == trace["typed_fields"] > 0
@@ -465,9 +500,24 @@ class Matrix:
         scope = self.scope(name)
         insights = self.validate(*scope)
         tree = self.cli("tree", *scope)
-        pillars = self.cli("report", "pillars", *scope)
-        audit = json.loads(self.run("corpospec-report", "pillars", *scope, "--json"))
-        require(audit == pillars and len(audit["pillars"]) == 15
+        rule = {
+            "acme": "journal=coa",
+            "creator-acme": "video=channel",
+            "fieldwork": "impact-observation=sustainability-disclosure",
+            "forge": "customer-return=trade-order",
+            "relay": "metric-observation=invoice-issued",
+            "roastery": "stock-movement=item-revision",
+            "studio": "bank-transaction=bank-account",
+            "swim": "training-completion=training-module",
+        }[self.context]
+        flags = [*scope, "--require-link", rule]
+        graph = self.temp / f"{self.context}-pillars.html"
+        pillars = self.cli("report", "pillars", *flags, "--html", graph)
+        audit = json.loads(self.run("corpospec-report", "pillars", *flags, "--json"))
+        claim, = audit["connections"]["requirements"]
+        require(claim["passed"] and claim["records"] == claim["qualifying"] > 0
+                and f'{claim["source"]}={claim["target"]}' == rule, "Direct coverage does not match the policy")
+        require(audit == pillars == explorer(graph) and len(audit["pillars"]) == 15
                 and audit["validation_errors"] == audit["invalid_records"] == 0
                 and audit["model_present"] and audit["requirements_met"] is True
                 and all(p["mode"] and set(p["gaps"]) <= {"planned"} for p in audit["pillars"].values()),
@@ -557,7 +607,7 @@ class Matrix:
         self.render(scope)
         return {
             "files": tree["files_total"], "records": fields["records"],
-            "connections": self.connections(scope, fields["records"]),
+            "connections": self.connections(scope, fields["records"], audit["connections"]),
             "stock_positions": self.stock(scope),
             "training": self.training(scope),
             "delivered_sessions": self.sessions(scope),

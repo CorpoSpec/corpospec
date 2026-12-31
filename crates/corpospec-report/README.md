@@ -136,6 +136,13 @@ corpospec-report disclosure . --corpospec-dir examples/fieldwork --as-of 2026-04
 
 ## Review the operating model
 
+Use `corpospec-report pillars . --corpospec-dir examples/forge --require-link customer-return=trade-order --html supply.html`
+to require an original order on every customer return. A direct requirement
+also checks the chosen model and the complete reference audit. Explore
+connections by source and destination pillar. Exclude shared entity, person
+or role records to see where two processes depend on a common directory.
+Read the [examples and limits](../../PILLARS.md#which-connections-survive-a-change-in-scope).
+
 [Measure plans](MEASURES.md) trace business outcomes through dated evidence,
 assumptions and exact calculations. For example, check a restoration target
 against the measured area and the cost of the work.
