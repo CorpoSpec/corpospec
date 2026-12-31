@@ -8,6 +8,7 @@ does not certify any company's financial position, readiness or controls.
 """
 
 import argparse
+import csv
 import hashlib
 from fractions import Fraction
 import json
@@ -221,6 +222,30 @@ class Matrix:
         for slug in ["person", "gdpr-subject-request", "consent-record", "payslip", "whistleblower-report"]:
             require(all(f["treatment"] == "withhold" for f in entries[slug]["fields"]),
                     f"Counts only for restricted records of type {slug}")
+
+    def local_records(self, name, sources, fields):
+        # The table describes this public corpus only. No local value enters
+        # validation or typed totals because an alternative is listed here.
+        prefix = f"examples/{name}/"
+        local = {prefix + s["file"] for s in sources if s["status"] == "unmapped"}
+        if name != "acme":
+            require(not local, "Review newly unregistered example files")
+            return
+        registered = {prefix + s["file"]: s["schema"] for s in sources if s["status"] == "valid"}
+        with (ROOT / "LOCAL-RECORDS.tsv").open(encoding="utf-8", newline="") as src:
+            rows = list(csv.DictReader(src, delimiter="\t"))
+        require([r["path"] for r in rows] == sorted(local),
+                "Each unregistered example needs one review in LOCAL-RECORDS.tsv")
+        for r in rows:
+            slugs = r["related_roots"].split(",")
+            examples = r["related_paths"].split(",") if r["related_paths"] else []
+            require(set(slugs) <= fields["roots"].keys() and len(set(slugs)) == len(slugs)
+                    and r["pillar"] == fields["roots"][slugs[0]]["pillar"]
+                    and r["group"] and r["reason"].strip() and None not in r
+                    and r["disposition"] in {"reconcile", "reuse", "verify", "split", "retain"}
+                    and len(examples) == len(set(examples))
+                    and all(registered.get(file) in slugs for file in examples),
+                    "Recheck the population, candidate types and citations in LOCAL-RECORDS.tsv")
 
     def check_network(self, paths, links, connections):
         # Reconstruct each projection independently from the individual files.
@@ -551,6 +576,7 @@ class Matrix:
                 "Field inventories differ or contain invalid records")
         self.register(scope, fields)
         sources = self.cli("report", "fields", *scope, "--sources")
+        self.local_records(name, sources, fields)
         require(tree["files_total"] == len(sources) == fields["records"] + fields["unmapped"],
                 "Tree, source and field counts differ")
         html = self.temp / f"{name}.html"

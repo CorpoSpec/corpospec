@@ -38,6 +38,9 @@ done
 cargo run --locked -p corpospec-report -- coverage .
 cargo build --locked --workspace --bins
 python3 scripts/check_companies.py
+python3 scripts/test_field_usage.py
+python3 scripts/check_field_usage.py --check
+python3 scripts/check_local_claims.py
 python3 scripts/check_programs.py
 python3 scripts/check_creator.py
 python3 scripts/check_continuity.py

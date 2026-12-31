@@ -76,6 +76,71 @@ Read the [capitalization reconciliation](crates/corpospec-bridge/CAPITALIZATION.
 before moving the investor records. The separate [program inputs](examples/flows)
 do not count as company evidence.
 
+## Which scenarios are missing?
+
+Run `python3 scripts/check_field_usage.py --check` after building the CLI.
+It compares every field count with an independent read of the example files.
+Append `--sites` to see the object alternatives selected in the data.
+
+| Key in the schema | No applicable parent or variant | Omitted on an applicable object | Present but empty | Unused |
+| --- | ---: | ---: | ---: | ---: |
+| Always required | 0 | 0 | 2 | 2 |
+| Required in context | 229 | 0 | 0 | 229 |
+| Optional | 342 | 541 | 40 | 923 |
+| Total | 571 | 541 | 42 | 1,154 |
+
+For example, the investor update includes `key_hires` and `key_departures`
+as empty lists. Both keys are required. No company must invent a departure
+to fill a field. Of 317 typed extension paths, 284 are unused.
+
+The examples select 26 of 87 object variants across 15 sites, including
+both forms of a metric snapshot. A remote job posting exercises one of two
+location choices. An on-site opening needs a different example. The same
+market unit choices recur on three size estimates. Across 565 fields with
+enumerated values, 950 of 3,650 field-specific choices appear. The figures
+overlap because variant selectors can also be enumerated values.
+
+For a new scenario, start with a missing business outcome. For example,
+what should a reviewer see if a source import stops halfway through and
+a retry sends some rows twice? Record which inputs arrived and verify
+the combined result before changing coverage expectations.
+
+## Resolve company-specific records before migrating them
+
+The [local record review](LOCAL-RECORDS.tsv) lists all 38 ACME files
+outside the development registry. Each row gives the source path, its
+subject area, the first pillar to review, related record types, an action,
+existing records a reviewer can compare and the reason for the action. A citation in this table does not add a link to the business graph.
+
+| Action | Files | Example |
+| --- | ---: | --- |
+| Reconcile | 15 | The Starter plan gives a per-workspace price. Monetization gives a per-seat price. Check which offer, currency, customer group and dates each describes. |
+| Verify | 14 | The January and February payroll runs have line totals. Identify the corresponding approval before marking a batch paid. |
+| Split | 4 | A single leave policy is used by three ledgers. Sick and parental leave would lose their meaning under a vacation-only mapping. |
+| Reuse | 3 | March payroll already has a batch. Recording both representations as paid would double the expense. |
+| Retain | 2 | Preserve the board pack as context for proposals. Keep the restricted asset register private without inventing formal filing dates. |
+
+Run `corpospec report fields . --corpospec-dir examples/acme --sources`
+to distinguish unregistered documents from unused fields on a registered
+record. The company matrix checks every local path and the types of its
+75 registered citations. The three advisor files have no confirmed
+registered counterparts. A name match or monthly price cannot authorize
+a payment, equity grant or assignment.
+
+Run `python3 scripts/check_local_claims.py` for 20 comparisons of the
+example's payroll, investor updates, pricing, equity and course records.
+Ten agree. Four have discrepancies, including a 35,714-share shortfall
+within the local register. Six need additional context, such as whether
+the 20 minutes beyond the listed lessons are scheduled practice time.
+The check fails when a comparison changes, including when someone corrects
+a discrepancy. Review the affected facts and update the baseline together.
+A pass confirms that the results are reproducible.
+
+For other companies, start with the same inventory and record the reason
+for each mapping decision. Keep sensitive source materials outside shared
+reports. Recheck IDs, dated counts and existing ledger entries before making
+a second representation authoritative.
+
 ## Can a reviewer follow the relationships?
 
 Run `corpospec report links . --corpospec-dir examples/forge --html forge.html`.
@@ -126,15 +191,23 @@ local record of the target type in a declared reference field. A self-reference,
 an untyped file, an evidence pointer or a path through an intermediary cannot
 satisfy this rule. Several fields pointing to the same target count as one
 ordered record pair. Two targets named by one source still qualify one source.
-Repeat this option for up to 128 distinct requirements.
+Repeat this option for up to 128 distinct requirements. This is a
+company-wide test. Multiple sources can share one target and references
+can cross entities. For example, five journals may use one chart of
+accounts. Apply the operating model's exact entity ID check separately
+when records must belong to a particular issuer. When link rules are
+in force, even a broken historical citation elsewhere blocks the review.
 
 To require an offer on **each** order line, use
 `--require-link trade-order.lines.offer=offer`. Use the canonical field
 from `report fields` without a list index. Both orders and all three lines
 must qualify at Forge. An empty list, an absent optional field or a
 different field that happens to refer to the same target fails the rule.
-The review matches the actual indexed field on each link. It stops after
-two million traversal steps and cannot pass on a partial result.
+The review matches the actual indexed field on each link. A list of
+mixed roles and people cannot satisfy a rule that requires only roles.
+A value that looks like a path in an ordinary string field cannot qualify.
+The review stops after two million traversal steps and cannot pass on a
+partial result.
 
 Try reversing the first rule to `trade-order=customer-return`. Forge's order
 does not directly name the return. The existing 21 record requirements pass
