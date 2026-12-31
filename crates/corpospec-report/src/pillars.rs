@@ -239,6 +239,9 @@ impl Assessment {
                 graph.broken
             )
             .unwrap();
+            if !graph.requirements.is_empty() {
+                text.push_str("Link rules cover the whole company. Sources can share a target or refer to another entity. Any broken reference blocks this review.\n");
+            }
             for rule in &graph.requirements {
                 writeln!(
                     text,
@@ -327,7 +330,7 @@ code{font-size:.9rem}footer{color:#39565b}
 #destinations button[aria-pressed=true]{border-color:#126d60;background:#e6f4ee;font-weight:650}
 .track,.track span{display:block;background:#e1e9e6;height:.65rem}
 .track span{background:#20766d}
-#rules p{display:flex;flex-wrap:wrap;column-gap:.6rem;align-items:center}
+#rules{margin-top:1rem}#rules p:has(code){display:flex;flex-wrap:wrap;column-gap:.6rem;align-items:center}
 #routes article{border:0;border-bottom:1px solid #dce4df;padding:.7rem 0;border-radius:0}
 #routes code{font-size:.94rem;font-weight:600}
 #routes p,.partial{font-size:.86rem;margin:.25rem 0 0}
@@ -335,7 +338,6 @@ code{font-size:.9rem}footer{color:#39565b}
 #routes:focus-visible{outline:3px solid #126d60}
 .partial{color:#83410d}
 #alone div{display:flex;gap:.7rem}
-#boundary{margin-top:1rem}
 @media(max-width:48rem){.network h2{font-size:1.26rem}.network .landscape{grid-template-columns:100%}#stats{grid-template-columns:repeat(2,minmax(0,1fr))}#stats>span{padding:.65rem}#routes{max-height:none;overflow:visible}#destinations button{grid-template-columns:7.3rem 1fr 2.4rem;font-size:.88rem}}
 @media(prefers-color-scheme:dark){body{background:#0b1c20;color:#e3efea;color-scheme:dark}
 article,.network,.network select,.network button{background:#122a2c;border-color:#42716b}
@@ -347,7 +349,7 @@ footer,.network .hint{color:#bfdbd2}
 .track{background:#3a5756}.track span{background:#75c9b0}.partial{color:#ffcb98}
 #routes article,.network .landscape,details{border-color:#42716b}}
 @media print{body{padding:0}body,header,article,.network{background:white;color:#163134}header,.network{padding:.65rem}
-.network .landscape,.network label,#alone,#boundary{display:none}#print-choice{display:block}
+.network .landscape,.network label,#alone{display:none}#print-choice{display:block}
 #stats{display:grid;grid-template-columns:repeat(6,1fr);background:white;color:#163134}
 .network .hint,footer{color:#354e4a}
 main{grid-template-columns:1fr 1fr}details{display:block}}
@@ -356,7 +358,46 @@ main{grid-template-columns:1fr 1fr}details{display:block}}
         let checks = self.pillars.values().flat_map(|p| &p.checks);
         let total = checks.clone().count();
         let matched = checks.filter(|c| c.passed).count();
-        write!(out,"<h1>{}</h1><p>{matched} of {total} record requirements met · {} validation errors · {} invalid records · {} local records outside the registry</p></header>{}<p>Bars show the record types used in each pillar. Each business chooses which types it needs.</p><main>",self.verdict(),self.validation_errors,self.invalid_records,self.local_records,include_str!("pillars/connections.html")).unwrap();
+        write!(out,"<h1>{}</h1><p>{matched} of {total} record requirements met · {} validation errors · {} invalid records · {} local records outside the registry</p></header>",self.verdict(),self.validation_errors,self.invalid_records,self.local_records).unwrap();
+        // Keep the scope of each rule and every reason for a hold visible
+        // in print and to readers with scripts disabled.
+        if let Some(graph) = &self.connections {
+            if graph.broken > 0 {
+                let noun = if graph.broken == 1 {
+                    "reference"
+                } else {
+                    "references"
+                };
+                let effect = if graph.requirements.is_empty() {
+                    "across the checkout"
+                } else if graph.broken == 1 {
+                    "blocks this review"
+                } else {
+                    "block this review"
+                };
+                write!(out, r#"<p><b class="hold">{} broken {noun} {effect}</b> Run <code>report links</code> to inspect.</p>"#, graph.broken).unwrap();
+            }
+            if !graph.requirements.is_empty() {
+                out.push_str(r#"<section id="rules"><h2>Required links</h2><p>These checks cover the whole company. Sources can share a target or refer to another entity. Any broken reference in the checkout blocks this review.</p>"#);
+                for rule in &graph.requirements {
+                    let field = rule
+                        .field
+                        .as_deref()
+                        .map_or_else(String::new, |f| format!(".{}", escape(f)));
+                    let label = if rule.passed {
+                        "<b>Met</b>"
+                    } else {
+                        r#"<b class="hold">Hold</b>"#
+                    };
+                    write!(out,"<p>{label}<code>{}{field} → {}</code><span>{} of {} source records</span></p>",escape(&rule.source),escape(&rule.target),rule.qualifying,rule.records).unwrap();
+                }
+                out.push_str("</section>");
+            }
+        } else {
+            out.push_str("<p>Connections unavailable. Check validation, identity conflicts and graph limits with <code>report links</code>.</p>");
+        }
+        out.push_str(include_str!("pillars/connections.html"));
+        out.push_str("<p>Bars show the record types used in each pillar. Each business chooses which types it needs.</p><main>");
         for (name, row) in &self.pillars {
             write!(out,r#"<article><div><h2>{name}</h2><b>{}</b></div><p>{} records · {} of {} types</p><progress aria-label="{name} types used" value="{}" max="{}"></progress>"#,row.label(),row.records,row.types_used,row.types_available,row.types_used,row.types_available).unwrap();
             if row.extensions > 0 {

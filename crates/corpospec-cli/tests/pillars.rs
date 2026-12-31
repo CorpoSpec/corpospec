@@ -340,3 +340,32 @@ fn unavailable_graph_cannot_confirm_a_requirement() {
     assert_eq!(data["connections"], Value::Null);
     assert_eq!(data["requirements_met"], false);
 }
+
+#[test]
+fn broken_background_references_explain_a_hold_even_without_script() {
+    let dir = tempdir().unwrap();
+    duplicate(&fixtures().join("acme"), &dir.path().join(".corpospec"));
+    change(
+        &dir,
+        "governance/decisions/0001-entity-formation.md",
+        "supersedes: []",
+        "supersedes: []\nrelated: [governance/decisions/0099-old-name]",
+    );
+    assert_eq!(check(&dir, true)["connections"]["broken"], 1);
+    let path = dir.path().join("review.html");
+    let outcome = cli(&dir)
+        .args(["--require-link", "journal=coa", "--html"])
+        .arg(&path)
+        .assert()
+        .code(1);
+    let data: Value = serde_json::from_slice(&outcome.get_output().stdout).unwrap();
+    assert_eq!(data["validation_errors"], 0);
+    assert_eq!(data["connections"]["requirements"][0]["passed"], true);
+    let page = fs::read_to_string(path).unwrap();
+    let static_text = page.split("<script").next().unwrap();
+    assert!(static_text.contains("Review required"));
+    assert!(static_text.contains("1 broken reference blocks this review"));
+    assert!(static_text.contains("journal → coa"));
+    assert!(static_text.contains("5 of 5 source records"));
+    assert!(!page.contains("0099-old-name"));
+}

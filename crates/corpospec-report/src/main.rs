@@ -154,7 +154,8 @@ enum CliCommand {
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: String,
         /// Require every source to link directly to a target, optionally at every instance
-        /// of an exact field (repeatable, implies --check)
+        /// of an exact field. Shared and cross-entity targets qualify. Any broken
+        /// reference blocks this review (repeatable, implies --check)
         #[arg(long, value_name = "SOURCE[.FIELD]=TARGET")]
         require_link: Vec<String>,
         /// Require a valid operating model and all specified minima
