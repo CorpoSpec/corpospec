@@ -151,6 +151,38 @@ class Matrix:
                 self.pdfs += 1
             require(pair[0] == pair[1], f"CLI outputs differ for {profile}")
 
+    def follow_up(self, scope):
+        # Meetings, listed people, motions, completed and overdue actions,
+        # procedure records and links. Unknown weights stay unknown.
+        expected = {
+            "acme": (1, 3, 1, 3, 0, 13, 13),
+            "creator-acme": (0, 0, 0, 0, 0, 0, 0),
+            "fieldwork": (1, 3, 2, 0, 2, 2, 0),
+            "forge": (1, 4, 1, 0, 1, 5, 7),
+            "relay": (1, 2, 1, 1, 0, 5, 2),
+            "roastery": (2, 8, 1, 0, 1, 5, 8),
+            "studio": (1, 4, 2, 0, 3, 2, 0),
+            "swim": (2, 4, 2, 2, 0, 4, 2),
+        }
+        def both(command, day):
+            args = [*scope, "--as-of", day]
+            result = self.cli("report", command, *args)
+            other = json.loads(self.run("corpospec-report", command, *args, "--json"))
+            require(result == other, f"Different {command} findings across interfaces")
+            return result
+        review = both("meetings", REVIEW_DATE)
+        work = both("readiness", "2026-07-15")
+        meetings = review["meetings"]
+        actions = review["actions"]
+        counts = (len(meetings), sum(m["attendance"]["listed"] for m in meetings),
+                  sum(len(m["motions"]) for m in meetings), actions["completed"], actions["overdue"],
+                  len(work["records"]), len(work["links"]))
+        require(counts == expected[self.context] and actions["open"] == actions["overdue"]
+                and review["passed"] == (self.context in ("acme", "relay", "swim"))
+                and work["passed"] == (self.context in ("forge", "relay", "swim")),
+                "Recheck minutes, outstanding duties and procedures separately")
+        return {"meetings": counts[0], "completed": counts[3], "overdue": counts[4]}
+
     def register(self, scope, inventory):
         target = self.temp / f"{self.context}-register.html"
         flags = [*scope, "--include-unused", "--check"]
@@ -503,6 +535,7 @@ class Matrix:
             "delivered_sessions": self.sessions(scope),
             "distributions": self.distributions(scope),
             "invoice_cash": self.collections(scope),
+            "follow_up": self.follow_up(scope),
             "location_tco2e": self.disclosure(scope),
             "scope_checks": sum(len(p["checks"]) for p in audit["pillars"].values()),
             "unmapped": fields["unmapped"], "validation_insights": insights,

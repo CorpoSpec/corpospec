@@ -1,7 +1,7 @@
 //! Dated review of procedures and the people recorded against them.
 //! This is a private evidence summary, never an authorization to run a command.
 mod review;
-mod roster;
+pub(crate) mod roster;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -186,12 +186,12 @@ struct Doc<'a> {
 
 // checked_snapshot_with already checks filename/ID collisions against *all*
 // local records, including untyped files. Only typed rows enter this index.
-struct Catalog<'a> {
+pub(crate) struct Catalog<'a> {
     docs: Vec<Doc<'a>>,
     aliases: BTreeMap<&'a str, Doc<'a>>,
 }
 impl<'a> Catalog<'a> {
-    fn new(snapshot: &'a Snapshot) -> Result<Self> {
+    pub(crate) fn new(snapshot: &'a Snapshot) -> Result<Self> {
         let mut docs = Vec::new();
         let mut aliases = BTreeMap::new();
         for (file, v) in snapshot.records() {
@@ -220,7 +220,7 @@ impl<'a> Catalog<'a> {
         self.aliases.get(key).copied()
     }
 
-    fn key(&self, value: &Value, kind: &str) -> Option<&'a str> {
+    pub(crate) fn key(&self, value: &Value, kind: &str) -> Option<&'a str> {
         Some(self.resolve(value).filter(|r| r.schema == kind)?.path)
     }
 }

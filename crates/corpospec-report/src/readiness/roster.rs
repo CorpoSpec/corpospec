@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 type Key<'a> = (&'a str, &'a str);
 
 #[derive(Default)]
-pub(super) struct Roster<'a>(BTreeMap<Key<'a>, NaiveDate>);
+pub(crate) struct Roster<'a>(BTreeMap<Key<'a>, NaiveDate>);
 
 impl<'a> Roster<'a> {
     fn cover(&mut self, entity: &'a str, who: &'a str, start: NaiveDate) {
@@ -17,7 +17,7 @@ impl<'a> Roster<'a> {
             .or_insert(start);
     }
 
-    pub(super) fn coverage(
+    pub(crate) fn coverage(
         &self,
         catalog: &Catalog<'a>,
         entity: Option<&str>,
@@ -36,7 +36,7 @@ impl<'a> Roster<'a> {
         self.0.get(&(entity, target.path)).copied()
     }
 
-    pub(super) fn build(c: &Catalog<'a>, today: NaiveDate) -> Result<Self> {
+    pub(crate) fn build(c: &Catalog<'a>, today: NaiveDate) -> Result<Self> {
         let mut result = Self::default();
         let mut entities = c.docs.iter().filter(|d| d.schema == "entity");
         let sole = entities

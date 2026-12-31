@@ -215,6 +215,16 @@ The [workforce review](WORKFORCE.md) checks dated task completion against
 the plan in force for each appointment. The data-room appendix groups starts
 and completed mandatory tasks by employer.
 
+## Follow up on meetings
+
+```sh
+corpospec-report meetings . --corpospec-dir examples/acme --as-of 2026-04-30 --check --json
+```
+
+The [meeting review](MEETINGS.md) shows one completed action and two
+upcoming deadlines. The recorded minutes approval supplies a date.
+The voting weights remain unknown.
+
 ## Review procedures and recovery evidence
 
 ```sh

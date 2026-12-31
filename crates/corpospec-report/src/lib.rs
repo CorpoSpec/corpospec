@@ -15,6 +15,7 @@ pub mod lifecycle;
 pub mod links;
 pub mod loader;
 pub mod measures;
+pub mod meetings;
 pub mod pillars;
 mod private_html;
 pub mod readiness;

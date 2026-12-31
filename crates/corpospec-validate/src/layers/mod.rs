@@ -23,6 +23,7 @@ pub mod domain_consistency;
 pub mod foundation;
 pub mod ledger;
 mod legal;
+mod meetings;
 mod organization;
 mod portfolio;
 mod privacy;
