@@ -167,8 +167,8 @@ fn every_canonical_field_has_schema_valid_inventory_evidence() {
             (slug.clone(), schema)
         })
         .collect::<std::collections::HashMap<_, _>>();
-    assert_eq!(canonical.len(), 194);
-    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4734);
+    assert_eq!(canonical.len(), 195);
+    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4760);
     let mut batches: Vec<Vec<(PathBuf, Value)>> = vec![];
     for root in published_roots() {
         let schema = &schemas[root.slug];

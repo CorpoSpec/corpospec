@@ -663,7 +663,7 @@ mod tests {
                     .ends_with(".schema.json")
             })
             .count();
-        assert_eq!(count, 194);
+        assert_eq!(count, 195);
     }
 
     #[test]

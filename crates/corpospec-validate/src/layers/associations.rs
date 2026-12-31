@@ -22,6 +22,8 @@ pub(super) fn local_link(slug: &str, path: &str) -> bool {
             | ("tax-profile", "contribution_schedules")
             | ("market-sizing", "icps")
             | ("gtm-strategy", "market_sizing" | "competitive_landscape")
+            | ("lead", "converted_opportunity")
+            | ("customer-health", "trend_snapshots")
             | ("cohort", "product")
             | ("financial-model", "revenue_breakdown")
     )
@@ -548,6 +550,22 @@ mod tests {
                 "legal/action-items/two.yaml",
                 json!({"id":"legal/action-items/two"}),
             ),
+            (
+                "commercial/leads/enquiry.yaml",
+                json!({"converted_opportunity":"commercial/opportunities/hall"}),
+            ),
+            (
+                "commercial/opportunities/hall.yaml",
+                json!({"id":"commercial/opportunities/hall","account":"partner:market/buyer"}),
+            ),
+            (
+                "commercial/health/latest.yaml",
+                json!({"customer":"partner:market/buyer", "trend_snapshots":["commercial/health/first"]}),
+            ),
+            (
+                "commercial/health/first.yaml",
+                json!({"id":"commercial/health/first","customer":"partner:market/buyer"}),
+            ),
         ]
         .into_iter()
         .map(|(p, v)| (root.join(p), v))
@@ -559,6 +577,8 @@ mod tests {
             (2, "/colors_ref"),
             (4, "/contribution_schedules/0/rules/0"),
             (6, "/depends_on/0"),
+            (8, "/converted_opportunity"),
+            (10, "/trend_snapshots/0"),
         ] {
             let mut changed = records.clone();
             *changed[i].1.pointer_mut(key).unwrap() = json!("other:entity/company");

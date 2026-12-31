@@ -55,6 +55,13 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Replay recurring terms, service activity and billing through a date (private)
+    Subscriptions {
+        #[command(flatten)]
+        options: corpospec_report::subscriptions::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Trace typed record references and find evidence paths (private)
     Links {
         #[command(flatten)]
@@ -215,6 +222,18 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Some(CliCommand::Sessions { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Subscriptions { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
                 println!();

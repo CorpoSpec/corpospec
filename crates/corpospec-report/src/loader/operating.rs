@@ -235,6 +235,23 @@ fn in_window(slug: &str, v: &mut Value, lo: &str, hi: &str) -> bool {
         }
         "metric-observation" => during(&v["start"]) && during(&v["end"]),
         "impact-observation" => complete(v),
+        "subscription" => {
+            let has_period = v
+                .get_mut("periods")
+                .and_then(Value::as_array_mut)
+                .is_some_and(|periods| {
+                    periods.retain(|p| during(&p["start"]) && during(&p["end"]));
+                    !periods.is_empty()
+                });
+            let has_decision = v
+                .get_mut("events")
+                .and_then(Value::as_array_mut)
+                .is_some_and(|events| {
+                    events.retain(|e| during(&e["effective_on"]));
+                    !events.is_empty()
+                });
+            has_decision || has_period
+        }
         "trade-order" => during(&v["ordered_on"]),
         "integration-run" => during(&v["finished_on"]),
         "stock-movement" => during(&v["date"]),
@@ -345,6 +362,32 @@ mod tests {
     use super::*;
     use crate::testenv::examples_root;
     use std::collections::BTreeSet;
+    #[test]
+    fn recurring_service_dates_separate_effective_decisions_and_completed_intervals() {
+        let root = examples_root().join("acme");
+        let records = operating_records(&root, Some("2026-03")).unwrap();
+        let subs = &records["subscription"];
+        assert_eq!(subs.len(), 3);
+        for sub in subs {
+            let decisions = sub["events"].as_array().unwrap();
+            assert_eq!(decisions.len(), 1);
+            assert_eq!(decisions[0]["action"], "activate");
+            assert_eq!(sub["periods"][0]["recorded_on"], "2026-04-01");
+        }
+        let records = operating_records(&root, Some("2026-04")).unwrap();
+        let decisions = &records["subscription"];
+        assert_eq!(decisions.len(), 3);
+        assert!(
+            decisions.iter().all(
+                |d| d["periods"] == json!([]) && d["events"][0]["effective_on"] == "2026-04-01"
+            )
+        );
+        assert!(
+            !operating_records(&root, Some("2026-05"))
+                .unwrap()
+                .contains_key("subscription")
+        );
+    }
     #[test]
     fn registered_operating_records_are_loaded_without_extensions() {
         let mut observed = BTreeSet::new();

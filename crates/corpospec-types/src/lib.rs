@@ -117,6 +117,7 @@ pub mod statutory_contribution;
 pub mod stewardship;
 pub mod subledger;
 pub mod subprocessor;
+pub mod subscription;
 pub mod supply_chain_due_diligence;
 pub mod sustainability_disclosure;
 pub mod tax_liability;

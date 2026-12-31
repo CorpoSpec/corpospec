@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Recurring service · CorpoSpec</title>
+<style>
+:root{color-scheme:light dark;--paper:#f6f7f5;--card:#fff;--ink:#152c32;--muted:#455e65;--hair:#d1dcdb;--accent:#05695e;--tint:#d7efe5;--warn:#92420d;--warm:#fff0d9;--focus:#315bda}
+@media(prefers-color-scheme:dark){:root{--paper:#101b1e;--card:#17272b;--ink:#f3f6f5;--muted:#b3c9cf;--hair:#375054;--accent:#90e2ca;--tint:#163f38;--warn:#ffd08c;--warm:#4e321b;--focus:#96c5ff}}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px clamp(14px,4vw,48px);background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:1120px;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0}
+header,.row,.tools,.stats,.rate,.meters,footer{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+header{margin-bottom:2em;border-bottom:1px solid var(--hair);padding-bottom:.8rem}
+.label,.badge{font-size:.77rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700}
+.badge{color:var(--accent);background:var(--tint);padding:.26rem .65rem;border-radius:.32rem}
+.gap{color:var(--warn);background:var(--warm)}
+h1{font-size:clamp(2rem,4vw,2.9rem);line-height:1.13;letter-spacing:-.04em;margin-bottom:.3rem}
+.dates,.muted,label,footer,.metric span{color:var(--muted)}
+.stats,article{background:var(--card);border:1px solid var(--hair);border-radius:.7rem;box-shadow:0 2px 6px #00000004}
+.stats{margin:1.5rem 0 1rem;padding:1.2rem 1.4rem;gap:1.5rem}
+.metric{flex:1;min-width:min(10rem,100%)}
+.metric:first-child{flex-grow:1.6}
+.metric span,.muted,label,.meters,footer,details{font-size:.88rem}
+.metric strong{display:block;font-size:1.64rem;font-weight:630;letter-spacing:-.025em}
+.metric:first-child strong,summary{color:var(--accent)}
+#note{max-width:82ch}
+.tools{align-items:flex-end;justify-content:flex-start;padding:1.65rem 0 1.2rem}
+.tools label:first-child{flex:1 1 17rem}
+input,select,button{background:var(--card);color:inherit;border:1px solid var(--muted);font:inherit;border-radius:.39rem;width:100%;padding:.55rem .65rem;min-height:44px}
+input,select{margin-top:.25rem;color:var(--ink);display:block;font-size:1rem}
+button{color:var(--accent);width:auto;cursor:pointer;padding-inline:1rem;font-weight:600}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+h2{font-size:1.1rem}
+article{margin:.75rem 0;padding:1rem 1.4rem}
+h3{font-size:1.13rem;letter-spacing:-.01em}
+.rate{justify-content:flex-start;gap:.6rem;align-items:baseline}
+.rate>*{min-width:0}
+.meters{justify-content:flex-start;gap:1.2rem;margin:.75rem 0}
+.meters>div{flex:1 1 12rem;min-width:0}
+.track{height:.42rem;border-radius:4px;overflow:hidden;background:var(--hair);margin:.35rem 0}
+.fill{background:var(--accent);height:100%}
+details{border-top:1px solid var(--hair);padding-top:.6rem}
+summary{cursor:pointer;width:fit-content;font-weight:620;padding:.15rem 0}
+.source{padding:.3rem 0}
+.source p{padding:.23rem 0}
+.source .record{margin-top:.4rem;padding-left:.8rem;border-left:3px solid var(--hair)}
+code{font: .84rem/1.4 ui-monospace,monospace}
+footer{padding-top:1rem}
+[hidden]{display:none!important}
+@media(max-width:540px){body{padding-top:1rem}.stats,article{padding:1rem}.stats{gap:.65rem}.metric{flex:1 1 42%;min-width:0}.metric:first-child{flex-basis:100%}.metric strong{font-size:1.28rem}.tools label{flex-grow:1;min-width:0}.meters{gap:.4rem}.tools{gap:.5rem}header{margin-bottom:1.2rem}.row{align-items:flex-start}}
+@media print{
+:root{color-scheme:light;--paper:white;--card:white;--ink:#14272b;--muted:#314951;--hair:#bdcdcd;--accent:#05695e;--tint:#d7efe5;--warn:#92420d;--warm:#fff0d9}
+body{padding:0;font-size:10pt;print-color-adjust:exact}article[hidden]{display:block!important}
+.tools,#count,summary,#empty{display:none!important}header,.stats,article,.meters{margin:.5rem 0}.stats,article{padding:.6rem .9rem;break-inside:avoid}
+h1{font-size:22pt}.metric strong{font-size:15pt}.muted,.metric span,footer,.meters,details,code{font-size:9pt}
+}
+</style>
+</head>
+<body>
+<header><strong class="label">CorpoSpec &nbsp; / &nbsp; Commercial</strong><span class="label">Private review</span></header>
+<main>
+<div class="row"><h1>Recurring service</h1><span id="status" class="badge"></span></div>
+<p class="dates" id="dates"></p>
+<div class="stats">
+<div class="metric" id="monthly"><span>Monthly commitment at close</span></div>
+<div class="metric" id="active"><span>Active service days</span></div>
+<div class="metric" id="observed"><span>Days with readings</span></div>
+<div class="metric" id="billed"><span>Days billed</span></div>
+</div>
+<p id="note" class="muted"></p>
+<div class="tools">
+<label>Find a subscription or source<input id="query" type="search" autocomplete="off" placeholder="Customer, plan, invoice…"></label>
+<label>Review<select id="filter">
+<option value="all">All subscriptions</option><option value="missing">Missing evidence</option>
+<option>Active</option><option>Trial</option><option>Paused</option><option>Cancelled</option><option>Expired</option><option>Terminated</option>
+</select></label>
+<button id="clear" type="button">Reset</button>
+</div>
+<div class="row"><h2>Subscriptions</h2><span class="muted" role="status" id="count"></span></div>
+<div id="items"></div>
+<p id="empty" hidden></p>
+</main>
+<footer><span>Review collections and revenue recognition separately in the books.</span><span>CorpoSpec</span></footer>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('data').textContent);
+const el=id=>document.getElementById(id);
+function add(parent,tag,text='',cls=''){
+  const n=document.createElement(tag);
+  n.textContent=text;
+  if(cls)n.className=cls;
+  parent.appendChild(n);
+  return n;
+}
+const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+const date=d=>fmt.format(new Date(d+'T00:00:00Z'));
+const label=s=>s[0].toUpperCase()+s.slice(1);
+const name=s=>s.split('/').pop();
+const amount=({minor,scale,currency})=>{
+  const n=String(minor).padStart(scale+1,'0');
+  return currency+' '+(scale?n.slice(0,-scale)+'.'+n.slice(-scale):n);
+};
+const range=(s,e)=>date(s)+' – '+date(e);
+const gap=s=>s.active_days>s.observed_days||s.active_days>s.billed_days;
+const statuses=data.subscriptions;
+el('status').textContent=data.passed?'Coverage complete':data.active_days?'Missing evidence':'No active days';
+if(!data.passed)el('status').classList.add('gap');
+el('dates').textContent=range(data.from,data.as_of)+'   ·   Known on '+date(data.known_on)+(data.entity?'   ·   '+data.entity:'');
+for(const [code,value] of Object.entries(data.monthly))add(el('monthly'),'strong',code+' '+value);
+if(!Object.keys(data.monthly).length)add(el('monthly'),'strong','No active terms');
+for(const key of ['active','observed','billed'])add(el(key),'strong',String(data[key+'_days']));
+el('note').textContent='Each day counts once per active subscription. A completed interval can have a zero reading. The closing amount uses active terms only. Filters leave totals unchanged.';
+function meter(parent,title,n,days){
+  const block=add(parent,'div');
+  add(block,'span',title+'   ·   '+n+' of '+days+' days');
+  const track=add(block,'div','','track');
+  track.setAttribute('aria-hidden','true');
+  add(track,'div','','fill').style.width=(n*100/days)+'%';
+}
+function ref(box,title,v){if(!v)return;const p=add(box,'p',title+' ');add(p,'code',v)}
+function record(s){
+  const item=add(el('items'),'article');
+  const top=add(item,'div','','row');
+  const title=add(top,'div','','rate');
+  add(title,'h3',name(s.customer));
+  add(title,'span',label(s.state),'badge');
+  if(gap(s))add(title,'span','Missing evidence','badge gap');
+  if(s.rate)add(top,'strong',s.rate.units+' × '+amount(s.rate.unit_price)+' / '+(s.rate.billing_months===1?'month':s.rate.billing_months+' months'));
+  add(item,'p',s.id+'   ·   '+s.active_days+' active days'+(s.renew_on?'   ·   Term ends before '+date(s.renew_on):s.trial_until?'   ·   Trial ends before '+date(s.trial_until):''),'muted');
+  if(s.active_days){
+    const meters=add(item,'div','','meters');
+    meter(meters,'Readings',s.observed_days,s.active_days);
+    meter(meters,'Billed',s.billed_days,s.active_days);
+  }
+  const details=add(item,'details');
+  add(details,'summary','Decisions and sources ('+s.changes+' decisions, '+s.periods.length+' completed intervals)');
+  const box=add(details,'div','','source');
+  for(const field of ['entity','customer','product','contract'])ref(box,label(field),s[field]);
+  for(const d of s.decisions){
+    const div=add(box,'div','','record');
+    add(div,'strong',label(d.action)+'   ·   '+date(d.effective_on)+'   ·   Recorded '+date(d.recorded_on));
+    if(d.terms)ref(div,d.terms.units+' × '+amount(d.terms.unit_price)+'   ·   '+d.terms.basis+' rate   ·   '+ 'Plan',d.terms.plan);
+    if(d.trial_until||d.terms)add(div,'p','Access ends before '+date(d.trial_until||d.terms.renew_on)+' unless terms change.');
+    ref(div,'Decision',d.evidence);
+  }
+  for(const p of s.periods){
+    const div=add(box,'div','','record');
+    add(div,'strong',range(p.start,p.end)+'   ·   Recorded '+date(p.recorded_on));
+    if(p.observation)ref(div,p.positive_activity?'Positive reading':'Zero reading',p.observation);
+    else add(div,'p','No activity reading.');
+    if(p.invoice)ref(div,'Invoice line '+p.invoice_line,p.invoice);
+    else add(div,'p','No billing evidence.');
+    ref(div,'Recognition schedule',p.recognition);
+  }
+  return {item,s,text:item.textContent.toLowerCase()};
+}
+const views=statuses.map(record);
+function filter(){
+  const q=el('query').value.toLowerCase().trim(),mode=el('filter').value;
+  let shown=0;
+  for(const {item,s,text} of views){
+    item.hidden=!(text.includes(q)&&(mode==='all'||mode===label(s.state)||(mode==='missing'&&gap(s))));
+    if(!item.hidden)shown++;
+  }
+  el('count').textContent=shown+' of '+views.length+' shown';
+  el('empty').hidden=shown>0;
+  el('empty').textContent=views.length?'No matches. Reset to review all subscriptions.':'No recorded decisions are in scope for these dates.';
+}
+el('query').addEventListener('input',filter);
+el('filter').addEventListener('change',filter);
+el('clear').addEventListener('click',()=>{el('query').value='';el('filter').value='all';filter();el('query').focus()});
+filter();
+</script>
+</body>
+</html>

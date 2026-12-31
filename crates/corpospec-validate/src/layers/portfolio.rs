@@ -1,7 +1,8 @@
 //! Commercial and product evidence across a portfolio. Resolve relationships
 //! by registered identity, including paths that differ from the declared id.
-use super::{commerce::decimal, foundation::Record, organization::Index};
-use chrono::NaiveDate;
+mod pipeline;
+
+use super::{demand, foundation::Record, organization::Index};
 use corpospec_types::product_identifier::{IdentifierKind, ProductIdentifier};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -153,86 +154,6 @@ fn tool<'a>(v: &'a Value, index: &Index<'a>, legacy: bool) -> Check {
         !matches!(text(v, "risk_tier"), "high" | "unacceptable") || v["audit_logged"] == true,
         "this risk tier requires invocation logging",
     )
-}
-
-fn health<'a>(v: &'a Value, index: &Index<'a>) -> Check {
-    const SCALE: i128 = 1_000_000_000;
-    let score = |n: &Value| {
-        decimal(n, SCALE)
-            .filter(|x| (0..=100 * SCALE).contains(x))
-            .ok_or("scores must be between zero and 100 with at most nine decimal places")
-    };
-    let mut weights = 0;
-    let mut composite = 0;
-    let mut seen = BTreeSet::new();
-    for row in list(v, "components") {
-        let key = text(row, "key");
-        require(
-            populated(key) && seen.insert(key),
-            "provide distinct health component keys",
-        )?;
-        let w = decimal(&row["weight"], SCALE)
-            .filter(|w| (0..=SCALE).contains(w))
-            .ok_or("component weight outside zero to one")?;
-        weights += w;
-        require(weights <= SCALE, "component weights exceed one")?;
-        composite += w * score(&row["score"])?;
-    }
-    require(
-        weights == SCALE && composite == score(&v["composite_score"])? * SCALE,
-        "component weights must sum to one and reproduce the composite score",
-    )?;
-    let date = |field| {
-        text(v, field)
-            .parse::<NaiveDate>()
-            .map_err(|_| "invalid health snapshot date")
-    };
-    let captured = date("captured_at")?;
-    require(
-        v["days_to_renewal"] == (date("renewal_date")? - captured).num_days(),
-        "renewal interval disagrees with the dates",
-    )?;
-    let mut previous = BTreeSet::new();
-    for reference in list(v, "trend_snapshots") {
-        let before = index
-            .by_ref(reference, "customer-health")
-            .ok_or("missing prior health snapshot")?;
-        require(
-            index.canonical(before, "customer") == index.canonical(v, "customer")
-                && text(before, "captured_at") < text(v, "captured_at")
-                && previous.insert(index.identity(reference)),
-            "trend requires distinct earlier snapshots for this customer",
-        )?;
-    }
-    Ok(())
-}
-
-fn lead<'a>(v: &'a Value, index: &Index<'a>) -> Check {
-    require(
-        dated(v, "created_at", "last_contacted_at")
-            && v["qualification_score"]
-                .as_f64()
-                .is_none_or(|n| (0.0..=100.0).contains(&n)),
-        "check lead chronology and qualification score",
-    )?;
-    require(
-        (v["stage"] == "disqualified") == v["disqualification_reason"].is_string(),
-        "record the reason only for a disqualified lead",
-    )?;
-    require(
-        (v["stage"] == "converted") == v["converted_opportunity"].is_string(),
-        "link converted leads to their opportunity",
-    )?;
-    if v["stage"] == "converted" {
-        let deal = index
-            .target(v, "converted_opportunity", "opportunity")
-            .ok_or("the converted opportunity must exist")?;
-        require(
-            text(deal, "created_at") >= text(v, "created_at"),
-            "opportunity predates the lead",
-        )?;
-    }
-    Ok(())
 }
 
 fn content(v: &Value) -> Check {
@@ -551,12 +472,18 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
     let index = Index::new(records);
     let catalog = Configurations::collect(records, &index, errors);
     let legacy = legacy_tools(records);
+    let evidence = std::cell::LazyCell::new(|| demand::index(records));
     let mut claims = Vec::new();
     for r in records {
         let v = r.value;
         let result = match r.slug {
-            "customer-health" => health(v, &index),
-            "lead" => lead(v, &index),
+            "customer-health" => pipeline::health(v, &evidence),
+            "lead" => pipeline::lead(v, &evidence),
+            "opportunity" => pipeline::opportunity(v, &evidence),
+            "customer" => require(
+                dated(v, "onboarded_at", "churned_at"),
+                "customer churn predates onboarding",
+            ),
             "content-asset" => content(v),
             "brand-portfolio" => brand(v, &index),
             "mcp-server" => server(v, &index),
@@ -579,6 +506,8 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
 
 #[cfg(test)]
 mod tests {
+    mod pipeline;
+
     use super::*;
     use serde_json::json;
     type Row = (&'static str, &'static str, Value);
@@ -786,10 +715,10 @@ mod tests {
 
     #[test]
     fn score_is_exact_and_checked_against_the_renewal_date() {
-        let index = Index::new(&[]);
-        let mut sample = json!({"captured_at":"2024-02-29","renewal_date":"2024-03-30","days_to_renewal":30,
+        let index = demand::index(&[]);
+        let mut sample = json!({"customer":"partner:market/buyer","captured_at":"2024-02-29","renewal_date":"2024-03-30","days_to_renewal":30,
           "composite_score":84,"components":[{"key":"x","weight":0.6,"score":90},{"key":"y","weight":0.4,"score":75}]});
-        assert!(health(&sample, &index).is_ok());
+        assert!(super::pipeline::health(&sample, &index).is_ok());
         for (path, bad) in [
             ("/days_to_renewal", json!(31)),
             ("/composite_score", json!(84.000000001)),
@@ -799,7 +728,7 @@ mod tests {
         ] {
             let original = sample.pointer(path).unwrap().clone();
             *sample.pointer_mut(path).unwrap() = bad;
-            assert!(health(&sample, &index).is_err(), "{path}");
+            assert!(super::pipeline::health(&sample, &index).is_err(), "{path}");
             *sample.pointer_mut(path).unwrap() = original;
         }
     }

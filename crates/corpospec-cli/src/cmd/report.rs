@@ -209,3 +209,18 @@ pub fn sessions(options: &corpospec_report::sessions::Options, format: OutputFor
     }
     Ok(())
 }
+
+pub fn subscriptions(
+    options: &corpospec_report::subscriptions::Options,
+    format: OutputFormat,
+) -> Result<()> {
+    let report = options.run()?;
+    match format {
+        OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
+        _ => crate::output::render(&report, format)?,
+    }
+    if options.check {
+        report.enforce()?;
+    }
+    Ok(())
+}

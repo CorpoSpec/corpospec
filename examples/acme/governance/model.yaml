@@ -41,10 +41,11 @@ pillars:
   - pillar: market
     mode: maintained
     owner: people/roles/vp-sales
-    rationale: Compare the launch campaign with the three target customer profiles.
+    rationale: Check target profiles, the launch campaign and the three Berlin pilot subscriptions.
     requirements:
       - { schema: campaign, minimum: 1, fields: [budget.currency, budget.total] }
       - { schema: icp, minimum: 3 }
+      - { schema: subscription, entity: entity/acme-corp, minimum: 3, fields: [contract, events.action, periods.invoice, periods.observation] }
   - pillar: operations
     mode: maintained
     owner: people/roles/vp-engineering

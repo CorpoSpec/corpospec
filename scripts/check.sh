@@ -38,6 +38,7 @@ python3 scripts/check_programs.py
 python3 scripts/check_creator.py
 python3 scripts/check_continuity.py
 python3 scripts/check_retention.py
+python3 scripts/check_subscriptions.py
 python3 scripts/check_relay.py
 python3 scripts/check_measures.py
 python3 scripts/test_release.py
