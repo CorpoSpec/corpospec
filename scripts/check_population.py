@@ -16,6 +16,7 @@ import tempfile
 
 from check_companies import COMPANIES, Matrix, ROOT, explorer, require
 from check_subscriptions import invoke
+from example_release import is_v020
 
 PLANS = ROOT / "examples/flows/population"
 CLI = ("corpospec", "report", "population", "--format", "json")
@@ -23,10 +24,18 @@ REPORT = ("corpospec-report", "population", "--json")
 PILLARS = set("entity people governance financials legal product market operations metrics "
               "integrations brand creator knowledge privacy sustainability".split())
 SENTINEL = "absent-source-identity"
+SURVEY = "metrics/observations/january-response"
 
 
-def plan(name):
-    return json.loads((PLANS / f"{name}.json").read_text())
+def plan(name, *, v020=False):
+    data = json.loads((PLANS / f"{name}.json").read_text())
+    if v020 and name == "acme":
+        # The published roster predates exactly one aggregate workforce reading.
+        # Remove its two expectations from the fixed plan, independent of the checkout.
+        metrics = {p["rows"]: p for p in data["populations"] if p["schema"] == "metric-observation"}
+        require(metrics["/dimensions"].pop("empty_for") == [SURVEY], "Review the aggregate survey boundary")
+        metrics["/evidence"]["expected"].remove([SURVEY, "people/engagement/january-handoffs"])
+    return data
 
 
 def pair(matrix, company, data, passed, *flags):
@@ -68,8 +77,7 @@ def check_files(matrix, company, source):
     return set(files), len(links["records"])
 
 
-def check_company(matrix, company):
-    data = plan(company)
+def check_company(matrix, company, data):
     review = pair(matrix, company, data, True)
     comparisons = review["comparisons"]
     require(len(comparisons) == len(data["populations"]), "A population disappeared")
@@ -108,11 +116,11 @@ def paths(matrix):
     require(local["local"] == 1, "A genuine local extension should remain visible")
 
 
-def adverse(matrix):
+def adverse(matrix, v020):
     payroll = pair(matrix, "acme", plan("payroll-sample"), False)["comparisons"][0]
     require(not payroll["passed"] and payroll["matched"] == 1 and payroll["control"]["short"] == 46,
             "Do not infer a complete payroll from the sample")
-    acme = plan("acme")
+    acme = plan("acme", v020=v020)
     for p in acme["populations"]:
         if p.get("rows") not in ("/entries", "/dimensions"):
             continue
@@ -124,12 +132,14 @@ def adverse(matrix):
     require([(r["schema"], r["changed"]) for r in swapped["comparisons"] if r["changed"]]
             == [("share-register", 2), ("metric-observation", 2)], "Offsetting transfers escaped detection")
     scoped = plan("acme")
-    dimensions = next(p for p in scoped["populations"] if p.get("rows") == "/dimensions")
-    require(dimensions.pop("empty_for") == ["metrics/observations/january-response"],
-            "Review the aggregate survey boundary")
+    if not v020:
+        dimensions = next(p for p in scoped["populations"] if p.get("rows") == "/dimensions")
+        require(dimensions.pop("empty_for") == [SURVEY], "Review the aggregate survey boundary")
+    # On v0.20 the full plan must detect both the absent document and its missing evidence.
     scope_hold = pair(matrix, "acme", scoped, False)
-    require(sum(c["incomplete"] for c in scope_hold["comparisons"]) == 1,
-            "The aggregate survey must require a deliberate empty dimension set")
+    require(sum(c["incomplete"] for c in scope_hold["comparisons"]) == 1
+            and sum(c["missing"] for c in scope_hold["comparisons"]) == int(v020),
+            "An absent survey or an undeclared empty dimension set must hold the review")
     field = plan("fieldwork")
     field["populations"][0]["expected"].reverse()
     pair(matrix, "fieldwork", field, True)
@@ -157,6 +167,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="populations-") as directory:
         matrix = Matrix(args.bin_dir.resolve(), args.examples_root.resolve(), Path(directory))
+        v020 = is_v020(matrix.examples)
         schema = json.loads(matrix.run(*CLI, "--schema"))
         require(schema == json.loads(matrix.run(*REPORT, "--schema"))
                 and set(schema["required"]) == {"version", "company_id", "populations"},
@@ -164,16 +175,17 @@ def main():
         pillars, covered = set(), set()
         matched = documents = cases = 0
         for company in COMPANIES:
-            used, rows, tested = check_company(matrix, company)
+            data = plan(company, v020=v020)
+            used, rows, tested = check_company(matrix, company, data)
             pillars.update(used)
             matched += rows
             cases += tested
-            types, records = check_files(matrix, company, plan(company))
+            types, records = check_files(matrix, company, data)
             covered.update(types)
             documents += records
         require(pillars == PILLARS, "Extend the explicit population plans to every pillar")
         require(covered == set(matrix.cli("schema", "list")["schemas"]), "Missing registry type")
-        adverse(matrix)
+        adverse(matrix, v020)
         paths(matrix)
         print(json.dumps(dict(commands=matrix.commands, pillars=len(pillars), schemas=len(covered),
                               documents=documents, comparisons=cases, expected_rows=matched), sort_keys=True))

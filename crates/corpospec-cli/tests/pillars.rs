@@ -6,11 +6,35 @@ use std::{
 };
 use tempfile::{TempDir, tempdir};
 
+fn workspace_examples() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+}
 fn fixtures() -> PathBuf {
-    std::env::var_os("CORPOSPEC_EXAMPLES_ROOT").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples"),
-        PathBuf::from,
-    )
+    std::env::var_os("CORPOSPEC_EXAMPLES_ROOT").map_or_else(workspace_examples, PathBuf::from)
+}
+
+// Keep every current mutation test active when replaying the previous export.
+// The manifest selects expectations, never the presence of the links under test.
+fn replay_relations(scenario: fn(&Path, bool)) {
+    scenario(&workspace_examples(), true);
+    if let Some(root) = std::env::var_os("CORPOSPEC_EXAMPLES_ROOT") {
+        let root = PathBuf::from(root);
+        let version = |company: &str| {
+            let manifest: corpospec_types::manifest::Manifest = serde_yaml::from_slice(
+                &fs::read(root.join(company).join("manifest.yaml")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(manifest.corpospec_version, manifest.schema_version);
+            manifest.corpospec_version.0
+        };
+        let release = version("acme");
+        assert_eq!(version("creator-acme"), release);
+        assert!(matches!(
+            release.as_str(),
+            "0.20.0" | env!("CARGO_PKG_VERSION")
+        ));
+        scenario(&root, release != "0.20.0");
+    }
 }
 fn duplicate(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
@@ -291,8 +315,12 @@ fn link_requirements_count_every_source_once_and_preserve_direction() {
 
 #[test]
 fn selected_observations_distinguish_missing_calculation_from_a_failed_link() {
+    replay_relations(check_survey_selection);
+}
+
+fn check_survey_selection(root: &Path, linked: bool) {
     let dir = tempdir().unwrap();
-    duplicate(&fixtures().join("acme"), &dir.path().join(".corpospec"));
+    duplicate(&root.join("acme"), &dir.path().join(".corpospec"));
     // Two absent calculations and one explicit null must all remain visible as unknown.
     change(
         &dir,
@@ -303,17 +331,20 @@ fn selected_observations_distinguish_missing_calculation_from_a_failed_link() {
     let direct = "metric-observation[calculation=survey_response_rate]=engagement-survey";
     let exact = "metric-observation[calculation=survey_response_rate].evidence=engagement-survey";
     let flags = ["--require-link", direct, "--require-link", exact];
-    let out = cli(&dir).args(flags).assert().success();
+    let (selected, total, status) = if linked { (1, 4, 0) } else { (0, 3, 1) };
+    let out = cli(&dir).args(flags).assert().code(status);
     let data: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
+    assert_eq!(data["validation_errors"], 0);
+    assert_eq!(data["requirements_met"], linked);
     let rules = data["connections"]["requirements"].as_array().unwrap();
     assert_eq!(rules.len(), 2);
     for rule in rules {
-        assert_eq!(rule["records"], 1);
-        assert_eq!(rule["qualifying"], 1);
-        assert_eq!(rule["passed"], true);
+        assert_eq!(rule["records"], selected);
+        assert_eq!(rule["qualifying"], selected);
+        assert_eq!(rule["passed"], linked);
         assert_eq!(
             rule["selection"],
-            json!({"field":"calculation","value":"survey_response_rate","total":4,"unspecified":3})
+            json!({"field":"calculation","value":"survey_response_rate","total":total,"unspecified":3})
         );
     }
     let html = dir.path().join("survey.html");
@@ -324,18 +355,20 @@ fn selected_observations_distinguish_missing_calculation_from_a_failed_link() {
         .arg("--html")
         .arg(&html)
         .assert()
-        .success();
+        .code(status);
     let text = String::from_utf8_lossy(&shown.get_output().stdout);
     let page = fs::read_to_string(html).unwrap();
     for view in [text.as_ref(), page.split("<script").next().unwrap()] {
         assert!(view.contains(
             "metric-observation[calculation=survey_response_rate].evidence → engagement-survey"
         ));
-        assert!(view.contains("1 selected from 4 records. 3 had no value for calculation."));
+        assert!(view.contains(&format!(
+            "{selected} selected from {total} records. 3 had no value for calculation."
+        )));
         assert!(!view.contains("january-handoffs"));
     }
 
-    // A valid but empty selection fails even though an unselected survey link exists.
+    // A valid but empty selection fails even when an unselected survey link exists.
     let none = cli(&dir)
         .args([
             "--require-link",
@@ -511,8 +544,12 @@ fn broken_background_references_explain_a_hold_even_without_script() {
 
 #[test]
 fn explicit_registration_ownership_and_survey_evidence_cross_pillars() {
+    replay_relations(check_registration_and_ownership);
+}
+
+fn check_registration_and_ownership(root: &Path, linked: bool) {
     let dir = tempdir().unwrap();
-    duplicate(&fixtures().join("acme"), &dir.path().join(".corpospec"));
+    duplicate(&root.join("acme"), &dir.path().join(".corpospec"));
     let scope = || {
         let mut cmd = cli(&dir);
         cmd.args([
@@ -523,8 +560,30 @@ fn explicit_registration_ownership_and_survey_evidence_cross_pillars() {
         ]);
         cmd
     };
-    scope().assert().success();
     let observation = "metrics/observations/january-response.yaml";
+    if !linked {
+        // A filing, a stake and a survey already exist, but no explicit links.
+        check(&dir, true);
+        let out = scope().assert().code(1);
+        let data: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
+        let rules = data["connections"]["requirements"].as_array().unwrap();
+        assert_eq!(rules.len(), 2);
+        for rule in rules {
+            assert_eq!(rule["records"], 1);
+            assert_eq!(rule["qualifying"], 0);
+            assert_eq!(rule["passed"], false);
+        }
+        let acme = root.join("acme");
+        assert!(!acme.join(observation).try_exists().unwrap());
+        assert!(
+            !acme
+                .join("metrics/definitions/survey-response.yaml")
+                .try_exists()
+                .unwrap()
+        );
+        return;
+    }
+    scope().assert().success();
     change(&dir, observation, "7895", "7894");
     let bad = check(&dir, false);
     assert!(bad["validation_errors"].as_u64().unwrap() > 0);
@@ -558,21 +617,29 @@ fn explicit_registration_ownership_and_survey_evidence_cross_pillars() {
 
 #[test]
 fn april_and_october_cash_statements_name_each_stream_without_netting_discrepancies() {
+    replay_relations(check_cash_statements);
+}
+
+fn check_cash_statements(root: &Path, linked: bool) {
     let dir = tempdir().unwrap();
-    duplicate(
-        &fixtures().join("creator-acme"),
-        &dir.path().join(".corpospec"),
-    );
+    duplicate(&root.join("creator-acme"), &dir.path().join(".corpospec"));
     let out = cli(&dir)
         .args([
             "--require-link",
             "financial-model.revenue_breakdown.stream=revenue-stream",
         ])
         .assert()
-        .success();
+        .code(if linked { 0 } else { 1 });
     let report: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     let rule = &report["connections"]["requirements"][0];
-    assert_eq!(rule["qualifying"], 2);
+    assert_eq!(report["validation_errors"], 0);
+    assert_eq!(rule["records"], 2);
+    assert_eq!(rule["qualifying"], if linked { 2 } else { 1 });
+    assert_eq!(rule["passed"], linked);
+    if !linked {
+        check(&dir, true);
+        return;
+    }
     let source = "financials/model.yaml";
     change(&dir, source, "minor: 1200000", "minor: 1199999");
     change(&dir, source, "minor: 586275", "minor: 586276");

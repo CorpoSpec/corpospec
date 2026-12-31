@@ -7,8 +7,37 @@ from pathlib import Path
 
 from unittest.mock import patch
 
+import example_release
 import update_examples
 from release import bundle, collect, require_tag, stage_site
+
+
+class ExampleExportTest(unittest.TestCase):
+    def test_only_a_complete_matching_set_selects_release_expectations(self):
+        def manifest(release):
+            return (example_release.header("manifest", release)
+                    + f'corpospec_version: "{release}"\nschema_version: "{release}"\n')
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = [root / name / "manifest.yaml" for name in example_release.COMPANIES]
+            for path in paths:
+                path.parent.mkdir()
+                path.write_text(manifest(example_release.CURRENT))
+            self.assertFalse(example_release.is_v020(root))
+            old = manifest("0.20.0")
+            paths[0].write_text(old)
+            with self.assertRaisesRegex(ValueError, "same release"):
+                example_release.is_v020(root)
+            for path in paths:
+                path.write_text(old)
+            self.assertTrue(example_release.is_v020(root))
+            for bad in [old.replace("v0.20.0/", "v0.19.0/"),
+                        old.replace('schema_version: "0.20.0"', 'schema_version: "0.19.0"'),
+                        old + 'schema_version: "0.20.0"\n', manifest("0.19.0")]:
+                paths[0].write_text(bad)
+                with self.assertRaisesRegex(ValueError, "metadata"):
+                    example_release.is_v020(root)
 
 
 class BundleTest(unittest.TestCase):
