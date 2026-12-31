@@ -261,6 +261,7 @@ fn link_requirements_count_every_source_once_and_preserve_direction() {
     assert_eq!(g["types"]["entity"]["isolated_without_entity"], Value::Null);
     assert_eq!(g["requirements"][0]["source"], "customer-return");
     assert_eq!(g["requirements"][0]["qualifying"], 1);
+    assert!(g["requirements"][0].get("selection").is_none());
     let specific = run(
         &[
             "trade-order.lines.offer=offer",
@@ -289,6 +290,102 @@ fn link_requirements_count_every_source_once_and_preserve_direction() {
 }
 
 #[test]
+fn selected_observations_distinguish_missing_calculation_from_a_failed_link() {
+    let dir = tempdir().unwrap();
+    duplicate(&fixtures().join("acme"), &dir.path().join(".corpospec"));
+    // Two absent calculations and one explicit null must all remain visible as unknown.
+    change(
+        &dir,
+        "metrics/observations/havel-druck-march.yaml",
+        "dimensions:",
+        "calculation: null\ndimensions:",
+    );
+    let direct = "metric-observation[calculation=survey_response_rate]=engagement-survey";
+    let exact = "metric-observation[calculation=survey_response_rate].evidence=engagement-survey";
+    let flags = ["--require-link", direct, "--require-link", exact];
+    let out = cli(&dir).args(flags).assert().success();
+    let data: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
+    let rules = data["connections"]["requirements"].as_array().unwrap();
+    assert_eq!(rules.len(), 2);
+    for rule in rules {
+        assert_eq!(rule["records"], 1);
+        assert_eq!(rule["qualifying"], 1);
+        assert_eq!(rule["passed"], true);
+        assert_eq!(
+            rule["selection"],
+            json!({"field":"calculation","value":"survey_response_rate","total":4,"unspecified":3})
+        );
+    }
+    let html = dir.path().join("survey.html");
+    let shown = Command::new(assert_cmd::cargo::cargo_bin!("corpospec"))
+        .args(["report", "pillars"])
+        .arg(dir.path())
+        .args(flags)
+        .arg("--html")
+        .arg(&html)
+        .assert()
+        .success();
+    let text = String::from_utf8_lossy(&shown.get_output().stdout);
+    let page = fs::read_to_string(html).unwrap();
+    for view in [text.as_ref(), page.split("<script").next().unwrap()] {
+        assert!(view.contains(
+            "metric-observation[calculation=survey_response_rate].evidence → engagement-survey"
+        ));
+        assert!(view.contains("1 selected from 4 records. 3 had no value for calculation."));
+        assert!(!view.contains("january-handoffs"));
+    }
+
+    // A valid but empty selection fails even though an unselected survey link exists.
+    let none = cli(&dir)
+        .args([
+            "--require-link",
+            "metric-observation[calculation=scrap_rate]=engagement-survey",
+        ])
+        .assert()
+        .code(1);
+    let data: Value = serde_json::from_slice(&none.get_output().stdout).unwrap();
+    let rule = &data["connections"]["requirements"][0];
+    assert_eq!(rule["records"], 0);
+    assert_eq!(rule["qualifying"], 0);
+    assert_eq!(rule["passed"], false);
+    assert_eq!(rule["selection"]["unspecified"], 3);
+}
+
+#[test]
+fn selected_links_require_all_matches_and_preserve_boolean_false() {
+    let dir = sample();
+    let mixed = cli(&dir)
+        .args([
+            "--require-link",
+            "pricing-plan[publicly_listed=false].entity=entity",
+            "--require-link",
+            "bank-transaction[reconciliation_status=reconciled].reconciled_to=invoice-issued",
+            "--require-link",
+            "stock-movement[kind=ship].from=location",
+            "--require-link",
+            "stock-movement[kind=ship].to=location",
+        ])
+        .assert()
+        .code(1);
+    let data: Value = serde_json::from_slice(&mixed.get_output().stdout).unwrap();
+    assert_eq!(data["validation_errors"], 0);
+    assert_eq!(data["requirements_met"], false);
+    let rules = &data["connections"]["requirements"];
+    assert_eq!(rules[0]["records"], 2);
+    assert_eq!(rules[0]["qualifying"], 1);
+    assert_eq!(rules[0]["passed"], false);
+    assert_eq!(rules[1]["selection"]["value"], "false");
+    assert_eq!(rules[1]["passed"], true);
+    // The destination may be absent on shipments even when the origin resolves.
+    assert_eq!(rules[2]["selection"]["total"], 7);
+    assert_eq!(rules[2]["selection"]["unspecified"], 0);
+    assert_eq!(rules[2]["records"], 2);
+    assert_eq!(rules[2]["qualifying"], 2);
+    assert_eq!(rules[3]["qualifying"], 0);
+    assert_eq!(rules[3]["passed"], false);
+}
+
+#[test]
 fn link_rule_errors_keep_user_supplied_names_out_of_the_report() {
     let dir = sample();
     for rule in [
@@ -301,6 +398,13 @@ fn link_rule_errors_keep_user_supplied_names_out_of_the_report() {
         "manifest=entity",
         "company-model=role",
         "person=role=entity",
+        "stock-movement[kind=ship.from=location",
+        "stock-movement[kind=ship][kind=ship].from=location",
+        "stock-movement[kind=PRIVATE_VALUE].from=location",
+        "stock-movement[lot=PRIVATE_VALUE].from=location",
+        "stock-movement[quantity.unit=piece].from=location",
+        "pricing-plan[publicly_listed=0].entity=entity",
+        "metric-observation[calculation=null]=engagement-survey",
     ] {
         let path = dir.path().join("invalid.html");
         let failure = cli(&dir)
@@ -321,6 +425,11 @@ fn link_rule_errors_keep_user_supplied_names_out_of_the_report() {
         ])
         .assert()
         .failure();
+    let selected = "stock-movement[kind=ship].from=location";
+    cli(&dir)
+        .args(["--require-link", selected, "--require-link", selected])
+        .assert()
+        .failure();
 }
 
 #[test]
@@ -339,6 +448,36 @@ fn unavailable_graph_cannot_confirm_a_requirement() {
     let data: Value = serde_json::from_slice(&outcome.get_output().stdout).unwrap();
     assert_eq!(data["connections"], Value::Null);
     assert_eq!(data["requirements_met"], false);
+}
+
+#[test]
+fn direct_and_selected_checks_cannot_overlook_a_misnamed_order() {
+    let dir = tempdir().unwrap();
+    let company = dir.path().join(".corpospec");
+    duplicate(&fixtures().join("forge"), &company);
+    let order = fs::read_to_string(company.join("market/orders/cedar-bend.yaml")).unwrap();
+    let other = order.replace("market/orders/cedar-bend", "market/orders/other");
+    fs::write(company.join("notes.yml"), "label: local").unwrap();
+    let rule = "trade-order[side=sell].party=customer";
+    cli(&dir).args(["--require-link", rule]).assert().success();
+    for variant in [
+        "market/orders/other.YaMl",
+        "market/orders/other.yml",
+        "Market/orders/other.yaml",
+    ] {
+        let path = company.join(variant);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, &other).unwrap();
+        for requirement in [rule, "trade-order=customer"] {
+            let result = cli(&dir)
+                .args(["--require-link", requirement])
+                .assert()
+                .failure();
+            assert!(result.get_output().stdout.is_empty());
+            assert!(!String::from_utf8_lossy(&result.get_output().stderr).contains(variant));
+        }
+        fs::remove_file(path).unwrap();
+    }
 }
 
 #[test]

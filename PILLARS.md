@@ -187,13 +187,13 @@ corpospec-report pillars . --corpospec-dir examples/swim \
 
 Each `--require-link SOURCE=TARGET` uses registered schema names. It implies
 `--check`, so the operating model and validation must pass too. At least one
-source must exist. **Every** record of that source type must name another
+source must exist. By default, **every** record of that source type must name another
 local record of the target type in a declared reference field. A self-reference,
 an untyped file, an evidence pointer or a path through an intermediary cannot
 satisfy this rule. Several fields pointing to the same target count as one
 ordered record pair. Two targets named by one source still qualify one source.
-Repeat this option for up to 128 distinct requirements. This is a
-company-wide test. Multiple sources can share one target and references
+Repeat this option for up to 128 distinct requirements. The search spans
+the whole company. Multiple sources can share one target and references
 can cross entities. For example, five journals may use one chart of
 accounts. Apply the operating model's exact entity ID check separately
 when records must belong to a particular issuer. When link rules are
@@ -214,10 +214,49 @@ Try reversing the first rule to `trade-order=customer-return`. Forge's order
 does not directly name the return. The existing 21 record requirements pass
 and the additional directional test fails. The report prints before returning
 status 1. This is a deliberate test. A company should only require a relation
-when it applies to every source of that type. A customer payment rule applied
+when it applies to every selected source. A customer payment rule applied
 to a mixed account of purchases and sales would be too broad.
 
-A link requirement also needs a complete reference audit. Broken links
+### Require a link for one kind of record
+
+Harbor Roast buys coffee and sells roasted beans. Its two sales need a customer,
+while the purchase refers to a supplier. Select the sale side of the order
+before checking its party. Quote the full rule to protect brackets from the shell.
+
+```sh
+corpospec report pillars . --corpospec-dir examples/roastery \
+  --require-link 'trade-order[side=sell].party=customer' --html sales.html
+corpospec-report pillars . --corpospec-dir examples/acme \
+  --require-link 'metric-observation[calculation=survey_response_rate].evidence=engagement-survey' --json
+```
+
+* Both sales qualify. Try `trade-order[side=sell].invoice=invoice-issued`
+  to see a hold. Only one sale names an invoice. This stricter requirement
+  is appropriate only if both sales should already have invoices.
+* One ACME reading selects the calculation. All of its evidence must point
+  to surveys. Three other observations omit the calculation. The JSON
+  requirement reports `records: 1`, `qualifying: 1`, `selection.total: 4`
+  and `selection.unspecified: 3`.
+* Use one top-level field with a declared string enum or boolean. Match
+  exactly, including case. Field names and choices accept ASCII letters,
+  digits, underscores and hyphens. A missing or null value never matches,
+  even when the choice is `false`. A choice with no records fails.
+  An invalid choice, free text, an ID or a nested condition is an input
+  error. The link field itself may cross objects and lists.
+* Omitting the link field accepts a direct link from any declared reference
+  on a selected source. Multiple rules must all pass. Each selects its own
+  population, so two conditions do not form a joint filter.
+
+The report shows the chosen schema labels and counts. Keep it private.
+A corrected or removed status can move a record out of scope. Use a
+[separate record list](examples/flows/population/) to reconcile the expected
+members and statuses. The check cannot discover an omitted sale on its own.
+
+A link requirement also needs a complete reference audit. Use canonical
+paths for registered records. For example, an extra order in
+`market/orders/extra.yml` or `Market/orders/extra.yaml` blocks a link review.
+Use `market/orders/extra.yaml` for a registered order. Unrelated local
+extensions stay outside the count. Broken links
 anywhere in the checkout, including a historical citation, keep the gate
 open. With no link requirements, the previous scope test is unchanged. An
 unavailable graph is reported separately. Run `report links` privately to
@@ -304,9 +343,9 @@ corpospec report pillars . --corpospec-dir examples/creator-acme \
 corpospec validate . --corpospec-dir examples/acme
 ```
 
-The survey calculation is selected on individual metrics. Requiring every
-ACME observation to cite a survey would incorrectly exclude its three
-imported customer activity readings.
+The [conditional survey rule](#require-a-link-for-one-kind-of-record)
+checks the response rate separately from ACME’s three imported customer
+activity readings.
 
 ## What connects the pillars?
 

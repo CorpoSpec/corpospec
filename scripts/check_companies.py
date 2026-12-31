@@ -10,6 +10,7 @@ does not certify any company's financial position, readiness or controls.
 import argparse
 from collections import Counter, defaultdict
 import csv
+from dataclasses import dataclass
 import hashlib
 from fractions import Fraction
 import json
@@ -40,6 +41,75 @@ NO_EQUITY = "Provide outstanding shares in an active class. Issuer-held treasury
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+@dataclass(frozen=True)
+class LinkCase:
+    source: str
+    condition: str
+    field: str
+    target: str
+    selected: int
+    total: int
+    unspecified: int = 0
+    qualifying: int | None = None  # Set for a deliberately unmet requirement.
+
+    def rules(self):
+        key, value = self.condition.split("=")
+        passed = self.qualifying is None
+        # Every positive field check also implies a direct link without the
+        # field constraint. A different field might satisfy a negative case.
+        for path in (self.field, None) if passed else (self.field,):
+            name = f"{self.source}[{self.condition}]" + (f".{path}" if path else "")
+            claim = {
+                "source": self.source, "target": self.target,
+                "records": self.selected, "qualifying": self.selected if passed else self.qualifying,
+                "selection": {"field": key, "value": value, "total": self.total, "unspecified": self.unspecified},
+                "passed": passed,
+            }
+            if path:
+                claim["field"] = path
+            yield f"{name}={self.target}", claim
+
+
+# Reviewed counts in public company records. These are local expectations,
+# not universal policies. Forge has only one due diligence record.
+LINK_CASES = {
+    "acme": [
+        LinkCase("round", "stage=aborted", "term_sheet_ref", "term-sheet", 1, 3),
+        LinkCase("okr", "status=active", "owner", "person", 1, 2),
+        LinkCase("accounting-period", "status=hard_close", "closed_by", "person", 1, 5),
+        LinkCase("contract", "type=customer-agreement", "counterparty", "customer", 3, 24),
+        LinkCase("feature-flag", "kind=experiment", "decision_ref", "ab-experiment", 2, 5),
+        LinkCase("metric-observation", "calculation=survey_response_rate", "evidence", "engagement-survey",
+                 1, 4, unspecified=3),
+        LinkCase("integration", "status=draft", "pipeline.mappings.target", "metric", 6, 15),
+        LinkCase("brand-portfolio", "architecture_role=endorsed", "parent_brand_id", "brand-portfolio", 1, 2),
+        LinkCase("integration", "status=active", "pipeline.mappings.target", "metric", 9, 15, qualifying=8),
+        LinkCase("contract", "type=loan", "counterparty", "person", 1, 24, qualifying=0),
+    ],
+    "creator-acme": [
+        LinkCase("role", "level=lead", "reports_to", "role", 3, 4),
+        LinkCase("revenue-stream", "kind=sponsorship", "sponsorship", "sponsorship", 2, 6),
+        LinkCase("video", "has_paid_product_placement=true", "content_series", "content-series", 4, 6),
+        LinkCase("video", "has_paid_product_placement=false", "content_series", "content-series", 2, 6,
+                 qualifying=1),
+    ],
+    "roastery": [
+        LinkCase("item-revision", "kind=good", "product", "product", 3, 4),
+        LinkCase("trade-order", "side=sell", "party", "customer", 2, 3),
+        LinkCase("trade-order", "side=sell", "invoice", "invoice-issued", 2, 3, qualifying=1),
+    ],
+    "swim": [
+        LinkCase("meeting-record", "confidentiality=internal", "resolutions.bdr_ref", "bdr", 1, 2),
+        LinkCase("gdpr-processing-record", "lawful_basis=consent", "dpia_ref", "gdpr-dpia", 1, 2),
+    ],
+    "forge": [
+        LinkCase("supply-chain-due-diligence", "status=approved", "policy_statement_ref", "policy-doc", 1, 1),
+        LinkCase("supply-chain-due-diligence", "status=filed", "policy_statement_ref", "policy-doc", 0, 1,
+                 qualifying=0),
+    ],
+}
 
 
 def reference_targets(schema):
@@ -102,7 +172,7 @@ class Matrix:
         self.missing = []
         self.context = "registry"
 
-    def run(self, *args, missing=None):
+    def run(self, *args, missing=None, expected_exit=0):
         self.commands += 1
         # Freeze PDF metadata so we can compare actual bytes across the two CLIs.
         result = subprocess.run(
@@ -115,7 +185,7 @@ class Matrix:
                     f"Expected a missing input diagnostic from {args[1]}, got {result.stderr[:300]}")
             self.missing.append({"company": self.context, "command": args[1], "reason": missing})
             return None
-        require(result.returncode == 0,
+        require(result.returncode == expected_exit,
                 f"{' '.join(map(str, args))} exited {result.returncode} {result.stderr[:500]}")
         return result.stdout
 
@@ -555,11 +625,7 @@ class Matrix:
                     "The field shifts and March aggregate disagree")
         return sheet["location_total"]
 
-    def company(self, name):
-        self.context = name
-        scope = self.scope(name)
-        insights = self.validate(*scope)
-        tree = self.cli("tree", *scope)
+    def pillars(self, scope):
         rule = {
             "acme": "journal=coa",
             "creator-acme": "video=channel",
@@ -570,18 +636,42 @@ class Matrix:
             "studio": "bank-transaction=bank-account",
             "swim": "training-completion=training-module",
         }[self.context]
-        flags = [*scope, "--require-link", rule]
-        graph = self.temp / f"{self.context}-pillars.html"
-        pillars = self.cli("report", "pillars", *flags, "--html", graph)
-        audit = json.loads(self.run("corpospec-report", "pillars", *flags, "--json"))
-        claim, = audit["connections"]["requirements"]
-        require(claim["passed"] and claim["records"] == claim["qualifying"] > 0
-                and f'{claim["source"]}={claim["target"]}' == rule, "Direct coverage does not match the policy")
-        require(audit == pillars == explorer(graph) and len(audit["pillars"]) == 15
-                and audit["validation_errors"] == audit["invalid_records"] == 0
-                and audit["model_present"] and audit["requirements_met"] is True
-                and all(p["mode"] and set(p["gaps"]) <= {"planned"} for p in audit["pillars"].values()),
-                "Pillar reports differ, contain invalid records or miss a requirement")
+        # Batch by company and expected exit. Include the same unconditional
+        # requirement in both runs so an unmet condition must block the review.
+        for blocked in (False, True):
+            cases = [case for case in LINK_CASES.get(self.context, ()) if (case.qualifying is not None) == blocked]
+            if blocked and not cases:
+                break
+            checks = [pair for case in cases for pair in case.rules()]
+            flags = [*scope, "--require-link", rule]
+            for name, _ in checks:
+                flags.extend(["--require-link", name])
+            graph = self.temp / f"{self.context}-pillars{'-blocked' if blocked else ''}.html"
+            combined = json.loads(self.run("corpospec", "report", "pillars", *flags, "--format", "json",
+                                           "--html", graph, expected_exit=int(blocked)))
+            audit = json.loads(self.run("corpospec-report", "pillars", *flags, "--json", expected_exit=int(blocked)))
+            require(audit == combined == explorer(graph) and len(audit["pillars"]) == 15
+                    and audit["validation_errors"] == audit["invalid_records"] == 0
+                    and audit["model_present"] and audit["requirements_met"] is not blocked
+                    and all(p["mode"] and set(p["gaps"]) <= {"planned"} for p in audit["pillars"].values()),
+                    "Pillar reports differ, contain invalid records or return the wrong verdict")
+            claims = list(audit["connections"]["requirements"])
+            for name, expected in checks:
+                require(expected in claims, f"Check selected, unspecified and linked records for {name}")
+                claims.remove(expected)
+            claim, = claims
+            require("selection" not in claim and claim["passed"] and claim["records"] == claim["qualifying"] > 0
+                    and f'{claim["source"]}={claim["target"]}' == rule, "Direct coverage does not match the policy")
+            if not blocked:
+                approved = audit
+        return approved
+
+    def company(self, name):
+        self.context = name
+        scope = self.scope(name)
+        insights = self.validate(*scope)
+        tree = self.cli("tree", *scope)
+        audit = self.pillars(scope)
         ledger = self.cli("report", "trial-balance", *scope)
         standalone_ledger = json.loads(self.run("corpospec-report", "trial-balance", *scope, "--json"))
         require(ledger == standalone_ledger and ledger["validation_errors"] == 0,
@@ -712,6 +802,9 @@ class Matrix:
             scope.extend(["--also", f"{self.examples.name}/{name}"])
         html = self.temp / "combined.html"
         combined = self.cli("report", "fields", *scope, "--html", html)
+        covered = {combined["roots"][case.source]["pillar"] for name in companies
+                   for case in LINK_CASES.get(name, ()) if case.qualifying is None}
+        require(len(covered) == 15, "Exercise conditional links from each source pillar")
         require(combined["directories"] == len(COMPANIES) and explorer(html)[1] == combined
                 and combined["usage"]["fields"] == registry["fields"]
                 and combined["usage"]["schemas_used"] == registry["schemas"]

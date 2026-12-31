@@ -49,7 +49,9 @@ references and opaque artifact fields with the site indexer.
 
 The first matrix compares validator output, schemas, record usage, record links, lifecycle
 reports, trial balances, lot and location counts and each PDF profile across both interfaces. It requires
-at least one valid example of every registered type. The eight public examples also require a typed incoming or outgoing link for every registered record. Update the inventory in
+at least one valid example of every registered type. It compares conditional
+link checks across all fifteen source pillars in both CLIs and offline HTML.
+The cases include rules that should fail even when related records exist. The eight public examples also require a typed incoming or outgoing link for every registered record. Update the inventory in
 [PILLARS.md](PILLARS.md) when changing the records or the registry. It checks the analytics
 commands and reports missing prerequisites separately. Its fixed review date
 keeps expired contracts reproducible. ACME's share authorization and Studio's

@@ -146,7 +146,10 @@ to require an original order on every customer return. A direct requirement
 also checks the chosen model and the complete reference audit. Explore
 connections by source and destination pillar. Exclude shared entity, person
 or role records to see where two processes depend on a common directory.
-Read the [examples and limits](../../PILLARS.md#which-connections-survive-a-change-in-scope).
+In a mixed collection, [select by enum or boolean](../../PILLARS.md#require-a-link-for-one-kind-of-record).
+For example, `--require-link 'trade-order[side=sell].party=customer'` checks
+both sales at Harbor Roast and excludes the purchase. The report shows the
+selection, counts and missing classifications. A selection cannot be empty.
 
 [Measure plans](MEASURES.md) trace business outcomes through dated evidence,
 assumptions and exact calculations. For example, check a restoration target
