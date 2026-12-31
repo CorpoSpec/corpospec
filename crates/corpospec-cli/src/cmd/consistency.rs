@@ -49,7 +49,7 @@ pub fn run(
         OutputFormat::Text => {
             print_text(&report);
             println!(
-                "  Contract expiry and reading coverage through {current} UTC. Other checks use the current files."
+                "  As of {current} UTC for contract expiry and reading coverage. Other checks use the current files."
             );
             println!("  Skipped  {}", skipped.join(", "));
         }
