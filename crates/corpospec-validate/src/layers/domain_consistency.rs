@@ -702,15 +702,11 @@ fn check_balance_sheet(bs: &Value, file: &str, errors: &mut Vec<String>) {
     let total_liabilities = f64_at_pointer(bs, "/liabilities/total_liabilities");
     let total_equity = f64_at_pointer(bs, "/equity/total_equity");
 
-    let expected_assets = total_liabilities + total_equity;
-    if !approx_eq(total_assets, expected_assets) {
+    if let Err(reason) =
+        corpospec_ontology::check_balance_sheet(total_assets, total_liabilities, total_equity)
+    {
         errors.push(format!(
-            "Layer 4: {} total_assets ({}) != total_liabilities ({}) + total_equity ({}). Expected {}.",
-            file,
-            total_assets,
-            total_liabilities,
-            total_equity,
-            expected_assets
+            "Layer 4: {file} {reason} total_assets ({total_assets}), total_liabilities ({total_liabilities}), total_equity ({total_equity})."
         ));
     }
 }
@@ -1392,6 +1388,27 @@ income_statement:
     }
 
     // ---- Balance Sheet ----
+
+    #[test]
+    fn layer4_uses_the_model_balance_tolerance_before_adding_operands() {
+        for (assets, liabilities, equity, valid) in [
+            (45_314.01, 0.0, 45_314.0, true),
+            (75_385.99, 75_387.0, -1.0, true),
+            (0.1 + 0.2, 0.1, 0.2, true),
+            (100.010000001, 50.0, 50.0, false),
+            (100_000_000.01, 100_000_000.0, -1e-9, false),
+            (1e20, 1e20, 0.0, false),
+        ] {
+            let sheet = serde_json::json!({
+                "assets": {"total_assets": assets},
+                "liabilities": {"total_liabilities": liabilities},
+                "equity": {"total_equity": equity}
+            });
+            let mut errors = Vec::new();
+            check_balance_sheet(&sheet, "financials/model.yaml", &mut errors);
+            assert_eq!(errors.is_empty(), valid, "{sheet}: {errors:?}");
+        }
+    }
 
     #[test]
     fn layer4_passes_correct_balance_sheet() {

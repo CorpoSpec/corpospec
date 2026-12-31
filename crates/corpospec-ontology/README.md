@@ -29,6 +29,15 @@ Capabilities:
 - **Compliance** — SOC 2 / GDPR readiness checker over a file-path
   evidence index.
 
+The consistency review and Layer 4 validation share `check_balance_sheet`.
+For legacy financial models, assets may differ from liabilities plus equity
+by at most 0.01 in the model currency, inclusive. The check converts each
+decoded amount to billionths before adding. It accepts finite amounts up to
+2^53 − 1 in magnitude with up to nine fractional places, allowing tiny
+floating-point evaluation errors. Precision lost when decoding numbers cannot
+be recovered. Journal and trial balance reconciliation still require exact
+agreement.
+
 The bridge crate (`corpospec-bridge`) translates the CorpoSpec data
 types into the input shapes consumed here.
 

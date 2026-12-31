@@ -1,5 +1,51 @@
 use serde::{Deserialize, Serialize};
 
+/// Check a legacy model's balance sheet in major currency units. A difference
+/// of up to and including 0.01 is allowed, independent of currency. Ledger
+/// reconciliation has separate exact rules and never uses this allowance.
+///
+/// Each decoded number must be finite, have magnitude at most 2^53 - 1 and
+/// fit nine decimal places after allowing for floating-point evaluation noise.
+/// The original precision of a value already rounded to f64 cannot be recovered.
+pub fn check_balance_sheet(assets: f64, liabilities: f64, equity: f64) -> Result<(), &'static str> {
+    const INVALID: &str = "Use finite balance sheet amounts within ±9007199254740991 with at most nine decimal places.";
+    const TOLERANCE: u128 = 10_000_000; // 0.01 in billionths of a currency unit
+
+    fn billionths(value: f64) -> Option<i128> {
+        if !value.is_finite() || value.abs() > 9_007_199_254_740_991.0 {
+            return None;
+        }
+        // Use the shortest round-tripping decimal. Scaling a large float
+        // directly, or printing it to nine places, can invent extra digits.
+        let decimal = value.to_string();
+        let places = decimal.split_once('.').map_or(0, |(_, tail)| tail.len());
+        if places > 9 {
+            // Accommodate computed values like 0.1 + 0.2. Never allow the
+            // error budget to grow to a full billionth on large operands.
+            let rounded = format!("{value:.9}");
+            let noise = (2.0 * f64::EPSILON * value.abs().max(1.0)).min(1e-12);
+            if (value - rounded.parse::<f64>().ok()?).abs() > noise {
+                return None;
+            }
+            return rounded.replace('.', "").parse().ok();
+        }
+        decimal
+            .replace('.', "")
+            .parse::<i128>()
+            .ok()?
+            .checked_mul(10_i128.pow(9 - places as u32))
+    }
+
+    let assets = billionths(assets).ok_or(INVALID)?;
+    let liabilities = billionths(liabilities).ok_or(INVALID)?;
+    let equity = billionths(equity).ok_or(INVALID)?;
+    let expected = liabilities.checked_add(equity).ok_or(INVALID)?;
+    if assets.abs_diff(expected) > TOLERANCE {
+        return Err("Balance sheet imbalance exceeds 0.01 in the model currency.");
+    }
+    Ok(())
+}
+
 /// A cross-pillar consistency violation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -185,19 +231,16 @@ impl ConsistencyCheck {
         );
         if let (Some(assets), Some(liabilities), Some(equity)) =
             (data.total_assets, data.total_liabilities, data.total_equity)
+            && let Err(reason) = check_balance_sheet(assets, liabilities, equity)
         {
-            let diff = (assets - (liabilities + equity)).abs();
-            if !diff.is_finite() || diff > 0.01 {
-                violations.push(ConsistencyViolation {
-                    check: "balance_sheet_equation".to_string(),
-                    pillars: vec!["financials".to_string()],
-                    description: format!(
-                        "Balance sheet imbalance: assets ({:.2}) != liabilities ({:.2}) + equity ({:.2})",
-                        assets, liabilities, equity
-                    ),
-                    severity: ViolationSeverity::Error,
-                });
-            }
+            violations.push(ConsistencyViolation {
+                check: "balance_sheet_equation".to_string(),
+                pillars: vec!["financials".to_string()],
+                description: format!(
+                    "{reason} Assets {assets}, liabilities {liabilities}, equity {equity}."
+                ),
+                severity: ViolationSeverity::Error,
+            });
         }
 
         let errors = violations
@@ -358,6 +401,41 @@ mod tests {
             .find(|v| v.check == "metric_snapshot_coverage")
             .unwrap();
         assert_eq!(violation.severity, ViolationSeverity::Warning);
+    }
+
+    #[test]
+    fn balance_sheet_tolerance_is_inclusive_for_both_signs() {
+        for expected in [10.0, 100.0, 45_314.0, 75_386.0, 7_700_000.0, 100_000_000.0] {
+            for drift in [-0.02_f64, -0.01, 0.0, 0.01, 0.02] {
+                let report = ConsistencyCheck::check(&ConsistencyData {
+                    total_assets: Some(expected + drift),
+                    total_liabilities: Some(expected + 50.0),
+                    total_equity: Some(-50.0),
+                    ..Default::default()
+                });
+                assert_eq!(report.is_clean(), drift.abs() <= 0.01, "{expected} {drift}");
+            }
+        }
+        // Adding in binary first would erase the final billionth.
+        assert!(check_balance_sheet(100_000_000.01, 100_000_000.0, 0.0).is_ok());
+        assert!(check_balance_sheet(100_000_000.01, 100_000_000.0, -1e-9).is_err());
+        assert!(check_balance_sheet(0.1 + 0.2, 0.1, 0.19).is_ok());
+        assert!(check_balance_sheet(0.3, 0.1, 0.210000001).is_err());
+    }
+
+    #[test]
+    fn unsupported_balance_sheet_precision_cannot_pass_by_cancellation() {
+        for invalid in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::MAX,
+            1e16,
+            1e-10,
+        ] {
+            assert!(check_balance_sheet(invalid, invalid, 0.0).is_err());
+            assert!(check_balance_sheet(0.0, invalid, -invalid).is_err());
+        }
     }
 
     #[test]

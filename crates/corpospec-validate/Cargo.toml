@@ -17,6 +17,7 @@ default = []
 ts = ["ts-rs"]
 
 [dependencies]
+corpospec-ontology.workspace = true
 corpospec-types = { workspace = true, features = ["schema"] }
 serde.workspace = true
 chrono = { workspace = true, features = ["serde"] }
