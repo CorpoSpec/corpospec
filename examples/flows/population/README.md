@@ -102,6 +102,9 @@ excerpt of Fieldwork’s plan is enough for a standalone training review.
   IDs. Each listed document must exist with that field absent or equal to
   `[]`. Null and populated arrays fail. Every other document still requires
   a nonempty collection. Keep at least one positive row expectation.
+  In [ACME](acme.json), the January survey uses the whole invited
+  population. Its dimension list must be empty. It still needs its own
+  evidence link. March workflow readings require customer dimensions.
 - Each tuple starts with the composite key, followed by values in listed order.
   Booleans, visible text without control or invisible formatting characters
   and integers from −9,007,199,254,740,991 through
