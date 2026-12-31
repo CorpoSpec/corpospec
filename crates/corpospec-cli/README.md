@@ -11,7 +11,11 @@ corpospec report pillars . --corpospec-dir examples/forge \
 ```
 
 Use a new private filename. Each requested pair implies `--check` and
-requires all source records to name a target directly. The graph compares
+requires all selected records to name a target directly. Use
+`--require-link 'trade-order[side=sell].party=customer'` with
+`examples/roastery` to check only sales. This requires at least one sale.
+See [how selection works](../../PILLARS.md#require-a-link-for-one-kind-of-record).
+The graph compares
 the whole checkout with views that exclude entities, people and roles.
 See [how to read the counts](../../PILLARS.md#which-connections-survive-a-change-in-scope).
 

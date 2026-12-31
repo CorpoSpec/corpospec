@@ -118,6 +118,36 @@ fn index_fields(
 
 const MAX_DOCUMENT: u64 = 4 * 1024 * 1024;
 
+// Account for lookalike files before the inventory discards local bodies.
+// A .yml file can be a genuine extension, but must never hide an extra
+// record under a registered collection or singleton.
+fn check_registered_path(path: &str) -> Result<()> {
+    let lower = path.to_ascii_lowercase();
+    let message = "Use canonical paths and extensions for registered records.";
+    if lower.starts_with("governance/decisions/") {
+        ensure!(
+            path.starts_with("governance/decisions/") && path.ends_with(".md"),
+            message
+        );
+    } else if !lower.ends_with(".md") {
+        ensure!(path.ends_with(".yaml") || path.ends_with(".yml"), message);
+        let canonical = lower
+            .strip_suffix(".yml")
+            .map(|stem| format!("{stem}.yaml"));
+        if let Some(expected) =
+            corpospec_types::root_for_path(canonical.as_deref().unwrap_or(&lower))
+        {
+            ensure!(
+                path.ends_with(".yaml")
+                    && corpospec_types::root_for_path(path)
+                        .is_some_and(|r| r.slug == expected.slug),
+                message
+            );
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn discover(root: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<()> {
     ensure!(depth <= 48, "Company directory nesting exceeds 48 levels.");
     for entry in fs::read_dir(root).context("Cannot read the company directory.")? {
@@ -428,12 +458,10 @@ impl Snapshot {
         })
     }
 
-    /// Check candidate filenames including decision Markdown before path dispatch.
-    pub(crate) fn load_with_path_check(
-        dir: &Path,
-        guard: impl Fn(&str) -> Result<()>,
-    ) -> Result<Self> {
-        Self::scan(dir, false, guard)
+    /// Reject near-miss filenames when the review depends on an exhaustive
+    /// population of registered sources, including decision Markdown.
+    pub(crate) fn load_registered(dir: &Path) -> Result<Self> {
+        Self::scan(dir, false, check_registered_path)
     }
 
     fn scan(dir: &Path, local: bool, guard: impl Fn(&str) -> Result<()>) -> Result<Self> {

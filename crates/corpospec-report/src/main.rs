@@ -162,7 +162,9 @@ enum CliCommand {
         corpospec_dir: String,
         /// Require every source to link directly to a target, optionally at every instance
         /// of an exact field. Shared and cross-entity targets qualify. Any broken
-        /// reference blocks this review (repeatable, implies --check)
+        /// reference blocks this review (repeatable, implies --check).
+        /// Select a nonempty subset by schema enum or boolean, for example
+        /// 'trade-order[side=sell].party=customer'. Quote the full rule.
         #[arg(long, value_name = "SOURCE[.FIELD]=TARGET")]
         require_link: Vec<String>,
         /// Require a valid operating model and all specified minima

@@ -1,5 +1,6 @@
 //! Count typed relationships between business records without disclosing
 //! paths, identifiers, dynamic field names, evidence locators or values.
+use super::selection::{Condition, Selection};
 use crate::{inventory::Snapshot, links};
 use anyhow::{Result, ensure};
 use serde::Serialize;
@@ -62,6 +63,8 @@ pub struct Requirement {
     pub field: Option<String>,
     pub target: Slug,
     pub records: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<Selection>,
     pub qualifying: usize,
     pub passed: bool,
 }
@@ -76,14 +79,22 @@ struct Counts {
 
 fn registered(s: &str) -> Result<Slug> {
     corpospec_types::root_by_slug(s)
-        .filter(|root| business(root.slug))
+        .filter(|root| root.is_published() && business(root.slug))
         .map(|root| root.slug)
         .ok_or_else(|| {
             anyhow::anyhow!("Choose a registered business record type. See corpospec schema list.")
         })
 }
 
-type Rules = BTreeSet<(Slug, Option<String>, Slug)>;
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Rule {
+    source: Slug,
+    field: Option<String>,
+    target: Slug,
+    condition: Option<Condition>,
+}
+
+type Rules = BTreeSet<Rule>;
 
 struct Fields<'a> {
     resolved: BTreeMap<(&'a str, &'a str), Slug>,
@@ -145,27 +156,47 @@ pub(super) fn parse(snap: &Snapshot, rules: &[String]) -> Result<Rules> {
         "Use at most 128 direct link requirements."
     );
     let mut parsed = BTreeSet::new();
+    let schemas = std::cell::OnceCell::new();
     for rule in rules {
-        let (source, target) = rule.split_once('=').ok_or_else(|| {
+        let (left, target) = rule.rsplit_once('=').ok_or_else(|| {
             anyhow::anyhow!("Use --require-link SOURCE=TARGET with two schema names.")
         })?;
-        let (source, field) = match source.split_once('.') {
-            None => (registered(source)?, None),
-            Some((slug, field)) => {
-                let slug = registered(slug)?;
-                ensure!(
-                    snap.inventory().roots[slug].fields.contains_key(field)
-                        && field.split('.').all(|part| !part.is_empty()
-                            && part
-                                .bytes()
-                                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))),
-                    "Use a canonical field path from report fields, without list indexes."
-                );
-                (slug, Some(field.to_owned()))
-            }
+        let source = registered(left.split(['[', '.']).next().unwrap_or_default())?;
+        let mut suffix = &left[source.len()..];
+        let condition = if let Some(tail) = suffix.strip_prefix('[') {
+            let (selector, rest) = tail.split_once(']').ok_or_else(|| {
+                anyhow::anyhow!("Close the source condition with a right bracket.")
+            })?;
+            suffix = rest;
+            let schema = schemas
+                .get_or_init(corpospec_validate::schemas::all_schemas)
+                .get(source)
+                .ok_or_else(|| anyhow::anyhow!("Missing source schema."))?;
+            Some(Condition::parse(schema, selector)?)
+        } else {
+            None
+        };
+        let field = if suffix.is_empty() {
+            None
+        } else {
+            let field = suffix.strip_prefix('.').unwrap_or_default();
+            ensure!(
+                snap.inventory().roots[source].fields.contains_key(field)
+                    && field.split('.').all(|part| !part.is_empty()
+                        && part
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))),
+                "Use a canonical field path from report fields, without list indexes."
+            );
+            Some(field.to_owned())
         };
         ensure!(
-            parsed.insert((source, field, registered(target)?)),
+            parsed.insert(Rule {
+                source,
+                field,
+                target: registered(target)?,
+                condition
+            }),
             "Specify a link requirement only once."
         );
     }
@@ -246,7 +277,7 @@ impl Connections {
             resolved: BTreeMap::new(),
             remaining: 2_000_000,
         };
-        let check_fields = rules.iter().any(|r| r.1.is_some());
+        let check_fields = rules.iter().any(|r| r.field.is_some());
         let mut index = BTreeMap::new();
         let mut types: BTreeMap<Slug, RecordType> = BTreeMap::new();
         let mut graph = Graph {
@@ -303,29 +334,57 @@ impl Connections {
                 (!directory(slug)).then(|| remaining.get(slug).copied().unwrap_or_default());
         }
         let mut requirements = Vec::new();
-        for (source, field, target) in rules {
-            let records = types.get(source).map_or(0, |t| t.records);
-            let qualifying = if let Some(path) = field.as_deref() {
-                let mut n = 0;
-                let mut buffer = String::new();
-                for (file, value) in snap.records() {
-                    if index
-                        .get(file)
-                        .is_some_and(|&i| graph.records[i].schema == source)
-                        && fields.covered(file, target, value, path, &mut buffer)?
-                    {
-                        n += 1;
-                    }
-                }
-                n
+        for Rule {
+            source,
+            field,
+            target,
+            condition,
+        } in rules
+        {
+            let total = types.get(source).map_or(0, |t| t.records);
+            let mut selection = condition.map(|c| c.selection(total));
+            let (mut records, mut qualifying) = (0, 0);
+            let mut buffer = String::new();
+            let pair = counts.get(&(source, target));
+            if selection.is_none() && field.is_none() {
+                records = total;
+                qualifying = pair.map_or(0, |c| c.sources.len());
             } else {
-                counts.get(&(source, target)).map_or(0, |c| c.sources.len())
-            };
+                let mut seen = 0;
+                for (file, slug, value) in snap
+                    .evidence_by_path()
+                    .filter(|(_, slug, _)| *slug == source)
+                {
+                    let i = *index
+                        .get(file)
+                        .ok_or_else(|| anyhow::anyhow!("Missing source in reference graph."))?;
+                    ensure!(
+                        graph.records[i].schema == slug,
+                        "Unexpected source in reference graph."
+                    );
+                    seen += 1;
+                    if selection.as_mut().is_some_and(|s| !s.includes(value)) {
+                        continue;
+                    }
+                    records += 1;
+                    let connected = if let Some(path) = field.as_deref() {
+                        fields.covered(file, target, value, path, &mut buffer)?
+                    } else {
+                        pair.is_some_and(|c| c.sources.contains(&i))
+                    };
+                    qualifying += usize::from(connected);
+                }
+                ensure!(
+                    seen == total,
+                    "Incomplete source population in reference graph."
+                );
+            }
             requirements.push(Requirement {
                 source,
                 field,
                 target,
                 records,
+                selection,
                 qualifying,
                 passed: records > 0 && records == qualifying,
             });

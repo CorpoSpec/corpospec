@@ -211,36 +211,6 @@ impl Options {
     }
 }
 
-// Account for lookalike files before the inventory discards local bodies.
-// A .yml file can be a genuine extension, but must never hide an extra
-// record under a registered collection or singleton.
-fn check_path(path: &str) -> Result<()> {
-    let lower = path.to_ascii_lowercase();
-    let message = "Use canonical paths and extensions for registered records.";
-    if lower.starts_with("governance/decisions/") {
-        ensure!(
-            path.starts_with("governance/decisions/") && path.ends_with(".md"),
-            message
-        );
-    } else if !lower.ends_with(".md") {
-        ensure!(path.ends_with(".yaml") || path.ends_with(".yml"), message);
-        let canonical = lower
-            .strip_suffix(".yml")
-            .map(|stem| format!("{stem}.yaml"));
-        if let Some(expected) =
-            corpospec_types::root_for_path(canonical.as_deref().unwrap_or(&lower))
-        {
-            ensure!(
-                path.ends_with(".yaml")
-                    && corpospec_types::root_for_path(path)
-                        .is_some_and(|r| r.slug == expected.slug),
-                message
-            );
-        }
-    }
-    Ok(())
-}
-
 /// Review a stable local checkout. The report never includes untrusted
 /// selectors, source names, file paths or data from either input.
 pub fn review(root: &Path, dir: &str, plan: &Plan, scope: Scope<'_>) -> Result<Report> {
@@ -248,8 +218,7 @@ pub fn review(root: &Path, dir: &str, plan: &Plan, scope: Scope<'_>) -> Result<R
         .map_err(|_| anyhow!("Check the plan version, list sizes, columns and scalar limits."))?;
     let invalid =
         || anyhow!("Check registered records, IDs, paths and references with corpospec validate.");
-    let snapshot =
-        Snapshot::load_with_path_check(&root.join(dir), check_path).map_err(|_| invalid())?;
+    let snapshot = Snapshot::load_registered(&root.join(dir)).map_err(|_| invalid())?;
     if snapshot.inventory().invalid != 0
         || !run_structured_with_dir(root, None, dir, InsightFilter::None)
             .map_err(|_| invalid())?

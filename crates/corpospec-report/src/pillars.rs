@@ -1,6 +1,7 @@
 //! Compare a company's chosen scope with its records. The public output
 //! contains registered vocabulary and counts only, never values or file names.
 mod connections;
+mod selection;
 use crate::inventory::{Snapshot, matches_path, populated};
 use anyhow::{Context, Result, ensure};
 pub use connections::Connections;
@@ -57,10 +58,17 @@ impl Assessment {
         Self::with_links(root, dir, &[])
     }
 
-    /// Require every record of a named source type to point directly to
-    /// at least one target of the chosen type. Never infer a missing link.
+    /// Require every selected source record to point directly to
+    /// at least one target of the chosen type. A [field=value] condition
+    /// after the source slug selects a nonempty subset by schema enum or
+    /// boolean. Never infer a missing link or default an omitted boolean.
     pub fn with_links(root: &Path, dir: &str, rules: &[String]) -> Result<Self> {
-        let snap = Snapshot::load(&root.join(dir))?;
+        let company = root.join(dir);
+        let snap = if rules.is_empty() {
+            Snapshot::load(&company)?
+        } else {
+            Snapshot::load_registered(&company)?
+        };
         let parsed = connections::parse(&snap, rules)?;
         let validation = run_structured_with_dir(root, None, dir, InsightFilter::None)?;
         let inv = snap.inventory();
@@ -240,14 +248,18 @@ impl Assessment {
             )
             .unwrap();
             if !graph.requirements.is_empty() {
-                text.push_str("Link rules cover the whole company. Sources can share a target or refer to another entity. Any broken reference blocks this review.\n");
+                text.push_str("Link rules examine all entities. Sources can share a target or refer to another entity. Any broken reference blocks this review.\n");
             }
             for rule in &graph.requirements {
                 writeln!(
                     text,
-                    "    {}   {}{} → {}   {} of {} sources",
+                    "    {}   {}{}{} → {}   {} of {} sources",
                     if rule.passed { "OK" } else { "HOLD" },
                     rule.source,
+                    rule.selection
+                        .as_ref()
+                        .map(|s| s.label())
+                        .unwrap_or_default(),
                     rule.field
                         .as_deref()
                         .map_or_else(String::new, |f| format!(".{f}")),
@@ -256,6 +268,9 @@ impl Assessment {
                     rule.records
                 )
                 .unwrap();
+                if let Some(scope) = &rule.selection {
+                    writeln!(text, "         {}", scope.summary(rule.records)).unwrap();
+                }
             }
         } else {
             text.push_str("Connections unavailable. Check validation, identity conflicts and graph limits with report links.\n");
@@ -330,7 +345,9 @@ code{font-size:.9rem}footer{color:#39565b}
 #destinations button[aria-pressed=true]{border-color:#126d60;background:#e6f4ee;font-weight:650}
 .track,.track span{display:block;background:#e1e9e6;height:.65rem}
 .track span{background:#20766d}
-#rules{margin-top:1rem}#rules p:has(code){display:flex;flex-wrap:wrap;column-gap:.6rem;align-items:center}
+#rules{margin-top:1.5rem}#rules p:has(code){display:flex;flex-wrap:wrap;gap:.3rem .7rem;align-items:baseline;border-top:1px solid #d5dfdd;padding:.65rem 0;break-inside:avoid}
+#rules code{min-width:0;flex:1 1 32rem}#rules span{font-weight:600}
+#rules small{flex-basis:100%;text-transform:none;letter-spacing:normal;font-weight:400;font-size:.92rem}
 #routes article{border:0;border-bottom:1px solid #dce4df;padding:.7rem 0;border-radius:0}
 #routes code{font-size:.94rem;font-weight:600}
 #routes p,.partial{font-size:.86rem;margin:.25rem 0 0}
@@ -378,7 +395,7 @@ main{grid-template-columns:1fr 1fr}details{display:block}}
                 write!(out, r#"<p><b class="hold">{} broken {noun} {effect}</b> Run <code>report links</code> to inspect.</p>"#, graph.broken).unwrap();
             }
             if !graph.requirements.is_empty() {
-                out.push_str(r#"<section id="rules"><h2>Required links</h2><p>These checks cover the whole company. Sources can share a target or refer to another entity. Any broken reference in the checkout blocks this review.</p>"#);
+                out.push_str(r#"<section id="rules"><h2>Required links</h2><p>These checks examine all entities. Sources can share a target or refer to another entity. Any broken reference in the checkout blocks this review.</p>"#);
                 for rule in &graph.requirements {
                     let field = rule
                         .field
@@ -389,7 +406,16 @@ main{grid-template-columns:1fr 1fr}details{display:block}}
                     } else {
                         r#"<b class="hold">Hold</b>"#
                     };
-                    write!(out,"<p>{label}<code>{}{field} → {}</code><span>{} of {} source records</span></p>",escape(rule.source),escape(rule.target),rule.qualifying,rule.records).unwrap();
+                    let condition = rule
+                        .selection
+                        .as_ref()
+                        .map(|s| escape(&s.label()))
+                        .unwrap_or_default();
+                    write!(out,"<p>{label}<code>{}{condition}{field} → {}</code><span>{} of {} source records</span>",escape(rule.source),escape(rule.target),rule.qualifying,rule.records).unwrap();
+                    if let Some(scope) = &rule.selection {
+                        write!(out, "<small>{}</small>", scope.summary(rule.records)).unwrap();
+                    }
+                    out.push_str("</p>");
                 }
                 out.push_str("</section>");
             }
