@@ -663,3 +663,57 @@ fn three_grouped_deposits_cannot_exceed_the_combined_open_balance() {
         "invoice allocations",
     );
 }
+
+#[test]
+fn the_bank_side_cannot_inflate_a_gross_or_bypass_invalid_withholding() {
+    let mut files = examples("studio");
+    for id in [AR, AP] {
+        files.get_mut(&format!("{id}.yaml")).unwrap()["payments"] = json!([]);
+    }
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(&files, AR, "/total_gross", json!(2400000), "invoice VAT");
+    fails(&files, AR, "/total_gross", json!(1e-10), "invoice VAT");
+    fails(
+        &files,
+        AR,
+        "/lines/0/unit_price",
+        json!(1),
+        "invoice line net",
+    );
+    fails(&files, RECEIPT, "/amount", json!(0), "cannot be zero");
+    files.get_mut(&format!("{PAYMENT}.yaml")).unwrap()["amount"] = json!(-6480);
+    files.get_mut(&format!("{AP}.yaml")).unwrap()["withholding_tax"] =
+        json!({"kind":"illustrative","rate_pct":10,"amount":720});
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    for (field, n) in [
+        ("amount", -1),
+        ("rate_pct", -10),
+        ("amount", 7201),
+        ("rate_pct", 101),
+    ] {
+        fails(
+            &files,
+            AP,
+            &format!("/withholding_tax/{field}"),
+            json!(n),
+            "payable amount",
+        );
+    }
+}
+
+#[test]
+fn a_foreign_refund_needs_room_in_the_shared_balance() {
+    let mut files = refund();
+    files.get_mut(&format!("{AR}.yaml")).unwrap()["payments"] = json!([]);
+    let note = files.get_mut(&format!("{NOTE}.yaml")).unwrap();
+    note["currency"] = json!("EUR");
+    note["payments"] = json!([{"bank_transaction":RECEIPT,"amount":-100,"fx_rate":1.1}]);
+    let first = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    first["reconciled_to"] = json!([AR, NOTE]);
+    first["amount"] = json!(12000);
+    let second = files.get_mut(&format!("{ROW}.yaml")).unwrap();
+    second["reconciled_to"] = json!([AR]);
+    second["amount"] = json!(11890);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(&files, ROW, "/amount", json!(12000), "invoice allocations");
+}

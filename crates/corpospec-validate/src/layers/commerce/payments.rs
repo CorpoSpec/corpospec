@@ -40,7 +40,11 @@ impl<'a> Applications<'a> {
         let v = record.value;
         let id = text(&v["id"]);
         let applications = rows(&v["payments"]);
-        let mut credit = if ordered { None } else { Credit::new(v) };
+        let mut credit = if ordered {
+            None
+        } else {
+            Credit::new(v, index, record.slug == "invoice-issued")
+        };
         let draft = !ordered && v["status"] == "draft";
         if !ordered && !draft && !applications.is_empty() {
             if credit.is_some() {
@@ -147,8 +151,12 @@ impl<'a> Applications<'a> {
                 "duplicate invoice reconciliation target",
             );
         }
+        let single_amount = (complete && targets.len() == 1)
+            .then(|| decimal(&bank["amount"], NANO))
+            .flatten();
         let mut unknown = !complete;
         let mut cash = Cash::default();
+        let mut unsigned_credits = super::credits::Unsigned::default();
         let mut ordinary = None;
         let mut involved = false;
         for (&key, applied) in self.by_bank.get(id).into_iter().flatten() {
@@ -179,8 +187,26 @@ impl<'a> Applications<'a> {
                 }
             }
             if let (Some(note), Some(unsigned)) = (&invoice.credit, applied.unsigned) {
-                note.allow_ambiguous(key, &mut cash, sale, comparable, unsigned);
+                note.apply_unsigned(
+                    key,
+                    &mut cash,
+                    sale,
+                    (comparable, unsigned, single_amount, applied.amount),
+                    check,
+                    &mut unsigned_credits,
+                );
             }
+        }
+
+        if complete
+            && targets.is_empty()
+            && cash.incoming.bound.is_some()
+            && cash.outgoing.bound.is_some()
+        {
+            unsigned_credits.check(
+                decimal(&bank["amount"], NANO).and_then(|n| n.checked_sub(cash.fixed)),
+                check,
+            );
         }
 
         if complete {
@@ -200,6 +226,11 @@ impl<'a> Applications<'a> {
                 );
                 let comparable = v["currency"] == bank["currency"];
                 let sale = invoice.record.slug == "invoice-issued";
+                if rows(&v["payments"]).is_empty() {
+                    // A bank-side claim is evidence even if the invoice
+                    // lists no applications. It still needs a valid face.
+                    check_invoice_lines(v, check);
+                }
                 if let Some(note) = &invoice.credit {
                     note.allow_unallocated(key, &mut cash, sale, comparable, check);
                 } else {
@@ -210,6 +241,14 @@ impl<'a> Applications<'a> {
                     check.require(
                         invoice.open != Some(0) || rows(&v["payments"]).is_empty(),
                         "reconciliation names a paid invoice fully applied to other bank transactions",
+                    );
+                    check.require(
+                        invoice.open.is_some_and(|open| open >= 0),
+                        "invoice reconciliation needs an exact nonnegative payable amount",
+                    );
+                    check.require(
+                        single_amount != Some(0),
+                        "a standalone invoice receipt cannot be zero",
                     );
                     cash.allow(key, sale, invoice.open.filter(|_| comparable), None);
                 }
@@ -274,7 +313,13 @@ impl<'a> Capacity<'a> {
         balances: &mut Balances<'a>,
     ) -> bool {
         let Some(bound) = self.bound else { return true };
-        if needed > bound || (opposite_required && needed == bound) {
+        // An explicitly signed foreign leg must consume a positive
+        // amount. Retain at least one unit of the validator's fixed scale
+        // in the joint allocation without inventing an exchange rate.
+        let Some(needed) = needed.checked_add(i128::from(opposite_required)) else {
+            return false;
+        };
+        if needed > bound {
             return false;
         }
         if needed <= 0 {
@@ -285,7 +330,7 @@ impl<'a> Capacity<'a> {
 }
 
 impl<'a> Cash<'a> {
-    fn apply(&mut self, n: i128, sale: bool) {
+    pub(super) fn apply(&mut self, n: i128, sale: bool) {
         let fixed = if sale {
             self.fixed.checked_add(n)
         } else {
@@ -298,7 +343,7 @@ impl<'a> Cash<'a> {
         }
     }
 
-    fn unbounded(&mut self, incoming: bool, required: bool) {
+    pub(super) fn unbounded(&mut self, incoming: bool, required: bool) {
         let side = if incoming {
             &mut self.incoming
         } else {

@@ -496,6 +496,16 @@ fn check_invoice_lines(inv: &Value, check: &mut Check<'_, '_>) {
         net.is_some() && net == sum_amounts(&inv["lines"], "total_net"),
         "invoice subtotal must equal the sum of line net amounts",
     );
+    for line in rows(&inv["lines"]) {
+        let product = decimal(&line["quantity"], NANO)
+            .zip(decimal(&line["unit_price"], NANO))
+            .and_then(|(qty, price)| qty.checked_mul(price));
+        let stated = decimal(&line["total_net"], NANO).and_then(|n| n.checked_mul(NANO));
+        check.require(
+            product.is_some() && product == stated,
+            "invoice line net must equal its exact quantity times unit price",
+        );
+    }
     let vat = sum_amounts(&inv["lines"], "vat_amount");
     let gross = decimal(&inv["total_gross"], NANO);
     check.require(
@@ -523,11 +533,16 @@ fn check_invoice_totals(inv: &Value, check: &mut Check<'_, '_>) {
 }
 
 fn invoice_due(inv: &Value) -> Option<i128> {
-    let gross = decimal(&inv["total_gross"], NANO)?;
+    net_of_withholding(inv, decimal(&inv["total_gross"], NANO)?)
+}
+
+fn net_of_withholding(inv: &Value, gross: i128) -> Option<i128> {
     if inv["withholding_tax"].is_null() {
         return Some(gross);
     }
-    let withheld = decimal(&inv["withholding_tax"]["amount"], NANO).filter(|n| *n >= 0)?;
+    let tax = &inv["withholding_tax"];
+    decimal(&tax["rate_pct"], NANO).filter(|n| (0..=100 * NANO).contains(n))?;
+    let withheld = decimal(&tax["amount"], NANO).filter(|n| *n >= 0 && *n <= gross)?;
     gross.checked_sub(withheld)
 }
 
@@ -1237,6 +1252,7 @@ fn evaluate<'a>(
 
 #[cfg(test)]
 mod tests {
+    mod credit_limits;
     mod payments;
 
     use super::*;

@@ -99,9 +99,13 @@ An invoice can exist without a trade order. For example, Studio records its
 [survey invoice](../../examples/studio/financials/subledger/invoices-issued/mill-survey.yaml)
 and [receipt](../../examples/studio/financials/subledger/bank-transactions/mill-survey.yaml)
 separately. Run `corpospec validate . --corpospec-dir examples/studio --layer 4`.
-Once a non-draft invoice lists payments, check the line totals, tax, gross,
-withholding, status and applications. A standalone invoice marked paid with
-no payment details is still an assertion. It does not prove a bank receipt.
+Once a non-draft invoice lists payments or a reconciled statement names it,
+check the line totals, tax, gross and withholding. The line net must equal
+the exact quantity times the unit price. A source that rounds fractional
+line extensions needs an explicit adjustment before it can be reconciled.
+The validator checks status against stated applications. A standalone
+invoice marked paid with no payment details is still an assertion. It does
+not prove a bank receipt.
 
 Check both directions. A bank statement cannot assign a second receipt to
 an invoice already covered elsewhere. Where several reconciled deposits
@@ -113,7 +117,11 @@ specific split to the books.
 
 Prefer signed refunds on credit notes. An unsigned legacy payment may
 reflect the original charge or a refund. Keep both possibilities within
-the available credit. Drafts, incomplete imports, external payment references,
+the available credit. On a dedicated transaction the sign of the bank entry
+determines which leg it covers. For several unsigned applications on the
+same transaction the checks use necessary bounds. A group of more than two
+can still need an explicit split to establish the actual direction of every
+leg. Drafts, incomplete imports, external payment references,
 unallocated journal entries and cross-currency receipts can leave the result
 underdetermined. A successful validation does not certify the existence of
 a payment or settle an FX difference.
