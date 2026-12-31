@@ -28,6 +28,13 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Age invoices and check reciprocal cash applications by owner and currency (private)
+    Collections {
+        #[command(flatten)]
+        options: corpospec_report::collections::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Review disclosed emissions and compare an optional additive impact metric (private)
     Disclosure {
         #[command(flatten)]
@@ -200,6 +207,18 @@ fn main() -> ExitCode {
     let result = match cli.command {
         #[cfg(feature = "confirmations")]
         Some(CliCommand::Confirmations { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Collections { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
                 println!();

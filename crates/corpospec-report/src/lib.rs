@@ -1,5 +1,6 @@
 #[cfg(feature = "close")]
 pub mod close;
+pub mod collections;
 pub mod config;
 #[cfg(feature = "confirmations")]
 pub mod confirmations;

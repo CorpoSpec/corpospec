@@ -1,0 +1,368 @@
+//! Reconstruct ordinary invoice evidence from a validated company snapshot.
+//! A bank-only target can constrain a possible allocation in Layer 4.
+//! It never supplies the amount of an application here.
+mod book;
+mod statement;
+use super::{
+    Check, Index, NANO, Record, active, check_invoice_lines, credits::Credit, decimal, invoice_due,
+    rows, text,
+};
+use crate::{ValidationError, ValidationResult, schemas};
+pub use book::*;
+use chrono::NaiveDate;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+type Result<T> = std::result::Result<T, &'static str>;
+type Key<'a> = (&'a str, &'a str);
+
+fn day(raw: &str) -> Result<NaiveDate> {
+    raw.parse::<NaiveDate>()
+        .ok()
+        .filter(|d| raw.len() == 10 && !raw.starts_with("0000") && d.to_string() == raw)
+        .ok_or("Expected a date in YYYY-MM-DD format.")
+}
+
+fn currency(v: &Value) -> Result<&str> {
+    v["currency"]
+        .as_str()
+        .filter(|c| c.len() == 3 && c.bytes().all(|b| b.is_ascii_uppercase()))
+        .ok_or("Invalid currency.")
+}
+
+fn local<'a>(index: &Index<'a>, key: &str, slug: &str) -> Result<&'a Value> {
+    let bad = "Resolve ambiguous or missing company records before reviewing collections.";
+    let &(kind, doc) = index.by_ref.get(key).ok_or(bad)?;
+    let id = doc["id"].as_str().ok_or(bad)?;
+    if kind != slug
+        || id.trim().is_empty()
+        || [key, id]
+            .iter()
+            .any(|k| k.contains(':') || index.ambiguous.contains(k))
+        || !index
+            .by_ref
+            .get(id)
+            .is_some_and(|(_, other)| std::ptr::eq(*other, doc))
+    {
+        return Err(bad);
+    }
+    Ok(doc)
+}
+
+fn owner<'a>(index: &Index<'a>, key: &str) -> Result<&'a str> {
+    Ok(text(&local(index, key, "entity")?["id"]))
+}
+
+fn plan(index: &Index<'_>, v: &Value, issuer: &str, issued: bool) -> Plan {
+    if !issued {
+        return Plan::Supplier;
+    }
+    let Ok(customer) = local(index, text(&v["customer"]), "customer") else {
+        return Plan::NoCustomer;
+    };
+    let Some(key) = customer["pricing_plan_ref"].as_str() else {
+        return Plan::NotListed;
+    };
+    let Ok(record) = local(index, key, "pricing-plan") else {
+        return Plan::Unresolved;
+    };
+    if owner(index, text(&record["entity"])) != Ok(issuer) {
+        Plan::DifferentOwner
+    } else if record["currency"] != v["currency"] {
+        Plan::DifferentCurrency
+    } else if !active(
+        record,
+        "effective_from",
+        "effective_to",
+        text(&v["issued_at"]),
+    ) {
+        Plan::OutsideDates
+    } else {
+        Plan::Aligned
+    }
+}
+
+struct Document<'a> {
+    key: Key<'a>,
+    party: Option<&'a Value>,
+    row: Invoice,
+}
+
+fn document<'a>(
+    index: &Index<'a>,
+    v: &'a Value,
+    key: Key<'a>,
+    number: usize,
+    issued: bool,
+    opened: NaiveDate,
+) -> Result<Document<'a>> {
+    // Layer 4 permits a standalone invoice without payment evidence. Its
+    // declared value still has to reconcile before it can enter this report.
+    let mut errors = Vec::new();
+    check_invoice_lines(
+        v,
+        &mut Check {
+            path: "invoice",
+            errors: &mut errors,
+        },
+    );
+    if !errors.is_empty() || rows(&v["lines"]).is_empty() {
+        return Err("Check invoice lines, net, tax and gross before reviewing collections.");
+    }
+    let gross = Amount::read(&v["total_gross"])?;
+    let payable = Amount(invoice_due(v).ok_or("Check invoice withholding.")?);
+    if payable.0 < 0 || payable > gross {
+        return Err("Unsupported payable amount.");
+    }
+    let party = if issued { "customer" } else { "vendor" };
+    Ok(Document {
+        key,
+        party: local(index, text(&v[party]), party).ok(),
+        row: Invoice {
+            number,
+            issued,
+            opened,
+            due: day(text(&v["due_at"]))?,
+            plan: plan(index, v, key.0, issued),
+            gross,
+            withheld: Amount(gross.0 - payable.0),
+            payable,
+            applied: Amount::default(),
+            supported: Amount::default(),
+            outstanding: Amount::default(),
+            days_past_due: 0,
+            external_links: 0,
+            applications: Vec::new(),
+        },
+    })
+}
+
+/// Review one full schema- and domain-validated company. Include the
+/// registered paths and values for all entities, regardless of filter.
+/// The filter is applied after matching. Never round or pool currencies.
+pub fn review<'a>(
+    records: impl IntoIterator<Item = (&'a str, &'a Value)>,
+    as_of: &str,
+    entity: Option<&str>,
+) -> ValidationResult<Review> {
+    let mut docs = Vec::new();
+    for (path, value) in records {
+        if docs.len() >= 50_000 {
+            return Err(ValidationError::msg("Limit the company to 50,000 records."));
+        }
+        let slug = schemas::schema_for_path(path)
+            .ok_or_else(|| ValidationError::msg("Use registered company records."))?;
+        docs.push(Record { path, value, slug });
+    }
+    docs.sort_unstable_by_key(|r| r.path);
+    project(&docs, as_of, entity).map_err(ValidationError::msg)
+}
+
+#[derive(Default)]
+struct Register<'a> {
+    books: BTreeMap<Key<'a>, Book>,
+    invoices: BTreeMap<&'a str, Document<'a>>,
+    claims: BTreeMap<&'a str, BTreeMap<&'a str, Amount>>,
+    excluded: BTreeSet<&'a str>,
+    fx: BTreeSet<&'a str>,
+    journal_links: BTreeSet<&'a str>,
+}
+
+// Index every invoice application before looking at any statement or
+// narrowing to an owner. The payment amount belongs to the invoice currency.
+fn register<'a>(
+    records: &[Record<'a>],
+    index: &Index<'a>,
+    date: NaiveDate,
+    select: Option<&str>,
+) -> Result<Register<'a>> {
+    let mut reg = Register::default();
+    let mut next = 0;
+    for r in records
+        .iter()
+        .filter(|r| matches!(r.slug, "invoice-issued" | "invoice-received"))
+    {
+        let v = r.value;
+        let issued = r.slug == "invoice-issued";
+        let opened = day(text(&v[if issued { "issued_at" } else { "received_at" }]))?;
+        if opened > date {
+            continue;
+        }
+        let key = (owner(index, text(&v["entity"]))?, currency(v)?);
+        let id = text(&v["id"]);
+        local(index, id, r.slug)?;
+        let book = reg.books.entry(key).or_default();
+        if v["status"] == "draft" {
+            book.drafts += 1;
+            continue;
+        }
+        let eligible = if Credit::new(v, index, issued).is_some() {
+            book.credits += 1;
+            false
+        } else if v["status"] == "written_off" {
+            book.written_off += 1;
+            false
+        } else {
+            true
+        };
+        for target in rows(&v["journal_entries"]) {
+            reg.journal_links.insert(index.id(target));
+        }
+        let mut external = 0;
+        for application in rows(&v["payments"]) {
+            let name = text(&application["bank_transaction"]);
+            if name.contains(':') {
+                external += 1;
+                continue;
+            }
+            let target = local(index, name, "bank-transaction")?;
+            let bank_id = text(&target["id"]);
+            if !eligible {
+                reg.excluded.insert(bank_id);
+                continue;
+            }
+            let rate = &application["fx_rate"];
+            if !rate.is_null() && decimal(rate, NANO) != Some(NANO) {
+                reg.fx.insert(bank_id);
+            }
+            let amount = Amount::read(&application["amount"])?;
+            if !amount.positive()
+                || reg
+                    .claims
+                    .entry(bank_id)
+                    .or_default()
+                    .insert(id, amount)
+                    .is_some()
+            {
+                return Err("Check duplicated or nonpositive invoice applications.");
+            }
+        }
+        if eligible {
+            if select.is_none_or(|id| id == key.0) {
+                next += 1;
+            }
+            let mut item = document(index, v, key, next, issued, opened)?;
+            item.row.external_links = external;
+            if reg.invoices.insert(id, item).is_some() {
+                return Err("Duplicate invoice ID.");
+            }
+        }
+    }
+
+    Ok(reg)
+}
+
+fn project(records: &[Record<'_>], as_of: &str, entity: Option<&str>) -> Result<Review> {
+    if !records.iter().any(|r| r.slug == "manifest") || !records.iter().any(|r| r.slug == "entity")
+    {
+        return Err("Supply a company manifest and local legal entity.");
+    }
+    let date = day(as_of)?;
+    let index = Index::new(records);
+    let select = entity.map(|key| owner(&index, key)).transpose()?;
+    let Register {
+        mut books,
+        mut invoices,
+        mut claims,
+        excluded,
+        fx,
+        journal_links,
+    } = register(records, &index, date, select)?;
+    let journals = statement::JournalHints::new(records, &index, date, journal_links)?;
+    let mut number = 0;
+    for r in records.iter().filter(|r| r.slug == "bank-transaction") {
+        let v = r.value;
+        let booked = day(text(&v["booking_date"]))?;
+        let valued = day(text(&v["value_date"]))?;
+        if booked > date || valued > date {
+            continue;
+        }
+        let registry = local(&index, text(&v["bank_account"]), "bank-account")?;
+        let key = (owner(&index, text(&registry["entity"]))?, currency(v)?);
+        if select.is_some_and(|id| id != key.0) {
+            continue;
+        }
+        let id = text(&v["id"]);
+        local(&index, id, r.slug)?;
+        number += 1;
+        let applications = claims.remove(id).unwrap_or_default();
+        let amount = Amount::read(&v["amount"])?;
+        let bank = statement::Bank {
+            index: &index,
+            v,
+            key,
+            amount,
+            journals: &journals,
+        };
+        let state = bank.classify(
+            &invoices,
+            &applications,
+            excluded.contains(id),
+            fx.contains(id),
+        )?;
+        let row = Statement {
+            number,
+            booked,
+            valued,
+            amount,
+            state,
+        };
+        let book = books.entry(key).or_default();
+        for (invoice, n) in applications {
+            let item = &mut invoices
+                .get_mut(invoice)
+                .ok_or("Missing application target.")?
+                .row;
+            item.applied.add(n)?;
+            item.applications.push(Application {
+                statement: number,
+                amount: n,
+            });
+            if row.supported() {
+                item.supported.add(n)?;
+                let side = if item.issued {
+                    &mut book.receivables
+                } else {
+                    &mut book.payables
+                };
+                if booked > item.due {
+                    side.booked_after_due.add(n)?;
+                }
+                if valued > item.due {
+                    side.valued_after_due.add(n)?;
+                }
+            }
+        }
+        book.bank(row)?;
+    }
+    for item in invoices.into_values() {
+        books.entry(item.key).or_default().total(item.row, date)?;
+    }
+    let mut last = None;
+    let mut issuer = 0;
+    let mut included = Vec::new();
+    for ((entity, ccy), mut book) in books {
+        if select.is_some_and(|id| id != entity) {
+            continue;
+        }
+        if last != Some(entity) {
+            issuer += 1;
+            last = Some(entity);
+        }
+        book.issuer = issuer;
+        book.currency = ccy.to_owned();
+        book.invoices.sort_by_key(|i| (i.due, i.number));
+        book.statements.sort_by_key(|s| (s.booked, s.number));
+        included.push(book);
+    }
+    let passed = included.iter().all(Book::complete)
+        && included
+            .iter()
+            .any(|b| b.inflows.supported.positive() || b.outflows.supported.positive());
+    Ok(Review {
+        as_of: date,
+        books: included,
+        passed,
+        basis: "Current checkout. Both booking and value dates must be visible. Open means payable less supported invoice cash. Unlisted receipts, invoice status history, FX and actual payer identity require separate evidence. Numbers identify rows in this review only.",
+    })
+}

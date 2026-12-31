@@ -1,4 +1,5 @@
 //! Cross-record checks for the commitments, inventory and observations in COMMERCE.md.
+pub mod collections;
 mod credits;
 mod payments;
 mod returns;

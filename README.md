@@ -146,6 +146,15 @@ corpospec report workforce . --corpospec-dir examples/acme --as-of 2026-01-26
 corpospec report workforce . --corpospec-dir examples/acme --as-of 2026-02-13 --check
 ```
 
+## Review invoice cash
+
+Studio invoiced USD 62,400. [Compare the two invoices with bank evidence](crates/corpospec-report/COLLECTIONS.md)
+to see why USD 38,400 is one day overdue on April 24.
+
+```sh
+corpospec report collections . --corpospec-dir examples/studio --as-of 2026-04-24 --html studio.html
+```
+
 ## Follow an incident or a customer request
 
 [ACME’s April incident](examples/flows/continuity/README.md) connects the
