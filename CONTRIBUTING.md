@@ -29,9 +29,13 @@ local company records. CI exercises a company-only export during the
 `--features schema` test pass. Run from the workspace root.
 
 ```sh
-export CORPOSPEC_EXAMPLES_ROOT="$(cd ../corpospec.com/content/examples && pwd)"
+(
+set -e
+CORPOSPEC_EXAMPLES_ROOT="$(cd ../corpospec.com/content/examples && pwd)"
+export CORPOSPEC_EXAMPLES_ROOT
 cargo build --locked --workspace --bins
 python3 scripts/check_companies.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
+python3 scripts/check_local_claims.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_programs.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_creator.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_continuity.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
@@ -44,15 +48,24 @@ python3 scripts/check_relay.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_measures.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 cargo test --locked -p corpospec-tui --test terminal
 cargo test --locked -p corpospec-cli --test close --test transition
+)
 ```
 
-For a full replay, set the same `CORPOSPEC_EXAMPLES_ROOT` and run
-`CI=true scripts/check.sh`. Keep all eight companies from one checkout.
-The published v0.20.0 export contains 991 registered documents. The
-development set has 993, including a survey definition and its observation.
-The survey rule must fail on an empty selection in the published export and
-match one of four ACME observations in the development set. Both sets
-check first-pass yield against Forge’s production execution.
+To check both the workspace and a website export, run the full suite twice.
+The example suites use the selected root. Keep all eight companies from one
+checkout for each run.
+
+```sh
+site_examples="$(cd ../corpospec.com/content/examples && pwd)" &&
+  env -u CORPOSPEC_EXAMPLES_ROOT CI=true scripts/check.sh &&
+  CI=true CORPOSPEC_EXAMPLES_ROOT="$site_examples" scripts/check.sh
+```
+
+The v0.20.0 export contains 991 registered documents. The v0.21.0 set has
+993, including a survey definition and its observation. The survey rule
+must fail on an empty selection in v0.20.0 and match one of four ACME
+observations in v0.21.0. Both sets check first-pass yield against Forge’s
+production execution.
 
 The retention replay checks the schema comment for each release and compares
 the underlying batch before applying the simulated hold. The field table

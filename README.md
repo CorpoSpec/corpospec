@@ -15,6 +15,11 @@ same release. The [example audit](PILLARS.md#what-changed-since-v0200)
 traces Berlin's incorporation, a parent's direct stake, a private survey
 response rate and two months of creator receipts.
 
+[Upgrading from v0.20.0](PILLARS.md#moving-to-the-v0210-format) covers the
+new links, the survey calculation and compatibility with older field names.
+[Compare expected and recorded rows](examples/flows/population/README.md)
+to see how one payslip can match while 46 others remain unaccounted for.
+
 ## Why Company as Code?
 
 A sales rep asks an AI agent, “Who should I call today?” The plan in SharePoint
