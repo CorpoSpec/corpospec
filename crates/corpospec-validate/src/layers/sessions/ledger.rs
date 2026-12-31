@@ -167,11 +167,16 @@ impl<'a> Ledger<'a> {
             self.link(invoice, "customer", "customer")? == customer,
             "booking customer disagrees with invoice",
         )?;
+        // A signed credit can have ordinary issued status. Check only the sign
+        // here: free places are valid and no payment evidence is implied.
+        let nonnegative = |v: &Value| v.as_f64().is_some_and(|n| n >= 0.0);
         require(
             matches!(
                 invoice["status"].as_str(),
                 Some("issued" | "partially_paid" | "paid" | "overdue" | "written_off")
-            ) && day(field(invoice, "issued_at")?)? <= day(&series.booked_on.0)?,
+            ) && nonnegative(&invoice["total_net"])
+                && nonnegative(&invoice["total_gross"])
+                && day(field(invoice, "issued_at")?)? <= day(&series.booked_on.0)?,
             "booking needs an issued non-credit invoice by the booking date",
         )?;
         let key = identity(invoice)?;
@@ -179,11 +184,17 @@ impl<'a> Ledger<'a> {
             self.lines.insert((key, booking.line)),
             "an invoice line cannot fund multiple bookings",
         )?;
-        let line = booking
+        let position = booking
             .line
             .checked_sub(1)
-            .and_then(|n| invoice["lines"].get(n as usize))
+            .ok_or("expected a one-based invoice line number")? as usize;
+        let line = invoice["lines"]
+            .get(position)
             .ok_or("expected a one-based invoice line number")?;
+        require(
+            nonnegative(&line["unit_price"]) && nonnegative(&line["total_net"]),
+            "a credit line cannot back a service booking",
+        )?;
         require(
             self.link(line, "product", "product")? == product,
             "invoice line identifies a different product",
@@ -215,6 +226,12 @@ impl<'a> Ledger<'a> {
                         == self.link_location(series)?
                     && self.executions.insert(identity(fulfillment)?),
                 "link a distinct matching service delivery for the invoiced places",
+            )?;
+            // Commerce matches invoice and order lines by position. Quantity
+            // and product alone cannot distinguish otherwise identical lines.
+            require(
+                field(&order["lines"][position], "line")? == field(fulfillment, "line")?,
+                "the execution must deliver the same order line as the booking",
             )?;
         }
         Ok(places)

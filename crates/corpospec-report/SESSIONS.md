@@ -36,12 +36,16 @@ can use one place and one visit.
   capacity per session and visits per booked place. Optional `limits` bind
   both numbers to distinct, named, exact hard limits on a pricing plan in
   force at booking. The operator chooses which dimensions apply.
-- Allocate each positive whole invoice line once using its customer, issued
-  invoice and one-based line number. The invoice must name the same owner
-  and product. Draft and credit-noted documents cannot back these bookings.
-  The optional execution supplies a distinct, matching order delivery covering
-  the whole booking. Having a booking or an invoice alone establishes no
-  delivery, attendance or payment.
+- Allocate each invoice line at most once using its customer, issued invoice
+  and one-based line number. The quantity must be a positive whole number of
+  places. The invoice must name the same owner and product.
+  Exclude drafts, credit-noted invoices and invoices with a
+  negative net or gross total. The selected line must have a nonnegative
+  price and net amount. Free and unpaid places are valid.
+  An optional execution must deliver the entire matching order line at the
+  selected invoice position, even when two lines have the same product and
+  quantity. Having a booking or an invoice alone establishes no delivery,
+  attendance or payment.
 - Give each session a unique positive key, scheduling date, operator and
   RFC 3339 start and end with known offsets. The end is exclusive. One
   operator and one location can each serve only one session at a time.

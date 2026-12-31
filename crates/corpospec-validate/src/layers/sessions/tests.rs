@@ -68,6 +68,8 @@ fn booking_requires_one_issued_line_for_the_correct_customer_entity_product_and_
         (ADULT, "/bookings/0/line", json!(0), "one-based"),
         (ADULT, "/bookings/0/line", json!(2), "one-based"),
         (BILL, "/status", json!("draft"), "issued non-credit"),
+        (BILL, "/status", json!("credit_noted"), "issued non-credit"),
+        (BILL, "/status", json!("void"), "issued non-credit"),
         (BILL, "/issued_at", json!("2026-03-17"), "issued non-credit"),
         (
             BILL,
@@ -118,6 +120,74 @@ fn booking_requires_one_issued_line_for_the_correct_customer_entity_product_and_
             .unwrap_or_else(|| panic!("{pointer}")) = value;
         rejects(&f, why);
     }
+}
+
+#[test]
+fn unpaid_and_free_visits_are_valid_but_credits_cannot_back_a_booking() {
+    let mut f = files();
+    f.remove("financials/subledger/bank-transactions/spring-quay-trust.yaml");
+    let invoice = f.get_mut(BILL).unwrap();
+    invoice["status"] = json!("issued");
+    invoice.as_object_mut().unwrap().remove("payments");
+    assert!(review(&f, "2026-05-16").unwrap().passed);
+
+    let set_price = |f: &mut Files, price: i32| {
+        let invoice = f.get_mut(BILL).unwrap();
+        invoice["lines"][0]["unit_price"] = json!(price);
+        invoice["lines"][0]["total_net"] = json!(5 * price);
+        invoice["total_net"] = json!(5 * price);
+        invoice["total_gross"] = json!(5 * price);
+    };
+    set_price(&mut f, 0);
+    assert!(review(&f, "2026-05-16").unwrap().passed);
+    set_price(&mut f, -120);
+    rejects(&f, "issued non-credit");
+
+    // A mixed invoice has a positive total but its first line credits a service.
+    let invoice = f.get_mut(BILL).unwrap();
+    let mut sale = invoice["lines"][0].clone();
+    sale["unit_price"] = json!(240);
+    sale["total_net"] = json!(1200);
+    invoice["lines"].as_array_mut().unwrap().push(sale);
+    invoice["total_net"] = json!(600);
+    invoice["total_gross"] = json!(600);
+    rejects(&f, "credit line");
+    f.get_mut(ADULT).unwrap()["bookings"][0]["line"] = json!(2);
+    assert!(review(&f, "2026-05-16").unwrap().passed);
+    f.get_mut(BILL).unwrap()["lines"][0]["unit_price"] = json!(-360);
+    f.get_mut(BILL).unwrap()["lines"][0]["total_net"] = json!(-1800);
+    f.get_mut(BILL).unwrap()["total_net"] = json!(-600);
+    f.get_mut(BILL).unwrap()["total_gross"] = json!(-600);
+    rejects(&f, "issued non-credit");
+}
+
+#[test]
+fn booking_and_execution_must_select_the_same_line_even_for_identical_products() {
+    let mut f = files();
+    let order = f.get_mut("market/orders/club.yaml").unwrap();
+    order["status"] = json!("open");
+    let mut reserve = order["lines"][0].clone();
+    reserve["line"] = json!("reserve");
+    order["lines"].as_array_mut().unwrap().push(reserve);
+    order["net"]["minor"] = json!(120000);
+    let invoice = f
+        .get_mut("financials/subledger/invoices-issued/spring-learning-club.yaml")
+        .unwrap();
+    let second = invoice["lines"][0].clone();
+    invoice["lines"].as_array_mut().unwrap().push(second);
+    invoice["total_net"] = json!(1200);
+    invoice["total_gross"] = json!(1200);
+    invoice["payments"][0]["amount"] = json!(1200);
+    f.get_mut("financials/subledger/bank-transactions/spring-learning-club.yaml")
+        .unwrap()["amount"] = json!(1200);
+
+    assert!(review(&f, "2026-05-16").unwrap().passed);
+    f.get_mut(JUNIOR).unwrap()["bookings"][1]["line"] = json!(2);
+    rejects(&f, "same order line");
+    f.get_mut(CLUB).unwrap()["line"] = json!("reserve");
+    assert!(review(&f, "2026-05-16").unwrap().passed);
+    f.get_mut(JUNIOR).unwrap()["bookings"][1]["line"] = json!(1);
+    rejects(&f, "same order line");
 }
 
 #[test]
