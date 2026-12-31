@@ -1,4 +1,5 @@
 //! Cross-record checks for the commitments, inventory and observations in COMMERCE.md.
+mod credits;
 pub mod stock;
 
 use super::foundation::Record;
@@ -488,20 +489,19 @@ fn sum_amounts(lines: &Value, field: &str) -> Option<i128> {
     })
 }
 
-fn check_invoice_totals(inv: &Value, sale: bool, check: &mut Check<'_, '_>) {
+fn check_invoice_totals(inv: &Value, check: &mut Check<'_, '_>) {
     let net = decimal(&inv["total_net"], NANO);
+    check.require(
+        net.is_some() && net == sum_amounts(&inv["lines"], "total_net"),
+        "invoice subtotal must equal the sum of line net amounts",
+    );
     let vat = sum_amounts(&inv["lines"], "vat_amount");
     let gross = decimal(&inv["total_gross"], NANO);
     check.require(
         gross.is_some()
             && vat == decimal(&inv["total_vat"], NANO)
             && net.zip(vat).and_then(|(n, t)| n.checked_add(t)) == gross,
-        "linked invoice VAT must equal line tax and gross must equal net plus VAT",
-    );
-    // A supplier invoice can reach the buyer after its due date.
-    check.require(
-        !sale || text(&inv["issued_at"]) <= text(&inv["due_at"]),
-        "linked invoice due before issue",
+        "invoice VAT must equal line tax and gross must equal net plus VAT",
     );
     let applied = sum_amounts(&inv["payments"], "amount");
     let withheld = if inv["withholding_tax"].is_null() {
@@ -518,7 +518,7 @@ fn check_invoice_totals(inv: &Value, sale: bool, check: &mut Check<'_, '_>) {
                 "partially_paid" => paid > 0 && paid < due,
                 _ => paid <= due,
             }),
-        "linked invoice payment applications must agree with its status and payable amount",
+        "invoice payment applications must agree with its status and payable amount",
     );
 }
 
@@ -531,28 +531,66 @@ fn check_payments<'a>(
     linked: &BTreeSet<&str>,
     errors: &mut Vec<String>,
 ) {
-    if linked.is_empty() {
-        return;
-    }
     let mut allocations = BTreeMap::new();
+    let mut paid = BTreeSet::new();
+    let mut credits = credits::Credits::default();
     for r in records
         .iter()
         .filter(|r| matches!(r.slug, "invoice-issued" | "invoice-received"))
     {
-        for payment in rows(&r.value["payments"]) {
+        let inv = r.value;
+        let applications = rows(&inv["payments"]);
+        let ordered = linked.contains(text(&inv["id"]));
+        let mut check = Check {
+            path: r.path,
+            errors,
+        };
+        if !ordered {
+            // Standalone invoices may be imported without any cash detail. A
+            // status alone is not evidence. Drafts and credits (including
+            // negative invoices) do not follow ordinary settlement direction.
+            if inv["status"] == "draft"
+                || credits.register(r, index, &mut check)
+                || applications.is_empty()
+            {
+                continue;
+            }
+            check_invoice_totals(inv, &mut check);
+        }
+        let mut seen = BTreeSet::new();
+        let mut local = true;
+        for payment in applications {
+            let reference = &payment["bank_transaction"];
+            let id = index.id(reference);
+            check.require(
+                seen.insert(id),
+                "duplicate payment application to the same bank transaction",
+            );
+            let applied = decimal(&payment["amount"], NANO).filter(|n| *n > 0);
+            check.require(
+                applied.is_some(),
+                "invoice application requires a positive amount",
+            );
+            // An optional cross-repository reference is not a local bank
+            // statement. Trade orders still require local payment evidence.
+            if !ordered && text(reference).contains(':') {
+                local = false;
+                continue;
+            }
+            check.require(
+                index.slug(reference) == "bank-transaction",
+                "invoice payment must identify a local bank transaction",
+            );
             allocations
-                .entry(index.id(&payment["bank_transaction"]))
+                .entry(id)
                 .or_insert_with(Vec::new)
-                .push((r, payment));
+                .push((r, payment, applied));
+        }
+        if local && inv["status"] == "paid" && !applications.is_empty() {
+            paid.insert(text(&inv["id"]));
         }
     }
     for (id, applications) in allocations {
-        if !applications
-            .iter()
-            .any(|(r, _)| linked.contains(text(&r.value["id"])))
-        {
-            continue;
-        }
         let bank = index.get(&applications[0].1["bank_transaction"]);
         let account = index.get(&bank["bank_account"]);
         let Some(amount) = decimal(&bank["amount"], NANO) else {
@@ -562,45 +600,59 @@ fn check_payments<'a>(
             continue;
         };
         let complete = bank["reconciliation_status"] == "reconciled";
-        let targets: BTreeSet<_> = rows(&bank["reconciled_to"])
+        let mut remaining: BTreeSet<_> = rows(&bank["reconciled_to"])
             .iter()
             .map(|t| index.id(t))
             .collect();
-        let mut comparable = BTreeSet::new();
+        let amount = credits.before_offsets(bank, amount, &mut remaining, index, errors);
         let mut total = Some(0_i128);
-        for (r, payment) in applications {
+        let mut same_currency = true;
+        for (r, payment, applied) in applications {
             let inv = r.value;
             let key = text(&inv["id"]);
             let mut check = Check {
                 path: r.path,
                 errors,
             };
-            let direction_ok = if r.slug == "invoice-issued" {
-                amount > 0
-            } else {
-                amount < 0
-            };
+            let direction_ok = amount.is_none_or(|value| {
+                if r.slug == "invoice-issued" {
+                    value > 0
+                } else {
+                    value < 0
+                }
+            });
+            // The payer can be a processor or factor. Use the actual
+            // reconciliation target rather than guessing from counterparty.
+            let targeted = remaining.remove(key);
             check.require(
-                direction_ok && index.same(&inv["entity"], &account["entity"])
-                    && (!complete || targets.contains(key)),
+                direction_ok
+                    && index.same(&inv["entity"], &account["entity"])
+                    && (!complete || targeted),
                 "invoice payment direction, entity or reconciliation target disagrees with its bank transaction",
-            );
-            let applied = decimal(&payment["amount"], NANO).filter(|n| *n > 0);
-            check.require(
-                applied.is_some(),
-                "invoice application requires a positive amount",
             );
             if inv["currency"] == bank["currency"] {
                 total = total.zip(applied).and_then(|(t, a)| t.checked_add(a));
-                comparable.insert(key);
             } else {
+                same_currency = false;
                 check.require(
                     payment["fx_rate"].as_f64().is_some_and(|rate| rate > 0.0),
                     "cross-currency invoice application requires a positive exchange rate",
                 );
             }
         }
-        let exact = complete && comparable == targets;
+        // An unrelated, already settled invoice cannot justify a leftover
+        // amount. Unallocated imports and journal targets can still do so.
+        if complete && !remaining.is_disjoint(&paid) {
+            errors.push(format!(
+                "Layer 4: {id}: reconciliation names a paid invoice fully applied to other bank transactions"
+            ));
+        }
+        let Some(amount) = amount else {
+            // A credit may change the magnitude or direction of the net row.
+            // Application totals, ownership and reciprocal links still apply.
+            continue;
+        };
+        let exact = complete && same_currency && remaining.is_empty();
         if !total
             .zip(amount.checked_abs())
             .is_some_and(|(used, available)| {
@@ -636,7 +688,12 @@ fn check_order<'a>(
     let has_invoice = !v["invoice"].is_null();
     let lines = rows(&v["lines"]);
     if has_invoice {
-        check_invoice_totals(inv, sale, check);
+        check_invoice_totals(inv, check);
+        // A supplier invoice can reach the buyer after its due date.
+        check.require(
+            !sale || text(&inv["issued_at"]) <= text(&inv["due_at"]),
+            "linked invoice due before issue",
+        );
         let party = if sale { "customer" } else { "vendor" };
         let date = if sale { "issued_at" } else { "received_at" };
         check.require(
@@ -1319,6 +1376,8 @@ fn evaluate<'a>(
 
 #[cfg(test)]
 mod tests {
+    mod payments;
+
     use super::*;
     use serde_json::json;
     use std::{fs, path::Path};
