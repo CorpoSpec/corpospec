@@ -55,6 +55,33 @@ fn coherent_rate(v: &Value) -> bool {
         }
 }
 
+fn regional_scope(v: &Value) -> bool {
+    let Some(country) = v["jurisdiction"].as_str() else {
+        return false;
+    };
+    let Some(kind) = v["kind"].as_str() else {
+        return false;
+    };
+    let origin = match kind.split_once('_').map(|(prefix, _)| prefix) {
+        Some("de") => "DE",
+        Some("us") => "US",
+        Some("uk") => "GB",
+        _ => return false,
+    };
+    country == origin
+        && (v["subdivision"].is_null()
+            || v["subdivision"]
+                .as_str()
+                .and_then(|code| code.split_once('-'))
+                .is_some_and(|(prefix, sub)| {
+                    prefix == country
+                        && (1..=3).contains(&sub.len())
+                        && sub
+                            .bytes()
+                            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                }))
+}
+
 fn schedule_error<'a>(s: &'a Value, index: &Index<'a>) -> Option<&'static str> {
     let rules = rows(&s["rules"]);
     if index.target(s, "employer", "entity").is_none()
@@ -66,6 +93,7 @@ fn schedule_error<'a>(s: &'a Value, index: &Index<'a>) -> Option<&'static str> {
         return Some("supply a local employer, calendar year and at least one rule");
     }
     let mut ids = BTreeSet::new();
+    let mut scopes: BTreeMap<&str, BTreeSet<Option<&str>>> = BTreeMap::new();
     for rule in rules {
         let Some(rate) = index.by_ref(rule, "statutory-contribution") else {
             return Some("list only local statutory contribution rules");
@@ -80,6 +108,17 @@ fn schedule_error<'a>(s: &'a Value, index: &Index<'a>) -> Option<&'static str> {
             return Some(
                 "match the jurisdiction, assessment currency and year of every listed rule",
             );
+        }
+        if !regional_scope(rate) {
+            return Some("match the statutory kind and any subdivision to the jurisdiction");
+        }
+        let group = scopes
+            .entry(rate["kind"].as_str().unwrap_or_default())
+            .or_default();
+        let region = rate["subdivision"].as_str();
+        if group.contains(&None) || (region.is_none() && !group.is_empty()) || !group.insert(region)
+        {
+            return Some("use one rule per kind or distinguish non-overlapping subdivisions");
         }
         if !coherent_rate(rate) {
             return Some(
@@ -179,6 +218,9 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
         let v = r.value;
         let mut fail = |why: &str| errors.push(format!("Layer 4: {} {why}.", r.path));
         match r.slug {
+            "statutory-contribution" if !v["subdivision"].is_null() && !regional_scope(v) => {
+                fail("the subdivision must belong to the contribution jurisdiction");
+            }
             "legal-action-item" => {
                 let edges = action(v, &index, &mut fail);
                 if let Some(id) = v["id"].as_str() {
@@ -349,7 +391,7 @@ mod tests {
                 "statutory-contribution",
                 "financials/tax/statutory/fica.yaml",
                 json!({
-                    "id":"financials/tax/statutory/us","effective_year":2026,"jurisdiction":"US","assessment_currency":"USD",
+                    "id":"financials/tax/statutory/us","kind":"us_suta","effective_year":2026,"jurisdiction":"US","assessment_currency":"USD",
                     "annual_cap":10000,"lower_threshold":100,"statutory_basis":"demo","rate_pct":6,"employer_share_pct":3,"bearer":"shared"
                 }),
             ),
@@ -360,6 +402,37 @@ mod tests {
             ),
         ];
         assert!(issues(&docs).is_empty());
+        let mut split = docs.to_vec();
+        let mut second = docs[1].2.clone();
+        second["id"] = json!("financials/tax/statutory/second");
+        second["rate_pct"] = json!(7);
+        split.push((
+            "statutory-contribution",
+            "financials/tax/statutory/second.yaml",
+            second,
+        ));
+        split[2].2["contribution_schedules"][0]["rules"] = json!([
+            "financials/tax/statutory/us",
+            "financials/tax/statutory/second"
+        ]);
+        assert!(
+            issues(&split)
+                .iter()
+                .any(|e| e.contains("one rule per kind"))
+        );
+        split[1].2["subdivision"] = json!("US-CA");
+        assert!(!issues(&split).is_empty());
+        split[3].2["subdivision"] = json!("US-NV");
+        assert!(issues(&split).is_empty());
+        mutate(
+            &split,
+            3,
+            "/subdivision",
+            json!("US-CA"),
+            "one rule per kind",
+        );
+        mutate(&split, 1, "/subdivision", json!("DE-BE"), "subdivision");
+        mutate(&split, 1, "/kind", json!("de_rv"), "statutory kind");
         let mut alias = s.clone();
         alias["employer"] = json!("entity/main");
         for (i, key, v, why) in [
