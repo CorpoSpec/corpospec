@@ -70,7 +70,12 @@ and only receives its reduced projection.
   Alternatively use a monthly batch with `period` (YYYY-MM), `recorded_at`
   (an ISO date within the month) and a `values` array of `metric` and
   `value` pairs. A null batch value represents a missing reading. Zero counts.
-  The latest complete reading per metric appears in its source units.
+  The latest complete reading per metric uses the supplied unit, such as
+  `EUR` or `kg`. An omitted unit falls back to the definition's unit family.
+  Summary tables label free-form units as `custom` and preserve the recorded
+  quantity without conversion. Incompatible units stop the report.
+  A metric with a declared calculation requires an observation with evidence.
+  A null batch row can still mark that metric as unavailable.
   Duplicate readings on a closing date are ambiguous and stop generation.
 - Progress is `(current − start) / (target − start)`. A missing or
   unchanged baseline has no progress percentage.

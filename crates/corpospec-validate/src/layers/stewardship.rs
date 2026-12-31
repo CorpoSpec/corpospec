@@ -18,29 +18,40 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 /// Use either a declared identity or a local, suffixless file path.
-struct Graph<'a>(HashMap<&'a str, Record<'a>>);
+struct Graph<'a> {
+    records: HashMap<&'a str, Record<'a>>,
+    ambiguous: HashSet<&'a str>,
+}
 
 impl<'a> Graph<'a> {
     fn new(records: &[Record<'a>]) -> Self {
         let mut map = HashMap::new();
+        let mut ambiguous = HashSet::new();
         for r in records {
             let path = r
                 .path
                 .strip_suffix(".yaml")
                 .or_else(|| r.path.strip_suffix(".yml"))
                 .unwrap_or(r.path);
-            map.insert(path, *r);
-        }
-        for r in records {
-            if let Some(id) = r.value["id"].as_str() {
-                map.insert(id, *r);
+            if map.insert(path, *r).is_some() {
+                ambiguous.insert(path);
             }
         }
-        Self(map)
+        for r in records {
+            if let Some(id) = r.value["id"].as_str()
+                && map.insert(id, *r).is_some_and(|prior| prior.path != r.path)
+            {
+                ambiguous.insert(id);
+            }
+        }
+        Self {
+            records: map,
+            ambiguous,
+        }
     }
 
     fn record(&self, key: &str) -> Option<Record<'a>> {
-        self.0.get(key).copied()
+        self.records.get(key).copied()
     }
 
     fn get(&self, key: &PathRef) -> Option<&'a Value> {
@@ -70,6 +81,121 @@ impl<'a> Graph<'a> {
             fail(&format!("{} belongs to another entity", key.0));
         }
     }
+
+    // Report callers may not have run Layer 3. Never choose between a
+    // declared ID and another record at the same path.
+    fn unique(&self, key: &str) -> Option<Record<'a>> {
+        let record = self.record(key)?;
+        let id = record.value["id"].as_str()?;
+        (!key.contains(':')
+            && crate::refs::validate_path_ref_shape(key).is_ok()
+            && !self.ambiguous.contains(key)
+            && !self.ambiguous.contains(id))
+        .then_some(record)
+    }
+
+    fn measurement(
+        &self,
+        definition: Option<&PathRef>,
+        entity: &PathRef,
+        unit: &str,
+        start: &str,
+        end: &str,
+    ) -> Result<(), &'static str> {
+        let Some(link) = definition else {
+            return Ok(());
+        };
+        let record = self
+            .unique(&link.0)
+            .ok_or("measurement needs an unambiguous local metric or KPI definition")?;
+        let v = record.value;
+        match record.slug {
+            "metric" => {
+                // These aggregates carry an artefact reference, not the
+                // typed source records needed to reproduce a calculation.
+                if !v["calculation"].is_null() {
+                    return Err(
+                        "calculated metrics require a metric observation with typed evidence",
+                    );
+                }
+                if !v["unit"]
+                    .as_str()
+                    .is_some_and(|family| super::commerce::measurement_unit(family, unit))
+                {
+                    return Err("measurement unit must match the linked metric");
+                }
+            }
+            "kpi-definition" => {
+                let owner = v["entity"].as_str().and_then(|key| self.unique(key));
+                let source = self.unique(&entity.0);
+                if !owner
+                    .zip(source)
+                    .is_some_and(|(a, b)| a.slug == "entity" && a.path == b.path)
+                {
+                    return Err("KPI belongs to another entity or its owner is unresolved");
+                }
+                if !visible_label(unit) || v["unit"] != unit {
+                    return Err("measurement unit must match the linked KPI exactly");
+                }
+                // ISO calendar dates are validated in Layer 2. Both
+                // effective dates include the named day.
+                if start > end
+                    || v["effective_from"].as_str().is_none_or(|day| day > start)
+                    || (!v["effective_to"].is_null()
+                        && v["effective_to"].as_str().is_none_or(|day| day < end))
+                {
+                    return Err("measurement window must fit the KPI effective dates");
+                }
+            }
+            _ => return Err("measurement must reference a metric or KPI definition"),
+        }
+        Ok(())
+    }
+
+    fn publication_definitions(&self, p: &Publication) -> Result<(), &'static str> {
+        for m in &p.measurements {
+            self.measurement(
+                m.definition.as_ref(),
+                &p.entity,
+                &m.value.unit,
+                &m.period_start.0,
+                &m.period_end.0,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn impact_definition(&self, obs: &ImpactObservation) -> Result<(), &'static str> {
+        self.measurement(
+            obs.metric.as_ref(),
+            &obs.entity,
+            &obs.value.unit,
+            &obs.period_start.0,
+            &obs.period_end.0,
+        )
+    }
+}
+
+/// Check linked definitions in a schema-validated snapshot. These aggregates
+/// cannot independently establish coverage of a metric observation.
+pub(super) fn check_linked_measurements(records: &[Record<'_>]) -> Result<(), &'static str> {
+    let graph = Graph::new(records);
+    for r in records {
+        match r.slug {
+            "publication" => {
+                let p = Publication::deserialize(r.value)
+                    .map_err(|_| "cannot read publication measurements")?;
+                graph.publication_definitions(&p)?;
+            }
+            "impact-observation" => {
+                let obs = ImpactObservation::deserialize(r.value)
+                    .map_err(|_| "cannot read impact measurement")?;
+                graph.impact_definition(&obs)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn duplicate<'a>(mut values: impl Iterator<Item = &'a str>) -> bool {
@@ -156,6 +282,9 @@ fn publication_credit(
 }
 
 fn publication(graph: &Graph<'_>, p: &Publication, fail: &mut impl FnMut(&str)) {
+    if let Err(message) = graph.publication_definitions(p) {
+        fail(message);
+    }
     // A published date supersedes the plan, which may legitimately have moved.
     let release = p.published_on.as_ref().or(p.scheduled_for.as_ref());
     if let Some(day) = &p.withdrawn_on
@@ -171,9 +300,6 @@ fn publication(graph: &Graph<'_>, p: &Publication, fail: &mut impl FnMut(&str)) 
     let mut seen = HashSet::new();
     let mut units = HashMap::new();
     for m in &p.measurements {
-        if let Some(definition) = &m.definition {
-            graph.check_entity(&p.entity, definition, "entity", fail);
-        }
         if m.period_start.0 > m.period_end.0
             || p.published_on
                 .as_ref()
@@ -351,6 +477,9 @@ fn retention(graph: &Graph<'_>, a: &RetentionAction, fail: &mut impl FnMut(&str)
 }
 
 fn impact(graph: &Graph<'_>, obs: &ImpactObservation, fail: &mut impl FnMut(&str)) {
+    if let Err(message) = graph.impact_definition(obs) {
+        fail(message);
+    }
     if obs.period_end.0 < obs.period_start.0 {
         fail("reversed observation period");
     }
@@ -737,30 +866,37 @@ mod tests {
         let video = load("creator/videos/trial-cohorts");
         let deal = load("creator/sponsorships/2026-q3-pipeline-deal");
         let stream = load("creator/revenue-streams/pipeline-campaign");
-        passes(&[&release, &outlet, &video, &deal, &stream]);
+        let metric = load("metrics/definitions/video-views");
+        passes(&[&release, &outlet, &video, &deal, &stream, &metric]);
 
         let mut wrong = deal.clone();
         wrong["associated_videos"] = json!(["creator/videos/refund-ledger"]);
         fails(
-            &[&release, &outlet, &video, &wrong, &stream],
+            &[&release, &outlet, &video, &wrong, &stream, &metric],
             "associated videos",
         );
         wrong["associated_videos"] = json!([]);
         // Incomplete or planned deliveries need not have an association list.
-        passes(&[&release, &outlet, &video, &wrong, &stream]);
+        passes(&[&release, &outlet, &video, &wrong, &stream, &metric]);
         wrong["associated_revenue_stream"] = "creator/revenue-streams/sponsorships-q2".into();
         fails(
-            &[&release, &outlet, &video, &wrong, &stream],
+            &[&release, &outlet, &video, &wrong, &stream, &metric],
             "revenue stream",
         );
 
         let mut wrong = stream.clone();
         wrong["sponsorship"] = "creator/sponsorships/2026-q2-techbrand".into();
-        fails(&[&release, &outlet, &video, &deal, &wrong], "sponsorship");
+        fails(
+            &[&release, &outlet, &video, &deal, &wrong, &metric],
+            "sponsorship",
+        );
         wrong["sponsorship"] = Value::Null;
-        passes(&[&release, &outlet, &video, &deal, &wrong]);
+        passes(&[&release, &outlet, &video, &deal, &wrong, &metric]);
         wrong["channel"] = "creator/channels/other".into();
-        fails(&[&release, &outlet, &video, &deal, &wrong], "channel");
+        fails(
+            &[&release, &outlet, &video, &deal, &wrong, &metric],
+            "channel",
+        );
     }
 
     #[test]
@@ -771,8 +907,9 @@ mod tests {
         let video = load("creator/videos/trial-cohorts");
         let mut deal = load("creator/sponsorships/2026-q3-pipeline-deal");
         let ads = load("creator/revenue-streams/ads");
+        let metric = load("metrics/definitions/video-views");
         release["revenue_stream"] = ads["id"].clone();
-        passes(&[&release, &outlet, &video, &deal, &ads]);
+        passes(&[&release, &outlet, &video, &deal, &ads, &metric]);
         release["scheduled_for"] = release["published_on"].take();
         release["measurements"] = json!([]);
         deal["associated_videos"] = json!(["creator/videos/refund-ledger"]);
@@ -785,8 +922,14 @@ mod tests {
         let outlet = example("creator-acme", "creator/outlets/main-video");
         let video = example("creator-acme", "creator/videos/trial-cohorts");
         let deal = example("creator-acme", "creator/sponsorships/2026-q3-pipeline-deal");
+        let metric = example("creator-acme", "metrics/definitions/video-views");
         release["work"] = "creator/videos/copied".into();
         let records = [
+            Record {
+                path: "metrics/definitions/video-views.yaml",
+                value: &metric,
+                slug: "metric",
+            },
             Record {
                 path: "creator/publications/trial-cohorts.yaml",
                 value: &release,
@@ -850,16 +993,138 @@ mod tests {
         passes(&[&letter, &grant, &outlet, &product, &deal]);
     }
 
+    // The report guard and the validation layer must agree on each link.
+    fn linked(items: &[(&str, &Value)]) -> Result<(), &'static str> {
+        let records: Vec<_> = items
+            .iter()
+            .map(|&(path, value)| Record {
+                path,
+                value,
+                slug: schema_for_path(path).unwrap(),
+            })
+            .collect();
+        let mut errors = Vec::new();
+        validate(&records, &mut errors);
+        let result = check_linked_measurements(&records);
+        match result {
+            Ok(()) => assert!(errors.is_empty(), "{errors:?}"),
+            Err(message) => assert!(errors.iter().any(|e| e.ends_with(message)), "{errors:?}"),
+        }
+        result
+    }
+
     #[test]
-    fn publication_measurements_are_local_to_the_kpi_owner() {
+    fn publication_kpi_needs_the_owner_exact_unit_and_whole_window() {
         let mut issue = example("creator-acme", RELEASE);
         let grant = example("creator-acme", USE);
         let outlet = example("creator-acme", OUTLET);
-        let mut kpi = json!({"id":"metrics/kpis/deliveries","entity":"entity/creator-acme"});
+        let company = example("creator-acme", "entity/company");
+        let other = json!({"id":"entity/other"});
+        let kpi = json!({
+            "id":"metrics/kpis/deliveries", "entity":"entity/company", "unit":"messages",
+            "effective_from":"2026-06-02", "effective_to":"2026-06-03"
+        });
+        let check = |issue: &Value, kpi: &Value| {
+            linked(&[
+                ("creator/publications/week-one.yaml", issue),
+                ("creator/outlets/course-letter.yaml", &outlet),
+                ("brand/uses/course-letter.yaml", &grant),
+                ("entity/company.yaml", &company),
+                ("entity/company-other.yaml", &other),
+                ("metrics/kpis/mail.yaml", kpi),
+            ])
+        };
+        check(&issue, &kpi).unwrap();
+        issue["measurements"][0]["definition"] = "metrics/kpis/mail".into();
+        check(&issue, &kpi).unwrap();
         issue["measurements"][0]["definition"] = kpi["id"].clone();
-        passes(&[&issue, &grant, &outlet, &kpi]);
-        kpi["entity"] = "entity/other".into();
-        fails(&[&issue, &grant, &outlet, &kpi], "another entity");
+        check(&issue, &kpi).unwrap();
+        for (field, value, reason) in [
+            ("entity", "entity/other", "another entity"),
+            ("unit", "count", "exactly"),
+            ("effective_from", "2026-06-03", "effective dates"),
+            ("effective_to", "2026-06-02", "effective dates"),
+        ] {
+            let mut bad = kpi.clone();
+            bad[field] = value.into();
+            assert!(check(&issue, &bad).unwrap_err().contains(reason));
+        }
+    }
+
+    #[test]
+    fn impact_metric_families_differ_from_exact_kpi_units() {
+        let mut obs = example("fieldwork", IMPACT);
+        let company = example("fieldwork", "entity/company");
+        let metric = example("fieldwork", "metrics/definitions/planted-area");
+        let mut kpi = json!({
+            "id":"metrics/kpis/land","entity":"entity/fieldwork","unit":"area",
+            "effective_from":"2026-01-01"
+        });
+        let check = |obs: &Value, kpi: &Value| {
+            linked(&[
+                ("sustainability/observations/planted-area.yaml", obs),
+                ("entity/company.yaml", &company),
+                ("metrics/definitions/planted-area.yaml", &metric),
+                ("metrics/kpis/land.yaml", kpi),
+            ])
+        };
+        check(&obs, &kpi).unwrap();
+        obs["metric"] = metric["id"].clone();
+        check(&obs, &kpi).unwrap();
+        obs["metric"] = kpi["id"].clone();
+        assert!(check(&obs, &kpi).unwrap_err().contains("exactly"));
+        kpi["unit"] = "acre".into();
+        check(&obs, &kpi).unwrap();
+        kpi["effective_to"] = "2026-03-30".into();
+        assert!(check(&obs, &kpi).unwrap_err().contains("effective dates"));
+        kpi["id"] = metric["id"].clone();
+        obs["metric"] = metric["id"].clone();
+        assert!(check(&obs, &kpi).unwrap_err().contains("unambiguous"));
+    }
+
+    #[test]
+    fn both_aggregate_types_require_compatible_definitions_and_cannot_prove_calculations() {
+        let mut obs = example(
+            "fieldwork",
+            "sustainability/observations/volunteer-hours-07",
+        );
+        let mut issue = example("creator-acme", "creator/publications/trial-cohorts");
+        let outlet = example("creator-acme", "creator/outlets/main-video");
+        let mut metric = example("creator-acme", "metrics/definitions/video-views");
+        let check = |metric: &Value, issue: &Value, obs: &Value| {
+            let common = ("metrics/definitions/views.yaml", metric);
+            let publication = linked(&[
+                ("creator/publications/trial-cohorts.yaml", issue),
+                ("creator/outlets/main-video.yaml", &outlet),
+                common,
+            ]);
+            let impact = linked(&[
+                ("sustainability/observations/volunteer-hours-07.yaml", obs),
+                common,
+            ]);
+            (publication, impact)
+        };
+        obs["metric"] = metric["id"].clone();
+        let (publication, impact) = check(&metric, &issue, &obs);
+        publication.unwrap();
+        assert!(impact.unwrap_err().contains("unit"));
+        metric["unit"] = "hours".into();
+        let (publication, impact) = check(&metric, &issue, &obs);
+        assert!(publication.unwrap_err().contains("unit"));
+        impact.unwrap();
+        metric["unit"] = "percentage".into();
+        metric["calculation"] = "survey_response_rate".into();
+        issue["measurements"][0]["value"]["unit"] = "percentage".into();
+        obs["value"]["unit"] = "percentage".into();
+        let (publication, impact) = check(&metric, &issue, &obs);
+        for result in [publication, impact] {
+            assert!(result.unwrap_err().contains("typed evidence"));
+        }
+        issue["measurements"][0]["definition"] = outlet["id"].clone();
+        obs["metric"] = "metrics/definitions/missing".into();
+        let (publication, impact) = check(&metric, &issue, &obs);
+        assert!(publication.unwrap_err().contains("metric or KPI"));
+        assert!(impact.unwrap_err().contains("unambiguous"));
     }
 
     #[test]

@@ -225,6 +225,22 @@ annotations under `custom`. The legacy report reader still uses snapshots.
 Scoped observations are separately validated and are never silently combined
 into a company total.
 
+When a monthly row names a unit, check it against the linked definition,
+even on an unavailable row. For example, a count of video views cannot use
+`USD`. A currency row can use a three-letter uppercase code such as `EUR`.
+An area may use `acre`. The report uses the definition when a unit is
+omitted and withholds company-specific labels on the `units` family.
+
+The same unit checks apply to a publication measurement or impact observation
+linked to a metric. A link to a KPI instead requires its exact unit, the same
+entity and a measurement period inside the KPI’s effective dates, including
+the endpoints. A measurement without a definition remains a local assertion.
+
+For a definition with a checked `calculation`, record the result as a
+metric observation with the supporting records. A snapshot, publication
+counter or impact quantity cannot stand in for that calculation. A null
+monthly row may still mark it as unavailable.
+
 ## Survey participation
 
 Set `calculation: survey_response_rate` on a percentage definition and on

@@ -245,6 +245,106 @@ fn a_revised_snapshot_discloses_both_dates_but_keeps_the_reason_private() {
 }
 
 #[test]
+fn snapshots_alone_require_compatible_units_and_independent_measurements() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("company");
+    let definitions = dir.join("metrics/definitions");
+    fs::create_dir_all(&definitions).unwrap();
+    fs::create_dir_all(dir.join("metrics/snapshots")).unwrap();
+    for path in [
+        "manifest.yaml",
+        "entity/company.yaml",
+        "metrics/definitions/first-pass-yield.yaml",
+        "metrics/definitions/sleeves-dispatch.yaml",
+    ] {
+        let dst = dir.join(path);
+        fs::create_dir_all(dst.parent().unwrap()).unwrap();
+        fs::copy(companies().join("forge").join(path), dst).unwrap();
+    }
+    // Both the filename and canonical metric ID must use the same definition.
+    fs::write(
+        definitions.join("billing.yaml"),
+        "id: metrics/definitions/receipts\nname: Receipts\ndescription: Cash collected\nunit: currency\ndirection: up\nfrequency: monthly\n",
+    ).unwrap();
+    let company = load_company_data(&dir).unwrap();
+    let file = dir.join("metrics/snapshots/may.yaml");
+    let valid = r#"id: metrics/snapshots/may
+period: "2026-05"
+recorded_at: "2026-05-10"
+values:
+  - {metric: metrics/definitions/first-pass-yield, value: null, unit: percentage}
+  - {metric: metrics/definitions/billing, value: 1234, unit: EUR}
+  - {metric: metrics/definitions/sleeves-dispatch, value: 40, unit: confidential-label}
+"#;
+    fs::write(&file, valid).unwrap();
+    let metrics = || metric_readings(&dir, &company.metrics, &company.entities, None);
+    let appendix = || crate::loader::operating_records(&dir, None);
+    let fresh = || {
+        let snapshot = crate::inventory::Snapshot::load(&dir).unwrap();
+        crate::freshness::review(&snapshot, "2026-05-11")
+    };
+    let latest = serde_json::to_value(metrics().unwrap().snapshots).unwrap();
+    assert_eq!(latest["metrics/definitions/receipts"]["unit"], "EUR");
+    assert_eq!(latest["metrics/definitions/receipts"]["value"], 1234.0);
+    assert!(latest.get("metrics/definitions/first-pass-yield").is_none());
+    assert!(!latest.to_string().contains("confidential-label"));
+    let private = appendix().unwrap();
+    assert_eq!(private["metric-snapshot"][0]["values"][1]["unit"], "EUR");
+    assert_eq!(fresh().unwrap().summary.current_scopes, 2);
+    if pdf_available() {
+        let text = render(
+            tmp.path(),
+            "company",
+            "monthly-update",
+            "key-metrics",
+            "2026-05",
+        );
+        assert!(
+            text.contains("Receipts EUR monthly") && text.contains("1,234"),
+            "{text}"
+        );
+        assert!(!text.contains("confidential-label"));
+    }
+    for bad in [
+        valid.replace("unit: EUR", "unit: count"),
+        valid.replace("value: null", "value: 9982"),
+        "metric: metrics/definitions/first-pass-yield\ndate: '2026-05-10'\nvalue: 9982\n".into(),
+    ] {
+        fs::write(&file, bad).unwrap();
+        assert!(metrics().is_err());
+        assert!(appendix().is_err());
+        assert!(fresh().is_err());
+    }
+}
+
+#[test]
+fn malformed_linked_measurements_do_not_disappear_from_coverage() {
+    for (slug, target) in [
+        ("publication", "creator/publications/incomplete"),
+        (
+            "impact-observation",
+            "sustainability/observations/incomplete",
+        ),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::copy(
+            companies().join("forge/manifest.yaml"),
+            dir.join("manifest.yaml"),
+        )
+        .unwrap();
+        let file = dir.join(format!("{target}.yaml"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, format!("id: {target}\n")).unwrap();
+        let snapshot = crate::inventory::Snapshot::load(dir).unwrap();
+        assert_eq!(snapshot.inventory().roots[slug].invalid, 1);
+        assert!(snapshot.checked_observation_dates().is_err());
+        assert!(crate::freshness::review(&snapshot, "2026-05-11").is_err());
+        assert!(crate::loader::operating_records(dir, None).is_err());
+    }
+}
+
+#[test]
 fn survey_measurements_cannot_bypass_the_floor_or_substitute_an_unchecked_snapshot() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("company");

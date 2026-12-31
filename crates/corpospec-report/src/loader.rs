@@ -626,6 +626,18 @@ pub fn snapshot_rows(
     source: &serde_json::Value,
     missing: &mut Vec<(String, String)>,
 ) -> Result<Vec<Reading>> {
+    Ok(snapshot_rows_with_units(source, missing)?
+        .into_iter()
+        .map(|(reading, _)| reading)
+        .collect())
+}
+
+// Keep a batch unit attached to its own non-null value. A unit can be
+// company-specific free text, so never serialize it on a raw Reading.
+pub(crate) fn snapshot_rows_with_units<'a>(
+    source: &'a serde_json::Value,
+    missing: &mut Vec<(String, String)>,
+) -> Result<Vec<(Reading, Option<&'a str>)>> {
     let bad = || ReportError::msg("Expected a dated metric observation or a monthly batch.");
     let restated_on = match (&source["restated_on"], &source["restated_reason"]) {
         (serde_json::Value::Null, serde_json::Value::Null) => None,
@@ -640,7 +652,7 @@ pub fn snapshot_rows(
     };
     let mut readings = Vec::new();
     let mut names = std::collections::BTreeSet::new();
-    let mut add = |row: &serde_json::Value, start: &str, end: &str, batch: bool| -> Result<()> {
+    let mut add = |row: &'a serde_json::Value, start: &str, end: &str, batch: bool| -> Result<()> {
         let metric = row["metric"]
             .as_str()
             .filter(|s| !s.trim().is_empty())
@@ -654,13 +666,17 @@ pub fn snapshot_rows(
             return Ok(());
         }
         let value = value.as_f64().filter(|v| v.is_finite()).ok_or_else(bad)?;
-        readings.push(Reading {
-            metric: metric.to_owned(),
-            date: start.to_owned(),
-            as_of: end.to_owned(),
-            restated_on: restated_on.clone(),
-            value,
-        });
+        let unit = if batch { row["unit"].as_str() } else { None };
+        readings.push((
+            Reading {
+                metric: metric.to_owned(),
+                date: start.to_owned(),
+                as_of: end.to_owned(),
+                restated_on: restated_on.clone(),
+                value,
+            },
+            unit,
+        ));
         Ok(())
     };
     if let Some(rows) = source.get("values") {
@@ -1124,7 +1140,7 @@ mod tests {
             .unwrap()
             .snapshots;
         assert_eq!(readings.len(), 6);
-        assert_eq!(readings["metrics/definitions/runway"].value, 20.56);
+        assert_eq!(readings["metrics/definitions/runway"].reading.value, 20.56);
         assert!(
             metric_readings(&root, &metrics, &[], Some("2025"))
                 .unwrap()
@@ -1133,6 +1149,9 @@ mod tests {
         );
         let tmp = tempfile::tempdir().unwrap();
         std::fs::copy(root.join("manifest.yaml"), tmp.path().join("manifest.yaml")).unwrap();
+        let definition = "metrics/definitions/runway.yaml";
+        std::fs::create_dir_all(tmp.path().join("metrics/definitions")).unwrap();
+        std::fs::copy(root.join(definition), tmp.path().join(definition)).unwrap();
         let dir = tmp.path().join("metrics/snapshots");
         std::fs::create_dir_all(&dir).unwrap();
         let write = |name, day, value| {
@@ -1144,6 +1163,7 @@ mod tests {
             metric_readings(tmp.path(), &metrics, &[], None)
                 .unwrap()
                 .snapshots["metrics/definitions/runway"]
+                .reading
                 .value,
             3.
         );

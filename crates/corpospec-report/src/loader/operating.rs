@@ -158,13 +158,12 @@ pub(crate) fn operating_records(root: &Path, period: Option<&str>) -> Result<Ope
     let mut snapshot = Snapshot::load(root).map_err(|_| {
         ReportError::msg("Cannot read data-room records. Run corpospec validate on this company.")
     })?;
+    // The appendix can run alone. Check units, calculated observations and
+    // participation floors before projecting any linked measurements.
+    snapshot
+        .checked_observation_dates()
+        .map_err(|_| ReportError::msg("Invalid metric evidence. Run corpospec validate."))?;
     let mut result = registers::project(&snapshot, window.as_ref())?;
-    // Do not expose a participation rate below the anonymity floor when
-    // this appendix is requested on its own, without the metrics section.
-    if snapshot.has_survey_metrics() || snapshot.documents.contains_key("engagement-survey") {
-        corpospec_validate::layers::metric_observation_coverage(snapshot.records())
-            .map_err(ReportError::msg)?;
-    }
     for spec in published_roots().filter(|r| r.is_operating_record() || PROJECTED.contains(&r.slug))
     {
         if snapshot.inventory.roots[spec.slug].invalid > 0 {
