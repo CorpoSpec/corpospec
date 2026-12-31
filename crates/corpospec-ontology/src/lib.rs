@@ -30,7 +30,7 @@ pub use compliance::{
 };
 pub use consistency::{
     ConsistencyCheck, ConsistencyData, ConsistencyReport, ConsistencyStatus, ConsistencyViolation,
-    ContractSummary, ViolationSeverity,
+    ContractSummary, ViolationSeverity, check_balance_sheet,
 };
 pub use dilution::{DilutionResult, DilutionScenario, RoundTerms};
 pub use divergence::{
