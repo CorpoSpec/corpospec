@@ -6,18 +6,25 @@ use corpospec_tui::{
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-fn example(name: &str) -> PathBuf {
+fn workspace_examples() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+}
+
+fn company(name: &str) -> PathBuf {
     std::env::var_os("CORPOSPEC_EXAMPLES_ROOT")
-        .map_or_else(
-            || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples"),
-            PathBuf::from,
-        )
+        .map_or_else(workspace_examples, PathBuf::from)
         .join(name)
 }
+
+// Measurement plans ship with the tests. A website export contains only companies.
+fn measure_plans() -> PathBuf {
+    workspace_examples().join("flows/measures")
+}
+
 fn load(name: &str) -> App {
-    let mut app = App::new(example(name), ".corpospec".into());
+    let mut app = App::new(company(name), ".corpospec".into());
     load_all(&mut app);
     app
 }
@@ -45,8 +52,8 @@ fn view(app: &App, width: u16, height: u16) -> String {
 
 #[test]
 fn measurement_trace_follows_formulas_to_forge_and_distinguishes_calculated_stock() {
-    let mut a = App::new(example("forge"), ".corpospec".into())
-        .with_measure_plan(example("flows/measures/forge.json"));
+    let mut a = App::new(company("forge"), ".corpospec".into())
+        .with_measure_plan(measure_plans().join("forge.json"));
     load_all(&mut a);
     let start = view(&a, 126, 26);
     assert!(
@@ -103,8 +110,8 @@ fn measurement_trace_follows_formulas_to_forge_and_distinguishes_calculated_stoc
 
 #[test]
 fn fieldwork_compares_both_sides_and_preserves_a_nonzero_passing_difference() {
-    let mut a = App::new(".".into(), example("fieldwork").to_string_lossy().into())
-        .with_measure_plan(example("flows/measures/fieldwork.json"));
+    let mut a = App::new(".".into(), company("fieldwork").to_string_lossy().into())
+        .with_measure_plan(measure_plans().join("fieldwork.json"));
     load_all(&mut a);
     for (width, height) in [(32, 9), (50, 16), (90, 14), (120, 24)] {
         let screen = view(&a, width, height);
@@ -152,7 +159,7 @@ fn a_failing_target_starts_in_review_and_invalid_reload_discards_prior_results()
         .unwrap()
         .as_nanos();
     let path = std::env::temp_dir().join(format!("measures-{}-{nonce}.json", std::process::id()));
-    let original = fs::read(example("flows/measures/fieldwork.json")).unwrap();
+    let original = fs::read(measure_plans().join("fieldwork.json")).unwrap();
     let mut plan: Value = serde_json::from_slice(&original).unwrap();
     plan["inputs"].as_array_mut().unwrap().push(json!({
         "id":"stretch","label":"Stretch goal","source":{"kind":"assumption","units":7,"scale":0,"unit":"acre"}
@@ -161,7 +168,7 @@ fn a_failing_target_starts_in_review_and_invalid_reload_discards_prior_results()
         "label":"Planting stretch goal","left":"planted","comparison":"at_least","right":"stretch"
     }));
     fs::write(&path, plan.to_string()).unwrap();
-    let mut a = App::new(example("fieldwork"), ".corpospec".into()).with_measure_plan(path.clone());
+    let mut a = App::new(company("fieldwork"), ".corpospec".into()).with_measure_plan(path.clone());
     load_all(&mut a);
     let review = view(&a, 120, 25);
     for label in [
@@ -217,10 +224,12 @@ fn standalone_requires_explicit_regular_local_measurements() {
     assert!(
         help.status.success() && String::from_utf8_lossy(&help.stdout).contains("--measure-plan")
     );
+    let directory = measure_plans();
+    assert!(directory.is_dir());
     let fail = Command::new(exe)
-        .arg(example("forge"))
+        .arg(company("forge"))
         .arg("--measure-plan")
-        .arg(example("flows/measures"))
+        .arg(directory)
         .output()
         .unwrap();
     assert!(!fail.status.success() && fail.stdout.is_empty());
@@ -441,7 +450,7 @@ fn boundaries_are_not_destinations_and_terminal_controls_never_reach_the_screen(
         .unwrap()
         .as_nanos();
     let root = std::env::temp_dir().join(format!("tui-boundaries-{}-{nonce}", std::process::id()));
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/forge");
+    let fixture = company("forge");
     fs::create_dir(&root).unwrap();
     fs::create_dir_all(root.join("legal/policy-docs")).unwrap();
     fs::copy(fixture.join("manifest.yaml"), root.join("manifest.yaml")).unwrap();
@@ -518,6 +527,7 @@ fn boundaries_are_not_destinations_and_terminal_controls_never_reach_the_screen(
 
 #[test]
 fn current_directory_with_relative_company_path_opens_the_yaml_browser() {
+    // This regression specifically needs a path relative to the crate's working directory.
     let mut app = App::new(".".into(), "../../examples/relay".into());
     load_all(&mut app);
     assert!(app.load_error.is_none(), "{:?}", app.load_error);
@@ -539,7 +549,7 @@ fn incomplete_share_records_disable_dilution_without_hiding_source_data() {
         .as_nanos();
     let root = std::env::temp_dir().join(format!("tui-equity-{}-{nonce}", std::process::id()));
     fs::create_dir(&root).unwrap();
-    let acme = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/acme");
+    let acme = company("acme");
     for path in [
         "manifest.yaml",
         "entity/equity/stock-classes/common-a.yaml",
@@ -905,7 +915,7 @@ fn validation_uses_the_same_direct_company_root_and_displays_layer_seven() {
 #[test]
 fn report_coverage_can_reach_the_last_schema_and_return_home() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut a = App::new(root, "examples/swim".into());
+    let mut a = App::new(root, company("swim").to_string_lossy().into());
     load_all(&mut a);
     type_in(&mut a, "9c");
     let first = view(&a, 85, 21);
@@ -959,7 +969,7 @@ fn nested_positions_and_issuer_selection_never_mix_authorizations() {
         .as_nanos();
     let root = std::env::temp_dir().join(format!("tui-issuer-{}-{nonce}", std::process::id()));
     fs::create_dir(&root).unwrap();
-    let acme = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/acme");
+    let acme = company("acme");
     fs::copy(acme.join("manifest.yaml"), root.join("manifest.yaml")).unwrap();
     let mut app = App::new(root.clone(), ".corpospec".into());
     for (issuer, units) in [("east", 10), ("west", 20)] {
@@ -1032,7 +1042,7 @@ fn metric_aliases_survive_review_and_invalid_inputs_clear_the_last_result() {
         .as_nanos();
     let root = std::env::temp_dir().join(format!("tui-coverage-{}-{nonce}", std::process::id()));
     fs::create_dir(&root).unwrap();
-    let acme = example("acme");
+    let acme = company("acme");
     let file = "metrics/definitions/mrr.yaml";
     for path in [
         "manifest.yaml",
