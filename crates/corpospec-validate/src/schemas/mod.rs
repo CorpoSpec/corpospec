@@ -193,7 +193,7 @@ mod tests {
     use super::*;
 
     /// Update this count when the published schema set changes.
-    const SCHEMA_COUNT: usize = 197;
+    const SCHEMA_COUNT: usize = 198;
 
     #[test]
     fn all_schemas_returns_expected_count() {
@@ -692,6 +692,10 @@ mod tests {
             ("people/hiring/entries/qa-2026.yaml", "workforce-entry"),
             ("people/pay-equity/2026-q1.yaml", "pay-equity-audit"),
             ("people/training/gdpr-onboarding.yaml", "training-module"),
+            (
+                "people/training-completions/course.yaml",
+                "training-completion",
+            ),
             (
                 "people/works-council/betriebsrat-2026.yaml",
                 "works-council",

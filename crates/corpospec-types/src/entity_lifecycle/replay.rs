@@ -56,32 +56,9 @@ pub fn latest(events: &[Event]) -> Result<Timeline, &'static str> {
 // Keep the model crate portable. Only a strictly validated ISO calendar
 // date may participate in lexical ordering.
 fn calendar(s: &str) -> Result<(), &'static str> {
-    let bad = "use a real YYYY-MM-DD date";
-    if s.len() != 10
-        || !s.is_ascii()
-        || s.as_bytes()[4] != b'-'
-        || s.as_bytes()[7] != b'-'
-        || !s
-            .bytes()
-            .enumerate()
-            .all(|(i, b)| matches!(i, 4 | 7) || b.is_ascii_digit())
-    {
-        return Err(bad);
-    }
-    let year = s[..4].parse::<u32>().map_err(|_| bad)?;
-    let days = match &s[5..7] {
-        "01" | "03" | "05" | "07" | "08" | "10" | "12" => 31,
-        "04" | "06" | "09" | "11" => 30,
-        "02" if year.is_multiple_of(400) || year.is_multiple_of(4) && !year.is_multiple_of(100) => {
-            29
-        }
-        "02" => 28,
-        _ => return Err(bad),
-    };
-    if year == 0 || !s[8..].parse::<u32>().is_ok_and(|n| (1..=days).contains(&n)) {
-        return Err(bad);
-    }
-    Ok(())
+    crate::calendar::days_from_iso_date(s)
+        .map(|_| ())
+        .ok_or("use a real YYYY-MM-DD date")
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]

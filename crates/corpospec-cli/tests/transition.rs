@@ -8,6 +8,9 @@ use std::{
 };
 use tempfile::{TempDir, tempdir};
 
+#[path = "transition/operational.rs"]
+mod operational;
+
 const EXIT: &str = "entity/lifecycle/studio-exit.yaml";
 const CORRECTION: &str = "entity/lifecycle/studio-correction.yaml";
 
@@ -32,9 +35,13 @@ fn copy(source: &Path, dest: &Path) {
 }
 
 fn studio() -> TempDir {
+    overlay("studio")
+}
+
+fn overlay(name: &str) -> TempDir {
     let temp = tempdir().unwrap();
-    copy(&examples().join("studio"), temp.path());
-    copy(&examples().join("flows/transition/studio"), temp.path());
+    copy(&examples().join(name), temp.path());
+    copy(&examples().join("flows/transition").join(name), temp.path());
     temp
 }
 
@@ -476,4 +483,194 @@ fn shared_deposits_and_other_customers_do_not_establish_a_dated_payment() {
         v["counterparty"] = json!("commercial/customers/drift-press")
     });
     assert!(pending());
+}
+
+const CASH: &str = "financials/subledger/bank-transactions/mill-survey";
+const BILL: &str = "financials/subledger/invoices-issued/mill-survey";
+const SUPPLIER: &str = "financials/subledger/invoices-received/sightline";
+
+fn queued_bills(root: &Path, day: &str, known: &str, expected: &[&str]) {
+    let report = checked(
+        command(root, day).args(["--entity", "entity/company", "--known-on", known]),
+        expected.is_empty(),
+    );
+    let mut bills: Vec<_> = report["work"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["id"].as_str().unwrap())
+        .collect();
+    bills.sort_unstable();
+    assert_eq!(bills, expected);
+    assert!(!report.to_string().contains("PRIVATE-STATEMENT"));
+}
+
+#[test]
+fn terminal_payment_needs_statement_provenance_an_account_and_the_expected_party() {
+    let dir = closed_studio();
+    let root = dir.path();
+    let check = |ids: &[&str]| queued_bills(root, "2026-03-31", "2026-03-31", ids);
+    for (name, source, id) in [
+        ("mill-survey", "hbci", BILL),
+        ("sightline", "ebics", SUPPLIER),
+    ] {
+        let path = root.join(format!(
+            "financials/subledger/bank-transactions/{name}.yaml"
+        ));
+        let original = fs::read(&path).unwrap();
+        edit(path.clone(), |v| v["import_source"] = json!(source));
+        check(&[id]);
+        edit(path.clone(), |v| {
+            v["bank_statement_id"] = json!("PRIVATE-STATEMENT")
+        });
+        check(&[]);
+        edit(path.clone(), |v| {
+            v.as_object_mut().unwrap().remove("counterparty");
+        });
+        check(&[id]);
+        fs::write(path, original).unwrap();
+    }
+    // A legacy registry may omit account keys even with a single account.
+    edit(root.join("financials/bank-accounts.yaml"), |v| {
+        v["accounts"][0].as_object_mut().unwrap().remove("key");
+    });
+    for b in fs::read_dir(root.join("financials/subledger/bank-transactions")).unwrap() {
+        edit(b.unwrap().path(), |v| {
+            v.as_object_mut().unwrap().remove("account_key");
+        });
+    }
+    check(&[BILL, SUPPLIER]);
+}
+
+#[test]
+fn distinct_record_ids_do_not_establish_distinct_bank_movements() {
+    let dir = closed_studio();
+    let root = dir.path();
+    let first = root.join(format!("{CASH}.yaml"));
+    let second = root.join(format!("{CASH}-copy.yaml"));
+    let alias = format!("{CASH}-alias");
+    edit(first.clone(), |v| v["amount"] = json!(12000));
+    fs::copy(first, &second).unwrap();
+    edit(second.clone(), |v| v["id"] = json!(alias));
+    edit(root.join(format!("{BILL}.yaml")), |v| {
+        v["payments"] = json!([
+            {"bank_transaction": CASH, "amount": 12000},
+            {"bank_transaction": format!("{CASH}-copy"), "amount": 12000}
+        ]);
+    });
+    let day = "2026-03-31";
+    queued_bills(root, day, day, &[BILL]);
+    edit(second, |v| v["booking_date"] = json!("2026-04-01"));
+    queued_bills(root, "2026-04-01", day, &[BILL]);
+    queued_bills(root, day, "2026-04-01", &[BILL]);
+    queued_bills(root, "2026-04-01", "2026-04-01", &[]);
+}
+
+#[test]
+fn only_visible_invoices_can_turn_an_opaque_bank_reference_into_a_conflict() {
+    let dir = closed_studio();
+    let root = dir.path();
+    let design = "financials/subledger/invoices-issued/mill-design";
+    let dest = "financials/subledger/bank-transactions/mill-design";
+    let first = root.join(format!("{CASH}.yaml"));
+    let next = root.join(format!("{dest}.yaml"));
+    let last = "2026-03-31";
+    let tomorrow = "2026-04-01";
+    edit(first.clone(), |v| v["reference"] = json!("LS-2602"));
+    fs::copy(&first, &next).unwrap();
+    edit(next, |v| {
+        v["id"] = json!(dest);
+        v["amount"] = json!(38400);
+        v["booking_date"] = json!(tomorrow);
+        v["value_date"] = json!(tomorrow);
+        v["reconciled_to"] = json!([design]);
+    });
+    edit(root.join(format!("{design}.yaml")), |v| {
+        v["status"] = json!("paid");
+        v["issued_at"] = json!(tomorrow);
+        v["payments"] = json!([{"bank_transaction": dest, "amount": 38400}]);
+    });
+    queued_bills(root, last, tomorrow, &[]);
+    queued_bills(root, tomorrow, last, &[]);
+    queued_bills(root, tomorrow, tomorrow, &[BILL]);
+    edit(first, |v| v["reference"] = json!("LS-2601"));
+    queued_bills(root, tomorrow, tomorrow, &[]);
+}
+
+#[test]
+fn later_duplicate_supplier_numbers_do_not_taint_prior_payment_evidence() {
+    let dir = closed_studio();
+    let root = dir.path();
+    let bank = "financials/subledger/bank-transactions/sightline";
+    let bill = format!("{SUPPLIER}-again");
+    let later = format!("{bank}-again");
+    let first = "2026-03-31";
+    let next = "2026-04-01";
+    let copy_as = |src: &str, dst: &str| {
+        let new = root.join(format!("{dst}.yaml"));
+        fs::copy(root.join(format!("{src}.yaml")), &new).unwrap();
+        new
+    };
+    edit(copy_as(bank, &later), |v| {
+        v["id"] = json!(later);
+        v["booking_date"] = json!(next);
+        v["value_date"] = json!(next);
+        v["reconciled_to"] = json!([bill]);
+    });
+    let copy = copy_as(SUPPLIER, &bill);
+    edit(copy.clone(), |v| {
+        v["id"] = json!(bill);
+        v["received_at"] = json!(next);
+        v["due_at"] = json!("2026-04-30");
+        v["payments"][0]["bank_transaction"] = json!(later);
+    });
+    queued_bills(root, first, next, &[]);
+    queued_bills(root, next, first, &[]);
+    let failed = command(root, next)
+        .args(["--check", "--format", "json"])
+        .assert()
+        .failure();
+    assert!(failed.get_output().stdout.is_empty());
+    edit(copy, |v| v["supplier_invoice_number"] = json!("SS-116"));
+    // The first payment's reference on the second payment is still ambiguous.
+    queued_bills(root, next, next, &[&bill]);
+    edit(root.join(format!("{later}.yaml")), |v| {
+        v["reference"] = json!("SS-116")
+    });
+    queued_bills(root, next, next, &[]);
+}
+
+#[test]
+fn fully_allocated_groups_and_net_settlements_still_need_handoff_review() {
+    let dir = closed_studio();
+    let root = dir.path();
+    let design = "financials/subledger/invoices-issued/mill-design";
+    let day = "2026-03-31";
+    edit(root.join(format!("{design}.yaml")), |v| {
+        v["status"] = json!("paid");
+        v["payments"] = json!([{"bank_transaction": CASH, "amount": 38400}]);
+    });
+    edit(root.join(format!("{CASH}.yaml")), |v| {
+        v["amount"] = json!(62400);
+        v["reconciled_to"] = json!([BILL, design]);
+        v["booking_date"] = json!("2026-03-24");
+        v["value_date"] = json!("2026-03-24");
+    });
+    edit(root.join(format!("{SUPPLIER}.yaml")), |v| {
+        v["withholding_tax"] = json!({"amount":720,"rate_pct":10,"kind":"example"});
+        v["payments"][0]["amount"] = json!(6480);
+    });
+    edit(
+        root.join("financials/subledger/bank-transactions/sightline.yaml"),
+        |v| {
+            v["amount"] = json!(-6480);
+        },
+    );
+    let mut run = Command::new(assert_cmd::cargo::cargo_bin!("corpospec"));
+    checked(
+        run.args(["report", "collections", "--as-of", day, "--corpospec-dir"])
+            .arg(root),
+        true,
+    );
+    queued_bills(root, day, day, &[design, BILL, SUPPLIER]);
 }

@@ -29,6 +29,8 @@ button{background:white;color:inherit;border:1px solid #8da7a6;border-radius:8px
 <div class="dates" id="dates"></div><p id="basis"></p>
 <section id="entities" aria-label="Entity histories"></section>
 <h3 id="queue"></h3><section id="work" aria-label="Handoff review"></section>
+<h3 id="manual"></h3><section id="manual-review" aria-label="Manual verification"></section>
+<p>Verify requests and uncertain appointments separately. A physical return closure cannot establish the outcome of a requested remedy.</p>
 <p>Unassigned contracts have no established local owner. Review them separately. An empty queue does not establish that all obligations have been discharged.</p>
 <noscript>Enable JavaScript locally to view this offline report.</noscript>
 </main>
@@ -47,7 +49,7 @@ const words=s=>s.replaceAll("_"," ");
 byId("print").addEventListener("click",()=>window.print());
 byId("verdict").textContent=report.passed?"PASS":"REVIEW";
 if(!report.passed)byId("verdict").className="warn";
-byId("dates").textContent="Effective "+report.as_of+"  ·  Known "+report.known_on;
+byId("dates").textContent="Effective "+report.as_of+"  ·  Known "+report.known_on+"  ·  Work through "+report.work_through;
 byId("basis").textContent=report.basis;
 if(!report.entities.length)add(byId("entities"),"p","No entity records.");
 for(const entity of report.entities){
@@ -68,15 +70,19 @@ for(const entity of report.entities){
     if(item.status_after)add(mark,"small",item.status_after);
   }
 }
-byId("queue").textContent="Handoff review · "+report.work.length;
-if(report.work.length){
-  const box=add(byId("work"),"article");
-  for(const item of report.work){
+function queue(heading,section,label,items){
+  byId(heading).textContent=label+" · "+items.length;
+  if(!items.length)return;
+  const box=add(byId(section),"article");
+  for(const item of items){
     const row=add(box,"div",null,"row");
     add(row,"div",item.date,"dates");
     const detail=add(row,"div",item.reason);
+    if(item.quantity)add(detail,"strong"," · "+item.quantity.value+" × "+item.quantity.unit);
     add(detail,"code",item.id);
     add(row,"div",item.entity||"Owner unassigned","status");
   }
 }
+queue("queue","work","Handoff review",report.work);
+queue("manual","manual-review","Manual verification",report.manual_review);
 </script></body></html>

@@ -50,8 +50,10 @@ can use one place and one visit.
   RFC 3339 start and end with known offsets. The end is exclusive. One
   operator and one location can each serve only one session at a time.
   Use separate locations for separate resources. The calendar resolves
-  aliases and compares instants across offsets. For in-house staff it
-  checks the recorded employer and service dates.
+  aliases and compares instants across offsets. Recorded service dates
+  apply even when the operator has no stated employer. When supplied,
+  the employer must match the series. A planned hire can have a booking.
+  Actual delivery requires a serving operator.
 - Record a cancellation with dated evidence and an optional incident.
   A cancellation frees the slot before new reservations on that day.
   Later cancellation cannot excuse an earlier overlapping reservation.
@@ -104,3 +106,6 @@ can be reviewed together. Times retain each session's recorded offset.
 
 The counters always cover the selected scope. Filters only change the
 visible cards. Printing includes the whole review. No network is needed.
+
+Use the [training review](TRAINING.md) to check recorded qualifications
+against the requirements in force on each operator's work days.

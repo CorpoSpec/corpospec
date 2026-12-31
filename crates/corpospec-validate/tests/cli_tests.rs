@@ -222,6 +222,59 @@ fn cli_domain_consistency_failure() {
 }
 
 #[test]
+fn cli_leave_ledgers_require_positive_days_and_cannot_supply_a_policy() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path().join(".corpospec/people");
+    for subdir in ["team", "policies", "leave"] {
+        fs::create_dir_all(root.join(subdir)).unwrap();
+    }
+    fs::write(
+        root.join("team/staff.yaml"),
+        "id: people/team/staff\ntype: Person\nname: { given: A, family: Sample, full: A Sample }\nemail: staff@example.com\nstatus: active\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("policies/flexible.yaml"),
+        "id: people/policies/flexible-leave\nname: Flexible leave\n",
+    )
+    .unwrap();
+    let ledger = |year: u16, policy: &str, days: &str| {
+        fs::write(
+            root.join(format!("leave/staff-{year}.yaml")),
+            format!("id: people/leave/ledger/{year}\nperson: people/team/staff\npolicy: {policy}\n\
+                     balance_days: -0.5\nentries:\n  - date: '{year}-05-31'\n    days: {days}\n    leave_type: vacation\n    status: requested\n"),
+        )
+        .unwrap();
+    };
+    let validate = || {
+        cargo_bin_cmd!("corpospec-validate")
+            .arg("validate")
+            .arg(dir.path())
+            .assert()
+    };
+    ledger(2025, "people/policies/flexible", "0.5");
+    ledger(2026, "people/policies/flexible-leave", "0.5");
+    validate().success();
+    for days in ["0", "-0.5"] {
+        ledger(2026, "people/policies/flexible-leave", days);
+        validate()
+            .code(1)
+            .stderr(predicate::str::contains("positive duration"));
+    }
+    for target in [
+        "people/leave/staff-2025",
+        "people/leave/staff-2026",
+        "people/leave/ledger/2025",
+        "people/leave/ledger/2026",
+    ] {
+        ledger(2026, target, "0.5");
+        validate().code(1).stderr(predicate::str::contains(
+            "Layer 4: people/leave/staff-2026.yaml leave ledger cannot serve as a policy",
+        ));
+    }
+}
+
+#[test]
 fn cli_bdr_completeness_failure() {
     let dir = TempDir::new().unwrap();
     create_valid_repo(&dir);
@@ -271,7 +324,7 @@ fn cli_generate_schemas_creates_files() {
         })
         .count();
     // (pillar promotions).
-    assert_eq!(count, 197);
+    assert_eq!(count, 198);
 }
 
 #[test]

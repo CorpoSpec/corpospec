@@ -12,6 +12,7 @@ pub mod brand;
 pub mod brand_portfolio;
 pub mod business_continuity_plan;
 pub mod business_type;
+mod calendar;
 pub mod campaign;
 pub mod cap_table;
 pub mod career_ladder;

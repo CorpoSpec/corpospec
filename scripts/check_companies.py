@@ -8,6 +8,8 @@ does not certify any company's financial position, readiness or controls.
 """
 
 import argparse
+from collections import Counter, defaultdict
+import csv
 import hashlib
 from fractions import Fraction
 import json
@@ -48,6 +50,34 @@ def reference_targets(schema):
     elif isinstance(schema, list):
         for item in schema:
             yield from reference_targets(item)
+
+
+ISOLATION = ("no_relation", "counterpart_absent", "counterpart_present")
+
+
+def isolation_types(active, graph, declared):
+    """Classify singleton records without treating a potential link as evidence."""
+    excluded = {"manifest", "company-model", "entity", "person", "role"}
+    neighbours = defaultdict(set)
+    for source, target in declared:
+        if source not in excluded and target not in excluded:
+            neighbours[source].add(target)
+            neighbours[target].add(source)
+    population = Counter(active.values())
+    result = {key: Counter() for key in ISOLATION}
+    for path, slug in active.items():
+        if graph[path]:
+            continue
+        choices = neighbours[slug]
+        if not choices:
+            key = "no_relation"
+        elif any(population[t] > int(t == slug) for t in choices):
+            # A same-type reference requires another record, not itself.
+            key = "counterpart_present"
+        else:
+            key = "counterpart_absent"
+        result[key][slug] += 1
+    return result
 
 
 def explorer(path):
@@ -151,6 +181,38 @@ class Matrix:
                 self.pdfs += 1
             require(pair[0] == pair[1], f"CLI outputs differ for {profile}")
 
+    def follow_up(self, scope):
+        # Meetings, listed people, motions, completed and overdue actions,
+        # procedure records and links. Unknown weights stay unknown.
+        expected = {
+            "acme": (1, 3, 1, 3, 0, 13, 13),
+            "creator-acme": (0, 0, 0, 0, 0, 0, 0),
+            "fieldwork": (1, 3, 2, 0, 2, 2, 0),
+            "forge": (1, 4, 1, 0, 1, 5, 7),
+            "relay": (1, 2, 1, 1, 0, 5, 2),
+            "roastery": (2, 8, 1, 0, 1, 5, 8),
+            "studio": (1, 4, 2, 0, 3, 2, 0),
+            "swim": (2, 4, 2, 2, 0, 4, 2),
+        }
+        def both(command, day):
+            args = [*scope, "--as-of", day]
+            result = self.cli("report", command, *args)
+            other = json.loads(self.run("corpospec-report", command, *args, "--json"))
+            require(result == other, f"Different {command} findings across interfaces")
+            return result
+        review = both("meetings", REVIEW_DATE)
+        work = both("readiness", "2026-07-15")
+        meetings = review["meetings"]
+        actions = review["actions"]
+        counts = (len(meetings), sum(m["attendance"]["listed"] for m in meetings),
+                  sum(len(m["motions"]) for m in meetings), actions["completed"], actions["overdue"],
+                  len(work["records"]), len(work["links"]))
+        require(counts == expected[self.context] and actions["open"] == actions["overdue"]
+                and review["passed"] == (self.context in ("acme", "relay", "swim"))
+                and work["passed"] == (self.context in ("forge", "relay", "swim")),
+                "Recheck minutes, outstanding duties and procedures separately")
+        return {"meetings": counts[0], "completed": counts[3], "overdue": counts[4]}
+
     def register(self, scope, inventory):
         target = self.temp / f"{self.context}-register.html"
         flags = [*scope, "--include-unused", "--check"]
@@ -190,13 +252,77 @@ class Matrix:
             require(all(f["treatment"] == "withhold" for f in entries[slug]["fields"]),
                     f"Counts only for restricted records of type {slug}")
 
-    def connections(self, scope, records):
+    def local_records(self, name, sources, fields):
+        # The table describes this public corpus only. No local value enters
+        # validation or typed totals because an alternative is listed here.
+        prefix = f"examples/{name}/"
+        local = {prefix + s["file"] for s in sources if s["status"] == "unmapped"}
+        if name != "acme":
+            require(not local, "Review newly unregistered example files")
+            return
+        registered = {prefix + s["file"]: s["schema"] for s in sources if s["status"] == "valid"}
+        with (ROOT / "LOCAL-RECORDS.tsv").open(encoding="utf-8", newline="") as src:
+            rows = list(csv.DictReader(src, delimiter="\t"))
+        require([r["path"] for r in rows] == sorted(local),
+                "Each unregistered example needs one review in LOCAL-RECORDS.tsv")
+        for r in rows:
+            slugs = r["related_roots"].split(",")
+            examples = r["related_paths"].split(",") if r["related_paths"] else []
+            require(set(slugs) <= fields["roots"].keys() and len(set(slugs)) == len(slugs)
+                    and r["pillar"] == fields["roots"][slugs[0]]["pillar"]
+                    and r["group"] and r["reason"].strip() and None not in r
+                    and r["disposition"] in {"reconcile", "reuse", "verify", "split", "retain"}
+                    and len(examples) == len(set(examples))
+                    and all(registered.get(file) in slugs for file in examples),
+                    "Recheck the population, candidate types and citations in LOCAL-RECORDS.tsv")
+
+    def check_network(self, paths, links, connections):
+        # Reconstruct each projection independently from the individual files.
+        # Typed links stay directed, but components are weakly connected.
+        remove = {"manifest", "company-model"}
+        for label, extra in (("all", ()), ("without_entity", ("entity",)),
+                             ("without_directory", ("entity", "person", "role"))):
+            active = {path: slug for path, slug in paths.items() if slug not in remove.union(extra)}
+            graph = {path: set() for path in active}
+            kinds = set()
+            pairs = fields = 0
+            for link in links:
+                a, b = link["source"], link["target"]
+                if a in active and b in active:
+                    graph[a].add(b)
+                    graph[b].add(a)
+                    pairs += 1
+                    fields += len(link["fields"])
+                    kinds.add((active[a], active[b]))
+            unseen = set(active)
+            sizes = []
+            while unseen:
+                frontier = {unseen.pop()}
+                size = 0
+                while frontier:
+                    size += len(frontier)
+                    frontier = {n for k in frontier for n in graph[k]} & unseen
+                    unseen.difference_update(frontier)
+                sizes.append(size)
+            require(connections[label] == {
+                "records": len(active), "types": len(set(active.values())), "pairs": pairs,
+                "type_pairs": len(kinds), "fields": fields, "components": len(sizes),
+                "largest": max(sizes, default=0), "isolated": sizes.count(1),
+            }, f"Unexpected pillar network for {label}")
+            if label == "without_directory":
+                groups = isolation_types(active, graph, self.declared)
+                require(sum(c.total() for c in groups.values()) == sizes.count(1),
+                        "An isolated business record is unaccounted for")
+        return groups
+
+    def connections(self, scope, records, network):
         target = self.temp / f"{self.context}-links.html"
         trace = self.cli("report", "links", *scope, "--html", target, "--require-connected")
         other = json.loads(self.run("corpospec-report", "links", *scope, "--json", "--require-connected"))
         require(trace == other == explorer(target), "The two CLIs and offline links differ")
         paths = {r["path"]: r["schema"] for r in trace["records"]}
         require(len(paths) == records == len(trace["records"]) and not trace["broken"], "Links exclude a record or are broken")
+        groups = self.check_network(paths, trace["links"], network)
         fields = {(link["source"], field, link["target"])
                   for link in trace["links"] for field in link["fields"]}
         require(len(fields) == trace["typed_fields"] > 0
@@ -233,7 +359,8 @@ class Matrix:
                     "Website and report disagree on the fields or targets of a connection")
         return {"pairs": len(trace["links"]), "typed_fields": len(fields),
                 "local_fields": len(local), "artifact_fields": len(artifacts),
-                "isolated_records": len(paths.keys() - connected)}
+                "isolated_records": len(paths.keys() - connected),
+                "isolated_without_directory": groups}
 
     def stock(self, scope):
         date = {"forge": "2026-05-24", "roastery": "2026-09-30"}.get(self.context, REVIEW_DATE)
@@ -347,6 +474,33 @@ class Matrix:
                 "Unexpected cash support or open balance")
         return {"currency": book["currency"], "receipts": ar["supported"], "payments": ap["supported"]}
 
+    def training(self, scope):
+        args = [*scope, "--as-of", "2026-06-01"]
+        review = self.cli("report", "training", *args)
+        other = json.loads(self.run("corpospec-report", "training", *args, "--json"))
+        require(review == other and review["receipts_verified"] is False
+                and review["basis"] == "recorded_training_coverage"
+                and review["passed"] == (self.context in ("swim", "fieldwork")),
+                "Training coverage differs or treats recorded receipts as verified")
+        active = review["current"]
+        history = review["delivered"]
+        if self.context == "swim":
+            require(active["required"] == active["completed"] == 4
+                    and review["delivered_sessions"] == history["required"] == history["completed"] == 12
+                    and len(review["days"]) == 7 and review["days"]["2026-05-16"]["completed"] == 1,
+                    "Check the replacement class, original cancellation and all four training records")
+        elif self.context == "fieldwork":
+            require(active["required"] == active["completed"] == active["outside_scope"] == 2,
+                    "Only the two specified roles require this module")
+        elif self.context == "acme":
+            require(active["missing"] == 18 and active["unassessed"] == 5,
+                    "An active mandatory policy still needs training receipts and employer scope")
+        if self.context != "swim":
+            require(not review["days"] and not history["subjects"],
+                    "Training assignments alone cannot establish service delivery")
+        return {"required": active["required"], "completed": active["completed"],
+                "delivered": history["completed"]}
+
     def sessions(self, scope):
         args = [*scope, "--as-of", "2026-05-18"]
         report = self.cli("report", "sessions", *args)
@@ -406,9 +560,24 @@ class Matrix:
         scope = self.scope(name)
         insights = self.validate(*scope)
         tree = self.cli("tree", *scope)
-        pillars = self.cli("report", "pillars", *scope)
-        audit = json.loads(self.run("corpospec-report", "pillars", *scope, "--json"))
-        require(audit == pillars and len(audit["pillars"]) == 15
+        rule = {
+            "acme": "journal=coa",
+            "creator-acme": "video=channel",
+            "fieldwork": "impact-observation=sustainability-disclosure",
+            "forge": "customer-return=trade-order",
+            "relay": "metric-observation=invoice-issued",
+            "roastery": "stock-movement=item-revision",
+            "studio": "bank-transaction=bank-account",
+            "swim": "training-completion=training-module",
+        }[self.context]
+        flags = [*scope, "--require-link", rule]
+        graph = self.temp / f"{self.context}-pillars.html"
+        pillars = self.cli("report", "pillars", *flags, "--html", graph)
+        audit = json.loads(self.run("corpospec-report", "pillars", *flags, "--json"))
+        claim, = audit["connections"]["requirements"]
+        require(claim["passed"] and claim["records"] == claim["qualifying"] > 0
+                and f'{claim["source"]}={claim["target"]}' == rule, "Direct coverage does not match the policy")
+        require(audit == pillars == explorer(graph) and len(audit["pillars"]) == 15
                 and audit["validation_errors"] == audit["invalid_records"] == 0
                 and audit["model_present"] and audit["requirements_met"] is True
                 and all(p["mode"] and set(p["gaps"]) <= {"planned"} for p in audit["pillars"].values()),
@@ -442,6 +611,7 @@ class Matrix:
                 "Field inventories differ or contain invalid records")
         self.register(scope, fields)
         sources = self.cli("report", "fields", *scope, "--sources")
+        self.local_records(name, sources, fields)
         require(tree["files_total"] == len(sources) == fields["records"] + fields["unmapped"],
                 "Tree, source and field counts differ")
         html = self.temp / f"{name}.html"
@@ -498,11 +668,13 @@ class Matrix:
         self.render(scope)
         return {
             "files": tree["files_total"], "records": fields["records"],
-            "connections": self.connections(scope, fields["records"]),
+            "connections": self.connections(scope, fields["records"], audit["connections"]),
             "stock_positions": self.stock(scope),
+            "training": self.training(scope),
             "delivered_sessions": self.sessions(scope),
             "distributions": self.distributions(scope),
             "invoice_cash": self.collections(scope),
+            "follow_up": self.follow_up(scope),
             "location_tco2e": self.disclosure(scope),
             "scope_checks": sum(len(p["checks"]) for p in audit["pillars"].values()),
             "unmapped": fields["unmapped"], "validation_insights": insights,
@@ -530,6 +702,10 @@ class Matrix:
         require(declared == self.types, "A registered type has no declared relationship")
         require(declared == observed,
                 f"Missing connected example for {sorted(declared - observed)}")
+        gaps = {key: Counter() for key in ISOLATION}
+        for company in companies.values():
+            for key, counts in company["connections"]["isolated_without_directory"].items():
+                gaps[key].update(counts)
         self.context = "combined inventory"
         scope = self.scope(COMPANIES[0])
         for name in COMPANIES[1:]:
@@ -546,7 +722,8 @@ class Matrix:
             "passed": True, "commands": self.commands, "pdfs": self.pdfs, "profiles": PROFILES,
             "registry": registry, "usage": combined["usage"],
             "connections": {"linked_types": len(observed), "no_declared_links": sorted(self.types - declared),
-                            "declared_type_pairs": len(self.declared), "observed_type_pairs": len(self.observed)},
+                            "declared_type_pairs": len(self.declared), "observed_type_pairs": len(self.observed),
+                            "isolated_without_directory": gaps},
             "records": combined["records"], "unmapped": combined["unmapped"],
             "companies": companies,
             "expected_missing_count": len(self.missing), "expected_missing": self.missing,

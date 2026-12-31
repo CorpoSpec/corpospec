@@ -136,6 +136,13 @@ corpospec-report disclosure . --corpospec-dir examples/fieldwork --as-of 2026-04
 
 ## Review the operating model
 
+Use `corpospec-report pillars . --corpospec-dir examples/forge --require-link customer-return=trade-order --html supply.html`
+to require an original order on every customer return. A direct requirement
+also checks the chosen model and the complete reference audit. Explore
+connections by source and destination pillar. Exclude shared entity, person
+or role records to see where two processes depend on a common directory.
+Read the [examples and limits](../../PILLARS.md#which-connections-survive-a-change-in-scope).
+
 [Measure plans](MEASURES.md) trace business outcomes through dated evidence,
 assumptions and exact calculations. For example, check a restoration target
 against the measured area and the cost of the work.
@@ -214,6 +221,36 @@ corpospec-report workforce . --corpospec-dir examples/acme --as-of 2026-04-07 --
 The [workforce review](WORKFORCE.md) checks dated task completion against
 the plan in force for each appointment. The data-room appendix groups starts
 and completed mandatory tasks by employer.
+
+## Follow up on meetings
+
+```sh
+corpospec-report meetings . --corpospec-dir examples/acme --as-of 2026-04-30 --check --json
+```
+
+The [meeting review](MEETINGS.md) shows one completed action and two
+upcoming deadlines. The recorded minutes approval supplies a date.
+The voting weights remain unknown.
+
+## Review procedures and recovery evidence
+
+```sh
+corpospec-report readiness . --corpospec-dir examples/acme --as-of 2026-07-15 --from knowledge/artefacts/run-creation-review
+```
+
+The [procedure review](READINESS.md) follows the published incident analysis
+to a runbook with an overdue drill. Inspect owners, deadlines and support
+records together. Add `--html procedures.html` for a private offline view.
+
+## Check training on service days
+
+```sh
+corpospec-report training . --corpospec-dir examples/swim --as-of 2026-06-01 --check --json
+```
+
+The [training review](TRAINING.md) compares recorded completions with the
+current role requirements and each delivered session day. The output
+withholds personal details. It cannot authenticate training receipts.
 
 ## Compare inventory to a counted quantity
 

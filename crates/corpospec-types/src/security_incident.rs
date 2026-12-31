@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::calendar::days_from_iso_date;
 use crate::common::*;
 pub use crate::gdpr_subject_request::DeadlineStatus;
 
@@ -219,44 +220,6 @@ impl SecurityIncident {
                 IncidentSeverity::High | IncidentSeverity::Critical
             )
     }
-}
-
-/// Proleptic-Gregorian day count for an `YYYY-MM-DD` ISO 8601 date,
-/// based on Howard Hinnant's "days from civil" algorithm. Returns
-/// days since 1970-01-01. Exact across month and year boundaries.
-///
-/// Accept only complete, calendar-valid YYYY-MM-DD values.
-pub(crate) fn days_from_iso_date(s: &str) -> Option<i64> {
-    if s.len() != 10
-        || !s.bytes().enumerate().all(|(i, b)| match i {
-            4 | 7 => b == b'-',
-            _ => b.is_ascii_digit(),
-        })
-    {
-        return None;
-    }
-    let mut it = s.splitn(3, '-');
-    let y: i64 = it.next()?.parse().ok()?;
-    let m: i64 = it.next()?.parse().ok()?;
-    let d: i64 = it.next()?.parse().ok()?;
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let last = match m {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        1..=12 => 31,
-        _ => return None,
-    };
-    if y == 0 || !(1..=last).contains(&d) {
-        return None;
-    }
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let m_off: i64 = if m > 2 { -3 } else { 9 };
-    let doy = (153 * (m + m_off) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(era * 146097 + doe - 719468)
 }
 
 #[cfg(test)]

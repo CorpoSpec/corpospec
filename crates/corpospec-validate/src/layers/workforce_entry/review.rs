@@ -149,6 +149,26 @@ pub fn review<'a>(
     as_of: &str,
     entity: Option<&str>,
 ) -> ValidationResult<Report> {
+    review_with_contracts(records, as_of, entity).map(|(report, _)| report)
+}
+
+/// Canonical employment contract IDs visible by the cutoff.
+#[derive(Debug, Default)]
+pub struct ContractScope<'a> {
+    /// Signed, unexpired contracts, including those awaiting their start day.
+    pub signed: Vec<&'a str>,
+    /// Predecessors with no independent end where a replacement took effect
+    /// before it was signed. No details of the later signature are returned.
+    pub unconfirmed_ends: Vec<&'a str>,
+}
+
+/// Include standalone contracts and scheduled commitments alongside today's
+/// active assignments without changing the readiness calculation.
+pub fn review_with_contracts<'a>(
+    records: impl IntoIterator<Item = (&'a str, &'a Value)>,
+    as_of: &str,
+    entity: Option<&str>,
+) -> ValidationResult<(Report, ContractScope<'a>)> {
     let mut roots = Vec::new();
     for (path, value) in records {
         if roots.len() >= 50_000 {
@@ -162,7 +182,11 @@ pub fn review<'a>(
         .map_err(ValidationError::msg)
 }
 
-fn evaluate(records: &[Record<'_>], cutoff: NaiveDate, entity: Option<&str>) -> Check<Report> {
+fn evaluate<'a>(
+    records: &[Record<'a>],
+    cutoff: NaiveDate,
+    entity: Option<&str>,
+) -> Check<(Report, ContractScope<'a>)> {
     let data = Directory::new(records)?;
     let entity = entity.map(|key| id(data.get(key, "entity")?)).transpose()?;
     let mut output = Report {
@@ -209,6 +233,7 @@ fn evaluate(records: &[Record<'_>], cutoff: NaiveDate, entity: Option<&str>) -> 
         .collect();
     // A missing file must not make the remaining appointments appear complete.
     // Count signed appointments by the signature day even if service starts later.
+    let mut contracts = ContractScope::default();
     for r in records
         .iter()
         .filter(|r| matches!(r.slug, "employment-contract" | "job-requisition"))
@@ -224,13 +249,20 @@ fn evaluate(records: &[Record<'_>], cutoff: NaiveDate, entity: Option<&str>) -> 
             "use unambiguous contract and requisition IDs",
         )?;
         if r.slug == "employment-contract" {
-            if v["status"] != "draft"
-                && day(v, "signed_date")? <= cutoff
-                && day(v, "start_date")? <= cutoff
-                && cutoff <= data.last_day(v)?
-                && !active_contracts.contains(key)
-            {
-                output.unlinked_contracts += 1;
+            if v["status"] == "draft" || day(v, "signed_date")? > cutoff {
+                continue;
+            }
+            if cutoff <= data.last_day(v)? {
+                contracts.signed.push(key);
+                if day(v, "start_date")? <= cutoff && !active_contracts.contains(key) {
+                    output.unlinked_contracts += 1;
+                }
+            } else if cutoff <= data.stated_end(v)? {
+                // Only a successor can shorten the otherwise applicable term.
+                let next = data.link(v, "superseded_by", "employment-contract")?;
+                if day(next, "signed_date")? > cutoff {
+                    contracts.unconfirmed_ends.push(key);
+                }
             }
         } else if v["state"] == "filled"
             && day(v, "opened_at")? <= cutoff
@@ -254,5 +286,7 @@ fn evaluate(records: &[Record<'_>], cutoff: NaiveDate, entity: Option<&str>) -> 
         && output.active == output.ready
         && output.unlinked_contracts == 0
         && output.unmatched_seats == 0;
-    Ok(output)
+    contracts.signed.sort_unstable();
+    contracts.unconfirmed_ends.sort_unstable();
+    Ok((output, contracts))
 }

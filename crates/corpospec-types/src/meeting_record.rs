@@ -189,27 +189,103 @@ pub struct MeetingRecord {
     pub confidentiality: Confidentiality,
 }
 
-impl MeetingRecord {
-    /// Whether quorum was met (a meeting-specific concept the schema
-    /// holds via attendee voting_units summed against a quorum_units
-    /// threshold caller passes in).
-    pub fn quorum_met(&self, required_units: f64) -> bool {
-        let present_units: f64 = self
-            .attendees
-            .iter()
-            .filter(|a| a.attended)
-            .filter_map(|a| a.voting_units)
-            .sum();
-        present_units >= required_units
+/// Arithmetic on the declared attendance list, in billionths of one voting
+/// unit. Missing weights stay unknown. Neither value establishes authority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VotingUnits {
+    /// Only attendees marked present.
+    pub present: Option<i128>,
+    /// Everyone listed, including absentees who may have designated a proxy.
+    pub listed: Option<i128>,
+}
+
+// Use the shortest decimal representation of the legacy number. Never round
+// a fractional vote, or count a non-finite or negative weight against a motion.
+fn nanos(value: f64) -> Option<i128> {
+    if !value.is_finite() || value < 0.0 {
+        return None;
+    }
+    let raw = value.to_string();
+    let decimals = raw.split_once('.').map_or(0, |(_, tail)| tail.len());
+    let places = 9usize.checked_sub(decimals)?;
+    let coefficient = raw.replace('.', "").parse::<i128>().ok()?;
+    (coefficient <= 9_007_199_254_740_991).then(|| coefficient * 10i128.pow(places as u32))
+}
+
+impl MeetingResolution {
+    /// Votes for, votes against and abstentions on this motion only.
+    pub fn cast_nanos(&self) -> Option<i128> {
+        nanos(self.votes_for)?
+            .checked_add(nanos(self.votes_against)?)?
+            .checked_add(nanos(self.abstentions)?)
     }
 
-    /// Whether every resolution outcome aligns with vote totals
-    /// (passed ⇒ for > against).
+    /// Compare a decided motion with the simple majority convention. A
+    /// difference calls for checking the actual rule, which is not recorded.
+    pub fn matches_simple_majority(&self) -> Option<bool> {
+        match self.outcome {
+            MeetingResolutionOutcome::Passed => Some(self.votes_for > self.votes_against),
+            MeetingResolutionOutcome::Failed => Some(self.votes_for <= self.votes_against),
+            MeetingResolutionOutcome::Withdrawn | MeetingResolutionOutcome::Deferred => None,
+        }
+    }
+}
+
+impl MeetingRecord {
+    /// Reject duplicate references and malformed weights. Use company
+    /// validation as well to detect aliases of the same attendee.
+    pub fn voting_units(&self) -> Option<VotingUnits> {
+        let mut people = std::collections::BTreeSet::new();
+        let mut present = Some(0i128);
+        let mut listed = Some(0i128);
+        for a in &self.attendees {
+            if !people.insert(&a.person.0) {
+                return None;
+            }
+            if let Some(value) = a.voting_units {
+                let units = nanos(value)?;
+                if let Some(n) = &mut listed {
+                    *n = n.checked_add(units)?;
+                }
+                if a.attended
+                    && let Some(n) = &mut present
+                {
+                    *n = n.checked_add(units)?;
+                }
+            } else {
+                listed = None;
+                if a.attended {
+                    present = None;
+                }
+            }
+        }
+        if self.attendees.is_empty() {
+            listed = None;
+            present = None;
+        }
+        Some(VotingUnits { present, listed })
+    }
+
+    /// Compare a complete list's present weight with a positive caller-supplied
+    /// threshold. False also covers unknown weights and unsupported numbers.
+    /// This does not establish entitlement, proxy authority or a legal quorum.
+    pub fn quorum_met(&self, required_units: f64) -> bool {
+        let (Some(units), Some(required)) = (self.voting_units(), nanos(required_units)) else {
+            return false;
+        };
+        required > 0 && units.listed.is_some() && units.present.is_some_and(|n| n >= required)
+    }
+
+    /// Check declared capacity where available and simple majority arithmetic.
+    /// Missing weights cannot establish quorum even when the arithmetic fits.
     pub fn resolutions_consistent(&self) -> bool {
-        self.resolutions.iter().all(|r| match r.outcome {
-            MeetingResolutionOutcome::Passed => r.votes_for > r.votes_against,
-            MeetingResolutionOutcome::Failed => r.votes_for <= r.votes_against,
-            _ => true,
+        let Some(units) = self.voting_units() else {
+            return false;
+        };
+        self.resolutions.iter().all(|r| {
+            r.cast_nanos()
+                .is_some_and(|cast| units.present.is_none_or(|n| cast <= n))
+                && r.matches_simple_majority() != Some(false)
         })
     }
 }
@@ -292,6 +368,47 @@ mod tests {
         let mut m = sample_meeting();
         m.resolutions[0].votes_for = 0.0;
         m.resolutions[0].votes_against = 10.0;
+        assert!(!m.resolutions_consistent());
+    }
+
+    #[test]
+    fn no_quorum_from_partial_duplicate_or_nonsensical_weights() {
+        let mut m = sample_meeting();
+        for threshold in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert!(!m.quorum_met(threshold));
+        }
+        m.attendees[1].voting_units = None;
+        assert!(!m.quorum_met(1.0));
+        m.attendees[1].voting_units = Some(0.0);
+        assert!(m.quorum_met(1.0));
+        m.attendees.push(m.attendees[0].clone());
+        assert!(!m.quorum_met(1.0));
+        assert!(!m.resolutions_consistent());
+    }
+
+    #[test]
+    fn declared_units_bound_each_tally_including_abstentions() {
+        let mut m = sample_meeting();
+        m.resolutions[0].abstentions = 1.0;
+        assert!(!m.resolutions_consistent());
+        m.resolutions[0].abstentions = 0.0;
+        for value in [
+            -1.0,
+            f64::NAN,
+            f64::INFINITY,
+            0.0000000001,
+            9007199254740992.0,
+        ] {
+            m.resolutions[0].votes_against = value;
+            assert!(!m.resolutions_consistent());
+        }
+        m.resolutions[0].votes_against = 0.1;
+        m.resolutions[0].votes_for = 0.2;
+        m.attendees[0].voting_units = Some(0.3);
+        m.attendees[1].voting_units = Some(0.0);
+        m.attendees[2].voting_units = Some(0.0);
+        assert!(m.resolutions_consistent());
+        m.resolutions[0].abstentions = 0.000000001;
         assert!(!m.resolutions_consistent());
     }
 }

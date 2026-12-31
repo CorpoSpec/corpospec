@@ -84,6 +84,27 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Check mandatory training for current staff and delivered sessions (private)
+    Training {
+        #[command(flatten)]
+        options: corpospec_report::training::Options,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Review dated meeting actions, attendance, minutes and vote counts (private)
+    Meetings {
+        #[command(flatten)]
+        options: corpospec_report::meetings::Options,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Review dated procedures, owners and supporting drills (private)
+    Readiness {
+        #[command(flatten)]
+        options: corpospec_report::readiness::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Review funded appointments, due tasks and workforce readiness (private)
     Workforce {
         #[command(flatten)]
@@ -132,6 +153,11 @@ enum CliCommand {
         root: PathBuf,
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: String,
+        /// Require every source to link directly to a target, optionally at every instance
+        /// of an exact field. Shared and cross-entity targets qualify. Any broken
+        /// reference blocks this review (repeatable, implies --check)
+        #[arg(long, value_name = "SOURCE[.FIELD]=TARGET")]
+        require_link: Vec<String>,
         /// Require a valid operating model and all specified minima
         #[arg(long)]
         check: bool,
@@ -336,6 +362,42 @@ fn main() -> ExitCode {
             }
             Ok(())
         }),
+        Some(CliCommand::Training { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Meetings { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Readiness { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
         Some(CliCommand::Workforce { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
@@ -408,26 +470,28 @@ fn main() -> ExitCode {
         }),
         Some(CliCommand::Pillars {
             root,
+            require_link,
             corpospec_dir,
             check,
             html,
             json,
         }) => {
-            corpospec_report::pillars::Assessment::load(&root, &corpospec_dir).and_then(|audit| {
-                if let Some(path) = html {
-                    audit.write_html(&path)?;
-                }
-                if json {
-                    serde_json::to_writer_pretty(std::io::stdout().lock(), &audit)?;
-                    println!();
-                } else {
-                    print!("{}", audit.text());
-                }
-                if check {
-                    audit.enforce()?;
-                }
-                Ok(())
-            })
+            corpospec_report::pillars::Assessment::with_links(&root, &corpospec_dir, &require_link)
+                .and_then(|audit| {
+                    if let Some(path) = html {
+                        audit.write_html(&path)?;
+                    }
+                    if json {
+                        serde_json::to_writer_pretty(std::io::stdout().lock(), &audit)?;
+                        println!();
+                    } else {
+                        print!("{}", audit.text());
+                    }
+                    if check || !require_link.is_empty() {
+                        audit.enforce()?;
+                    }
+                    Ok(())
+                })
         }
         Some(CliCommand::Generate {
             root,

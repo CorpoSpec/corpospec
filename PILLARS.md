@@ -22,7 +22,7 @@ the outcome. A group may need the same controls separately for each entity.
 
 1. **Can the format represent this fact?** `corpospec report coverage .`
    compares checked-in schema fields to the Rust model. The schema probe
-   exercises all 4,811 field paths, including alternatives, with synthetic values.
+   exercises all 4,822 field paths, including alternatives, with synthetic values.
 2. **Does this company record the fact?** `report fields` counts populated
    fields. `report pillars` shows declarations, records, local extensions,
    unassessed work and the company's requirements. An empty local extension
@@ -32,7 +32,7 @@ the outcome. A group may need the same controls separately for each entity.
    to check time-dependent findings, dependencies, outcomes and reconciliations.
    Check source completeness and use independent evidence for real-world claims.
 4. **What can this review safely show?** The [private field register](crates/corpospec-report/REGISTER.md)
-   separates 1,064 summary rules, 2,709 presence-only paths and 1,038 withheld
+   separates 1,064 summary rules, 2,709 presence-only paths and 1,049 withheld
    paths. The original source is unchanged. Record totals can still reveal
    sensitive activity. Each operational report has its own scope.
 
@@ -46,13 +46,13 @@ boundary for further work. Companies choose applicable records individually.
 | Pillar | Types before → now | Used types · fields | What can now be checked | What still requires separate work |
 | --- | ---: | ---: | --- | --- |
 | Entity | 18 → 18 | 18 · 376/619 | Issuer, person or institution, dated share register, posted acquisitions and reserved units | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
-| People | 22 → 24 | 24 · 363/485 | Funded appointments, onboarding deadlines, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
+| People | 22 → 25 | 25 · 374/496 | Funded appointments, onboarding, training on the day of service, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
 | Governance | 10 → 10 | 10 · 149/161 | Operating scope, delegation, spending authority and decision succession | Identity of actual signers, collective consent and informal authority |
 | Financials | 29 → 29 | 29 · 492/708 | Monthly revenue by stream, journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
 | Legal | 22 → 22 | 22 · 402/484 | Obligations, action prerequisites, entity assignments, filings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
 | Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return policies |
 | Market | 14 → 15 | 15 · 398/609 | Dated market segments, competitor comparisons, recurring access, usage, billing and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
-| Operations | 18 → 20 | 20 · 433/477 | Replayed work, lots, rework, shipments, return holds, bin counts, service schedules, cancellations and attendance | Independent inspection, costing, variable enrolment and staffing qualifications |
+| Operations | 18 → 20 | 20 · 433/477 | Replayed work, lots, rework, shipments, return holds, bin counts, service schedules, cancellations and attendance | Independent inspection, costing, variable enrolment and independent confirmation of staff qualifications |
 | Metrics | 5 → 5 | 5 · 72/79 | Scoped observations, evidence dates, production rates, cohort retention and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
 | Integrations | 4 → 5 | 5 · 104/158 | Server and tool agreement, source and destination bindings, run keys, row counts and provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
 | Brand | 11 → 11 | 11 · 266/287 | Palette, typography, logo, icons, voice and asset permission by territory, medium and time | Actual creative content, implied permissions and continuing display rights |
@@ -61,8 +61,8 @@ boundary for further work. Companies choose applicable records individually.
 | Privacy | 8 → 8 | 8 · 140/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
 | Sustainability | 4 → 4 | 4 · 72/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The eight companies together use **197 of 197 types** and 3,657 of 4,811
-field paths across 985 registered documents. The manifest contributes one type
+The eight companies together use **198 of 198 types** and 3,668 of 4,822
+field paths across 991 registered documents. The manifest contributes one type
 and 6 of 12 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
@@ -76,6 +76,71 @@ Read the [capitalization reconciliation](crates/corpospec-bridge/CAPITALIZATION.
 before moving the investor records. The separate [program inputs](examples/flows)
 do not count as company evidence.
 
+## Which scenarios are missing?
+
+Run `python3 scripts/check_field_usage.py --check` after building the CLI.
+It compares every field count with an independent read of the example files.
+Append `--sites` to see the object alternatives selected in the data.
+
+| Key in the schema | No applicable parent or variant | Omitted on an applicable object | Present but empty | Unused |
+| --- | ---: | ---: | ---: | ---: |
+| Always required | 0 | 0 | 2 | 2 |
+| Required in context | 229 | 0 | 0 | 229 |
+| Optional | 342 | 541 | 40 | 923 |
+| Total | 571 | 541 | 42 | 1,154 |
+
+For example, the investor update includes `key_hires` and `key_departures`
+as empty lists. Both keys are required. No company must invent a departure
+to fill a field. Of 317 typed extension paths, 284 are unused.
+
+The examples select 26 of 87 object variants across 15 sites, including
+both forms of a metric snapshot. A remote job posting exercises one of two
+location choices. An on-site opening needs a different example. The same
+market unit choices recur on three size estimates. Across 565 fields with
+enumerated values, 950 of 3,650 field-specific choices appear. The figures
+overlap because variant selectors can also be enumerated values.
+
+For a new scenario, start with a missing business outcome. For example,
+what should a reviewer see if a source import stops halfway through and
+a retry sends some rows twice? Record which inputs arrived and verify
+the combined result before changing coverage expectations.
+
+## Resolve company-specific records before migrating them
+
+The [local record review](LOCAL-RECORDS.tsv) lists all 38 ACME files
+outside the development registry. Each row gives the source path, its
+subject area, the first pillar to review, related record types, an action,
+existing records a reviewer can compare and the reason for the action. A citation in this table does not add a link to the business graph.
+
+| Action | Files | Example |
+| --- | ---: | --- |
+| Reconcile | 15 | The Starter plan gives a per-workspace price. Monetization gives a per-seat price. Check which offer, currency, customer group and dates each describes. |
+| Verify | 14 | The January and February payroll runs have line totals. Identify the corresponding approval before marking a batch paid. |
+| Split | 4 | A single leave policy is used by three ledgers. Sick and parental leave would lose their meaning under a vacation-only mapping. |
+| Reuse | 3 | March payroll already has a batch. Recording both representations as paid would double the expense. |
+| Retain | 2 | Preserve the board pack as context for proposals. Keep the restricted asset register private without inventing formal filing dates. |
+
+Run `corpospec report fields . --corpospec-dir examples/acme --sources`
+to distinguish unregistered documents from unused fields on a registered
+record. The company matrix checks every local path and the types of its
+75 registered citations. The three advisor files have no confirmed
+registered counterparts. A name match or monthly price cannot authorize
+a payment, equity grant or assignment.
+
+Run `python3 scripts/check_local_claims.py` for 20 comparisons of the
+example's payroll, investor updates, pricing, equity and course records.
+Ten agree. Four have discrepancies, including a 35,714-share shortfall
+within the local register. Six need additional context, such as whether
+the 20 minutes beyond the listed lessons are scheduled practice time.
+The check fails when a comparison changes, including when someone corrects
+a discrepancy. Review the affected facts and update the baseline together.
+A pass confirms that the results are reproducible.
+
+For other companies, start with the same inventory and record the reason
+for each mapping decision. Keep sensitive source materials outside shared
+reports. Recheck IDs, dated counts and existing ledger entries before making
+a second representation authoritative.
+
 ## Can a reviewer follow the relationships?
 
 Run `corpospec report links . --corpospec-dir examples/forge --html forge.html`.
@@ -84,13 +149,13 @@ It records 36 on the rack. A separate yield observation points to the production
 run. These two observations serve different purposes. A linked movement helps
 explain the count, but cannot independently confirm a physical inspection.
 
-Across the eight companies, 2,958 fields connect 2,664 ordered pairs of files.
+Across the eight companies, 2,970 fields connect 2,676 ordered pairs of files.
 The report groups repeated references to one file and preserves each field
-and array index. Three fields lead to company-specific files and 90 identify
-artifacts. The examples demonstrate 574 of 812 declared pairs of record types.
+and array index. Three fields lead to company-specific files and 96 identify
+artifacts. The examples demonstrate 576 of 814 declared pairs of record types.
 A pair can be possible in the format without applying to these companies.
 
-All **197 types** appear in at least one typed connection. All 985 registered
+All **198 types** appear in at least one typed connection. All 991 registered
 documents have a typed incoming or outgoing link. Use
 `corpospec report links . --corpospec-dir examples/acme --require-connected`
 to apply the stronger test to one company. It verifies that every record
@@ -103,6 +168,99 @@ retention reports follow that policy. Run `corpospec report links --check`
 to block on it. Supersession links, wrong types and ambiguous identities
 remain errors. No report infers an identity from a decision number.
 
+## Which connections survive a change in scope?
+
+A contract and an invoice can both name the company without identifying
+one another. The pillar review counts direct references between registered
+business records. It leaves out the manifest and the operating model. The
+offline view lets you select a source pillar and inspect the types of records
+that reach a destination pillar. The three views remove records and their
+links only for this analysis. No files change.
+
+```sh
+corpospec report pillars . --corpospec-dir examples/forge \
+  --require-link customer-return=trade-order --html supply.html
+corpospec-report pillars . --corpospec-dir examples/swim \
+  --require-link training-completion=training-module --json
+```
+
+Each `--require-link SOURCE=TARGET` uses registered schema names. It implies
+`--check`, so the operating model and validation must pass too. At least one
+source must exist. **Every** record of that source type must name another
+local record of the target type in a declared reference field. A self-reference,
+an untyped file, an evidence pointer or a path through an intermediary cannot
+satisfy this rule. Several fields pointing to the same target count as one
+ordered record pair. Two targets named by one source still qualify one source.
+Repeat this option for up to 128 distinct requirements. This is a
+company-wide test. Multiple sources can share one target and references
+can cross entities. For example, five journals may use one chart of
+accounts. Apply the operating model's exact entity ID check separately
+when records must belong to a particular issuer. When link rules are
+in force, even a broken historical citation elsewhere blocks the review.
+
+To require an offer on **each** order line, use
+`--require-link trade-order.lines.offer=offer`. Use the canonical field
+from `report fields` without a list index. Both orders and all three lines
+must qualify at Forge. An empty list, an absent optional field or a
+different field that happens to refer to the same target fails the rule.
+The review matches the actual indexed field on each link. A list of
+mixed roles and people cannot satisfy a rule that requires only roles.
+A value that looks like a path in an ordinary string field cannot qualify.
+The review stops after two million traversal steps and cannot pass on a
+partial result.
+
+Try reversing the first rule to `trade-order=customer-return`. Forge's order
+does not directly name the return. The existing 21 record requirements pass
+and the additional directional test fails. The report prints before returning
+status 1. This is a deliberate test. A company should only require a relation
+when it applies to every source of that type. A customer payment rule applied
+to a mixed account of purchases and sales would be too broad.
+
+A link requirement also needs a complete reference audit. Broken links
+anywhere in the checkout, including a historical citation, keep the gate
+open. With no link requirements, the previous scope test is unchanged. An
+unavailable graph is reported separately. Run `report links` privately to
+identify individual files or diagnose a conflict.
+
+| Company | Business records | All groups | Groups without entities | Groups without entities, people or roles | Isolated in the last view |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ACME | 452 | 3 | 31 | 71 | 42 |
+| Creator ACME | 75 | 1 | 2 | 6 | 4 |
+| Fieldwork | 59 | 1 | 2 | 8 | 6 |
+| Forge | 78 | 1 | 3 | 6 | 3 |
+| Relay | 62 | 1 | 1 | 5 | 4 |
+| Roastery | 137 | 1 | 3 | 6 | 3 |
+| Studio | 47 | 1 | 2 | 8 | 5 |
+| Swim | 65 | 2 | 2 | 7 | 4 |
+
+A group is a connected component when walking links in either direction.
+An isolated record forms a group of one. Across the eight checkouts the
+975 business records have 2,628 ordered pairs and 2,868 indexed references.
+After excluding entity, person and role records, 71 remaining records have
+no neighbours. This can be legitimate. For instance, an appointment may
+depend on an individual. Review the intended relationship before adding a
+reference. A connection alone cannot establish performance or payment.
+
+Run `python3 scripts/check_companies.py` and inspect
+`connections.isolated_without_directory`. The audit checks the allowed
+target types in both directions and checks the population of each company
+separately. It distinguishes three reasons for review.
+
+| Records | What the format permits | Next question |
+| ---: | --- | --- |
+| 3 | No remaining typed relation for consolidation, engagement survey or German jurisdiction records | Would a link to a source ledger, an anonymous follow-up action or a filing materially change what can be verified? |
+| 22 | A relation exists, but this company has no other record of a compatible type | Should the company supply that record, or is it outside scope? |
+| 46 | At least one other file has a compatible type in this company | Do the parties, dates and facts actually support a relationship? |
+
+A matching type alone cannot establish that the specific variant permits
+the link or that the records describe the same work. Never add a link just to
+improve these counts. For example, an unrelated filing cannot establish
+that an open legal action was completed.
+
+The review returns only aggregate counts, registered type names and the
+approved model's canonical field names. Counts can still identify people in
+a small group. Keep the output private.
+
 ## What connects the pillars?
 
 [Recurring service](crates/corpospec-report/SUBSCRIPTIONS.md) connects
@@ -112,6 +270,12 @@ recognition schedule. Their March evidence is on file on April 1.
 The April decisions reduce the closing commitment from EUR 3,000 to
 EUR 1,000. Cash and recognized revenue have separate evidence.
 
+- [Training coverage](crates/corpospec-report/TRAINING.md) connects a role,
+  an employer, the applicable module, a completion and the day of service.
+  Run `report training` on Swim as of September 12 and again on September 13.
+  Two renewals fall due. All twelve spring sessions remain covered.
+  A certificate reference alone cannot authenticate a receipt or establish
+  who attended a class.
 - Each manifest names the local scope review with `operating_model`.
   [ACME](examples/acme/governance/model.yaml) separates its own employment
   and financial records from those of the subsidiary. The
@@ -276,7 +440,7 @@ Existing decision revision dates can be retained in `last_updated`.
 
 Rebuild generated clients, then validate, run the pillar review and compare
 the new inventory with the prior one. Add a model incrementally. The v0.19.0 examples included all 15 scope decisions per company
-and 170 requirements in total. The current examples have 188 requirements. `scripts/check_companies.py` checks each profile with both report
+and 170 requirements in total. The current examples have 207 requirements. `scripts/check_companies.py` checks each profile with both report
 interfaces. Run `scripts/check.sh` for the full workspace checks.
 
 ## Reproduce the March close

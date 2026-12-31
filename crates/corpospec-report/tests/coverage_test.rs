@@ -343,6 +343,7 @@ fn legacy_sections_still_mention_their_selected_fields() {
         "job-requisition",
         "pay-equity-audit",
         "training-module",
+        "training-completion",
         "works-council",
         // governance / entity
         "board-committee",

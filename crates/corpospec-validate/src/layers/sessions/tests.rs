@@ -390,6 +390,22 @@ fn operator_employment_dates_and_incident_offsets_use_the_review_clock() {
 }
 
 #[test]
+fn omitting_the_employer_cannot_override_a_delivered_operators_service_dates() {
+    for (field, value) in [
+        ("status", json!("planned")),
+        ("status", json!("departed")),
+        ("start_date", json!("2026-04-05")),
+        ("end_date", json!("2026-05-01")),
+    ] {
+        let mut f = files();
+        let operator = f.get_mut("people/team/dev-lark.yaml").unwrap();
+        operator["employer"] = Value::Null;
+        operator[field] = value;
+        rejects(&f, "operator service dates");
+    }
+}
+
+#[test]
 fn a_booking_without_a_timetable_is_open_and_zero_attendees_are_observed() {
     let mut f = files();
     f.get_mut(ADULT).unwrap()["sessions"] = json!([]);

@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+# Synthetic handoff exercise. Apply only to an isolated copy.
+id: entity/lifecycle/swim-entry
+entity: entity/company
+event: registry_entry
+effective_date: "2024-06-03"
+recorded_date: "2024-06-03"
+content_hash: sha256:b59196094666c6d8b1e0a620f2dc321fb66267de13c6e914522d3f6676adeefa

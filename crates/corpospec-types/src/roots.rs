@@ -274,6 +274,14 @@ mod tests {
             Some("digital-product")
         );
         assert!(root_for_path("unknown/file.yaml").is_none());
+        assert_eq!(
+            root_for_path("people/training-completions/rehearsal.yaml").map(|r| r.slug),
+            Some("training-completion")
+        );
+        assert_eq!(
+            root_for_path("people/training/rehearsal.yaml").map(|r| r.slug),
+            Some("training-module")
+        );
     }
 
     #[test]
@@ -281,7 +289,7 @@ mod tests {
         // Each added or removed root requires an explicit count update.
         let published = ROOTS.iter().filter(|r| r.is_published()).count();
         assert_eq!(
-            published, 197,
+            published, 198,
             "published root count drifted — bump intentionally"
         );
     }

@@ -1,0 +1,108 @@
+<section class="network" aria-label="Pillar connections">
+<h2>How the work connects</h2>
+<p>A shared company or employee can connect otherwise unrelated work. Exclude these records to see which links remain.</p>
+<noscript>Use the text report to compare the three views without JavaScript.</noscript>
+<script type="application/json" id="data"><!--DATA--></script>
+<div id="map-body" hidden>
+<label>Include in the graph
+<select id="scope">
+<option value="all">All business records</option>
+<option value="without_entity">Exclude entities</option>
+<option value="without_directory">Exclude entities, people and roles</option>
+</select></label>
+<p id="print-choice"></p>
+<div id="stats" aria-live="polite"></div>
+<p class="hint">A group is a set of records connected in either direction. A single isolated record counts as one group. Removing a type also removes all its links.</p>
+<div class="landscape">
+<section>
+<h3>References by pillar</h3>
+<label>From
+<select id="origin"><option value="">All pillars</option></select></label>
+<p class="hint">Choose a destination to inspect its sources. Bars count distinct ordered pairs of records.</p>
+<div id="destinations"></div>
+</section>
+<section>
+<h3 id="target"></h3>
+<p id="selection" role="status"></p>
+<div id="routes" tabindex="0" role="region" aria-labelledby="target"></div>
+</section>
+</div>
+<details id="alone"><summary></summary><p class="hint">Inspect individual paths privately with <code>report links</code>. These counts include only the selected types.</p><div></div></details>
+<p class="hint">The graph excludes the manifest and the scope declaration. A link records a relationship. It cannot verify delivery, payment or independent evidence.</p>
+</div>
+</section>
+<script>
+(()=>{
+'use strict';
+const byId=id=>document.getElementById(id);
+const audit=JSON.parse(byId('data').textContent);
+const graph=audit.connections;
+const body=byId('map-body');
+body.hidden=false;
+if(!graph){body.closest('section').hidden=true;return}
+const node=(tag,s,cls)=>{const n=document.createElement(tag);if(s!==null)n.textContent=s;if(cls)n.className=cls;return n};
+const name=s=>s[0].toUpperCase()+s.slice(1);
+const selector=byId('origin');
+const scope=byId('scope');
+const pillars=Object.keys(audit.pillars);
+for(const label of pillars) selector.add(new Option(name(label),label));
+const buttons=new Map();
+let selected='';
+function detail(pillar,rows){
+ selected=pillar;
+ for(const [key,btn] of buttons)btn.setAttribute('aria-pressed',String(key===selected));
+ byId('target').textContent=pillar?'To '+name(pillar):'No destination';
+ const pairs=rows.filter(r=>graph.types[r.target].pillar===pillar).sort((a,b)=>b.pairs-a.pairs||a.source.localeCompare(b.source)||a.target.localeCompare(b.target));
+ const count=k=>pairs.reduce((sum,r)=>sum+r[k],0);
+ byId('selection').textContent=pairs.length?count('pairs')+' record pairs · '+count('fields')+' reference fields':'No links in this selection.';
+ const list=byId('routes');
+ list.replaceChildren();list.scrollTop=0;
+ for(const r of pairs) {
+   const box=node('article',null);
+   box.append(node('code',r.source+' → '+r.target));
+   const total=graph.types[r.source].records;
+   box.append(node('p',r.sources+' of '+total+' sources · '+r.targets+' targets · '+r.fields+' fields'));
+   if(r.sources<total)box.append(node('span',(total-r.sources)+' without this reference','partial'));
+   list.append(box)
+ }
+}
+function draw(){
+ const view=graph[scope.value];byId('print-choice').textContent=scope.selectedOptions[0].textContent;
+ const keep=type=>scope.value==='all'||(type!=='entity'&&(scope.value==='without_entity'||!['person','role'].includes(type)));
+ const stats=byId('stats');stats.replaceChildren();
+ for(const [key,label] of [['records','Records'],['fields','Reference fields'],['pairs','Directed pairs'],['components','Groups'],['largest','Largest group'],['isolated','Isolated']]) {
+   const cell=node('span',null);cell.append(node('strong',view[key]),node('span',label));stats.append(cell)
+ }
+ const rows=graph.pairs.filter(r=>keep(r.source)&&keep(r.target)&&(!selector.value||graph.types[r.source].pillar===selector.value));
+ const totals=new Map(pillars.map(p=>[p,0]));
+ for(const r of rows){const p=graph.types[r.target].pillar;totals.set(p,totals.get(p)+r.pairs)}
+ const max=Math.max(1,...totals.values());
+ const dest=byId('destinations');
+ dest.replaceChildren(); buttons.clear();
+ for(const [p,n] of [...totals].sort((a,b)=>b[1]-a[1])){
+   if(!n)continue;
+   const btn=node('button',null);
+   btn.type='button';
+   btn.setAttribute('aria-controls','routes');
+   const track=node('span',null,'track'), fill=node('span',null);
+   fill.style.width=(100*n/max)+'%';track.append(fill);
+   btn.append(node('span',name(p)+' '),track,node('strong',n));
+   btn.addEventListener('click',()=>detail(p,rows));
+   buttons.set(p,btn);dest.append(btn)
+ }
+ if(!buttons.size)dest.textContent='No typed references from this selection.';
+ detail(buttons.has(selected)?selected:buttons.keys().next().value||'',rows);
+ const alone=byId('alone');
+ alone.querySelector('summary').textContent='Isolated records by type ('+view.isolated+')';
+ const counts=alone.querySelector('div');counts.replaceChildren();
+ const key={all:'isolated',without_entity:'isolated_without_entity',without_directory:'isolated_without_directory'}[scope.value];
+ for(const [type,r] of Object.entries(graph.types)){
+   if(keep(type)&&r[key])counts.append(node('code',type+' · '+r[key]))
+ }
+ alone.hidden=!view.isolated
+}
+scope.addEventListener('change',draw);
+selector.addEventListener('change',draw);
+draw()
+})();
+</script>

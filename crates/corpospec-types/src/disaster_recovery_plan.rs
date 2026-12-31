@@ -1,10 +1,6 @@
-//! Disaster-recovery plan — ISO/IEC 27031:2011 +
-//! NIST SP 800-34 Rev. 1.
-//!
-//! A DR plan is the IT subset of a BCP. Each plan records per-system
-//! RTO (Recovery Time Objective), RPO (Recovery Point Objective), and
-//! the standby strategy (active-active, active-passive, warm, cold).
-//! Tested at least annually per ISO 27031 Cl. 7.4.
+//! Recovery time and recovery point targets, standby strategy and tests
+//! for one system. Evaluate the latest measured results separately from
+//! the age of the evidence.
 
 use serde::{Deserialize, Serialize};
 
@@ -129,28 +125,33 @@ pub struct DisasterRecoveryPlan {
 }
 
 impl DisasterRecoveryPlan {
-    /// Whether the latest test met both RTO and RPO targets.
+    /// Whether the latest recorded test met both RTO and RPO targets.
+    /// No test, an invalid date or conflicting results on the last day
+    /// leave the outcome unknown. Input order cannot resolve a tie.
     pub fn latest_test_met_targets(&self) -> Option<bool> {
-        let latest = self.tests.iter().max_by_key(|t| t.conducted_on.0.clone())?;
-        Some(
-            latest.measured_rto_hours <= self.rto_target_hours
-                && latest.measured_rpo_minutes <= self.rpo_target_minutes,
-        )
+        let mut latest = i64::MIN;
+        let mut result = None;
+        for test in &self.tests {
+            let day = crate::calendar::days_from_iso_date(&test.conducted_on.0)?;
+            let met = test.measured_rto_hours <= self.rto_target_hours
+                && test.measured_rpo_minutes <= self.rpo_target_minutes;
+            if day > latest {
+                latest = day;
+                result = Some(met);
+            } else if day == latest && result != Some(met) {
+                result = None;
+            }
+        }
+        result
     }
 
-    /// Whether a test was conducted within 12 months of `today`.
+    /// A test counts from its recorded day through its first anniversary,
+    /// inclusive. A February 29 test counts through February 28 the next year.
+    /// Future or invalid dates provide no evidence. Outcomes are separate.
     pub fn tested_within_12m(&self, today: &IsoDate) -> bool {
-        let parse = |d: &str| -> i64 {
-            let mut it = d.splitn(3, '-');
-            let y: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let m: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            let day: i64 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
-            y * 365 + m * 30 + day
-        };
-        let today_d = parse(today.0.as_str());
         self.tests
             .iter()
-            .any(|t| (today_d - parse(t.conducted_on.0.as_str())) <= 365)
+            .any(|test| crate::calendar::within_last_year(&test.conducted_on, today))
     }
 }
 
@@ -203,5 +204,36 @@ mod tests {
     fn tested_within_12m_true() {
         let p = sample_plan();
         assert!(p.tested_within_12m(&IsoDate("2026-08-01".into())));
+    }
+
+    #[test]
+    fn only_observed_tests_count_through_the_first_anniversary() {
+        let mut p = sample_plan();
+        p.tests[0].conducted_on = IsoDate("2027-03-01".into());
+        assert!(!p.tested_within_12m(&IsoDate("2027-02-28".into())));
+        assert!(p.tested_within_12m(&IsoDate("2027-03-01".into())));
+        assert!(p.tested_within_12m(&IsoDate("2028-03-01".into())));
+        assert!(!p.tested_within_12m(&IsoDate("2028-03-02".into())));
+        p.tests[0].conducted_on = IsoDate("2028-02-29".into());
+        assert!(p.tested_within_12m(&IsoDate("2029-02-28".into())));
+        assert!(!p.tested_within_12m(&IsoDate("2029-03-01".into())));
+        assert!(!p.tested_within_12m(&IsoDate("2029-02-29".into())));
+        p.tests[0].conducted_on = IsoDate("2029-02-29".into());
+        assert!(!p.tested_within_12m(&IsoDate("2029-03-01".into())));
+    }
+
+    #[test]
+    fn ambiguous_latest_test_cannot_clear_recovery_targets() {
+        let mut plan = sample_plan();
+        let mut missed = plan.tests[0].clone();
+        missed.measured_rpo_minutes = plan.rpo_target_minutes + 1.0;
+        plan.tests.push(missed);
+        assert_eq!(plan.latest_test_met_targets(), None);
+        plan.tests.reverse();
+        assert_eq!(plan.latest_test_met_targets(), None);
+        plan.tests[0].conducted_on = IsoDate("2026-03-31".into());
+        assert_eq!(plan.latest_test_met_targets(), Some(true));
+        plan.tests[0].conducted_on = IsoDate("2026-03-32".into());
+        assert_eq!(plan.latest_test_met_targets(), None);
     }
 }

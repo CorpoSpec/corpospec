@@ -1,12 +1,8 @@
-//! Beneficial-owner register — UBO disclosure records across DE GwG / EU
-//! 5AMLD / UK PSC / US CTA regimes.
+//! Beneficial ownership disclosures and filing receipts by regime.
 //!
-//! Walks the `OwnershipInterest` graph to compute the
-//! ≥25% disclosure threshold (Art. 3(6) AMLD V) plus "substantial control"
-//! fallback. Records the per-regime filing receipts (Transparenzregister
-//! reference, FinCEN BOI transmittal, UK PSC update) so the compliance
-//! calendar can drive deadline reminders against typed
-//! evidence.
+//! The record supplies the declared ownership interest and chain. The
+//! caller determines which filing intervals apply. A filing date cannot
+//! establish the accuracy or completeness of a disclosure.
 
 use serde::{Deserialize, Serialize};
 
@@ -207,30 +203,67 @@ pub enum UboStatus {
 }
 
 impl BeneficialOwner {
-    /// Whether the disclosure clock has expired without a recent filing
-    /// for a given regime.
+    /// Flag a missing or stale receipt in the selected regime. A filing
+    /// counts from its recorded day through `sla_days` later, inclusive.
+    /// Future or malformed filings cannot satisfy the window. An invalid
+    /// cutoff or negative interval also requires review. The caller chooses
+    /// the applicable regimes and intervals.
     pub fn is_overdue_for(&self, regime: UboRegime, today: &IsoDate, sla_days: i64) -> bool {
-        let latest = self
-            .registry_filings
-            .iter()
-            .filter(|f| f.registry == regime)
-            .fold(None, |acc: Option<&IsoDate>, f| match acc {
-                Some(prev) if prev.0.as_str() >= f.last_filed.0.as_str() => Some(prev),
-                _ => Some(&f.last_filed),
-            });
-
-        match latest {
-            Some(last) => is_past_sla(last, today, sla_days),
-            None => true,
-        }
+        !self.registry_filings.iter().any(|filing| {
+            filing.registry == regime
+                && crate::calendar::within_days(&filing.last_filed, today, sla_days)
+        })
     }
 }
 
-/// Simple ISO-date string comparison helper. Both inputs are `YYYY-MM-DD`
-/// format (lexicographic comparison is correct).
-fn is_past_sla(filed: &IsoDate, today: &IsoDate, _sla_days: i64) -> bool {
-    // String comparison on YYYY-MM-DD is monotonic. Real-world deployments
-    // wire this to chrono for proper day arithmetic; v1.0 schema-side
-    // comparison is conservative and may flag earlier than strict day math.
-    today.0.as_str() > filed.0.as_str()
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_visible_filing_for_the_requested_regime_satisfies_the_interval() {
+        let home = UboRegime::UkPsc;
+        let other = UboRegime::FrBrbe;
+        let filing = |registry, day: &str| RegistryFiling {
+            registry,
+            reference_number: "example".into(),
+            last_filed: IsoDate(day.into()),
+            next_review: None,
+            document: None,
+        };
+        let mut owner = BeneficialOwner {
+            id: PathRef("entity/ubo/example".into()),
+            entity: PathRef("entity/example".into()),
+            person: PathRef("people/team/example".into()),
+            threshold_basis: UboBasis::Equity,
+            effective_percentage: 50.0,
+            chain: vec![],
+            regime: vec![home, other],
+            registry_filings: vec![
+                filing(home, "2024-02-29"),
+                filing(home, "2024-04-01"),
+                filing(other, "2024-03-31"),
+                filing(home, "2024-02-30"),
+            ],
+            pep_status: None,
+            source_of_funds: None,
+            disclosed_to: vec![],
+            legal_review_date: None,
+            trust_role: None,
+            pii_class: PiiClass::Personal,
+            confidentiality: Confidentiality::Restricted,
+            retention_until: IsoDate("2030-01-01".into()),
+            status: UboStatus::Active,
+            note: None,
+        };
+        let today = IsoDate("2024-03-31".into());
+        assert!(owner.is_overdue_for(home, &today, 30));
+        assert!(!owner.is_overdue_for(home, &today, 31));
+        assert!(!owner.is_overdue_for(other, &today, 0));
+        assert!(owner.is_overdue_for(other, &today, -1));
+        assert!(owner.is_overdue_for(other, &IsoDate("2024-03-32".into()), 30));
+        assert!(!owner.is_overdue_for(home, &IsoDate("2024-04-01".into()), 0));
+        owner.registry_filings.clear();
+        assert!(owner.is_overdue_for(home, &today, i64::MAX));
+    }
 }

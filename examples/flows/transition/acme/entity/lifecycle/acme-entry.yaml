@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+# Synthetic handoff exercise. Apply only to an isolated copy.
+id: entity/lifecycle/acme-entry
+entity: entity/acme-corp
+event: registry_entry
+effective_date: "2025-06-15"
+recorded_date: "2025-06-15"
+content_hash: sha256:93be4fec91bdb123f80cfdccd52c90396e45379dc6a0b773ea7d51c3e6769b27

@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+# Synthetic handoff exercise. Apply only to an isolated copy.
+id: entity/lifecycle/acme-exit
+entity: entity/acme-corp
+event: deregistration
+effective_date: "2026-02-20"
+recorded_date: "2026-02-20"
+content_hash: sha256:49e9d14ead2412490eb0db70e4fe0a4e6a9970078062c737914700d95b91e870

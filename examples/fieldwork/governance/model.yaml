@@ -23,6 +23,7 @@ pillars:
     requirements:
       - { schema: person, minimum: 4, fields: [role] }
       - { schema: training-module, minimum: 1, fields: [description, duration_minutes] }
+      - { schema: training-completion, minimum: 2, fields: [person, module, completed_on, certificate_ref] }
   - pillar: product
     mode: maintained
     owner: people/roles/director

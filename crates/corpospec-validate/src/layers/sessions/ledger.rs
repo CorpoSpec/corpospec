@@ -336,24 +336,28 @@ impl<'a> Ledger<'a> {
                     self.link(operator, "employer", "entity")? == owner,
                     "in-house operator must belong to this entity",
                 )?;
-                if session.cancellation.is_none() {
-                    // A half-open interval ending exactly at midnight does not
-                    // require the operator to be employed the following day.
-                    let last_worked = (end - chrono::Duration::nanoseconds(1)).date_naive();
-                    require(
-                        operator["start_date"]
+            }
+            if session.cancellation.is_none() {
+                let first = start.date_naive();
+                let last = last_work_day(end);
+                // A planned hire can have a future booking. They cannot
+                // be credited with an actual delivery before serving.
+                let actual = session.delivery.is_some();
+                require(
+                    operator["start_date"]
+                        .as_str()
+                        .map(day)
+                        .transpose()?
+                        .is_none_or(|d| d <= first)
+                        && operator["end_date"]
                             .as_str()
                             .map(day)
                             .transpose()?
-                            .is_none_or(|d| d <= start.date_naive())
-                            && operator["end_date"]
-                                .as_str()
-                                .map(day)
-                                .transpose()?
-                                .is_none_or(|d| d >= last_worked),
-                        "session outside recorded operator service dates",
-                    )?;
-                }
+                            .is_none_or(|d| d >= last)
+                        && (!actual
+                            || super::super::workforce::serves(operator, &first.to_string())),
+                    "session outside recorded operator service dates",
+                )?;
             }
             let mut release = None;
             if let Some(c) = &session.cancellation {
@@ -427,4 +431,9 @@ impl<'a> Ledger<'a> {
         }
         Ok((owner, u64::from(places)))
     }
+}
+
+// Half-open intervals ending exactly at midnight do not include the next day.
+pub(super) fn last_work_day(end: Moment) -> NaiveDate {
+    (end - chrono::Duration::nanoseconds(1)).date_naive()
 }

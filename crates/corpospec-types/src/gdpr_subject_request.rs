@@ -6,8 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::calendar::days_from_iso_date;
 use crate::common::*;
-use crate::security_incident::days_from_iso_date;
 
 /// Comparison of dated evidence with a recorded deadline. Unknown covers
 /// missing evidence and intervals whose order or duration cannot be established.

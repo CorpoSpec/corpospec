@@ -110,12 +110,14 @@ pub enum TrainingCompletionStatus {
     Waived,
 }
 
-/// Per-person training-completion record.
+/// One private assignment or credential. A renewal has a new record and
+/// receipt. Keep the prior record for reviews of work already performed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
+#[serde(deny_unknown_fields)]
 pub struct TrainingCompletion {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
@@ -124,17 +126,21 @@ pub struct TrainingCompletion {
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["training-module"])))]
     pub module: PathRef,
     pub status: TrainingCompletionStatus,
+    /// Also the start of a documented, time-limited waiver.
     pub assigned_on: IsoDate,
     pub due_date: IsoDate,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_on: Option<IsoDate>,
     /// Score (0-100) for scored modules.
+    #[cfg_attr(feature = "schema", schemars(range(min = 0, max = 100)))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub score_pct: Option<f64>,
-    /// Date by which the certification expires (None ⇒ no expiry).
+    /// Last valid day, inclusive. The module cadence can shorten this
+    /// interval. Omission does not override a refresher requirement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_on: Option<IsoDate>,
-    /// PathRef into the certificate PDF / digital badge.
+    /// Private pointer to one attendance line, certificate or waiver.
+    /// Its presence does not authenticate the evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["artefact"])))]
     pub certificate_ref: Option<PathRef>,
@@ -142,15 +148,32 @@ pub struct TrainingCompletion {
 }
 
 impl TrainingCompletion {
-    /// Whether the completion is still valid (Completed + not expired).
+    /// Was completion effective on this day according to this record?
+    /// Waivers are distinct from training. This checks only the recorded
+    /// interval. Employer, module cadence and evidence need a full review.
     pub fn is_valid_at(&self, on: &IsoDate) -> bool {
-        if self.status != TrainingCompletionStatus::Completed {
-            return matches!(self.status, TrainingCompletionStatus::Waived);
-        }
-        match &self.expires_on {
-            Some(e) => on.0.as_str() <= e.0.as_str(),
-            None => true,
-        }
+        use crate::calendar::days_from_iso_date as day;
+        let Some(completed) = &self.completed_on else {
+            return false;
+        };
+        let (Some(assigned), Some(due), Some(done), Some(date)) = (
+            day(&self.assigned_on.0),
+            day(&self.due_date.0),
+            day(&completed.0),
+            day(&on.0),
+        ) else {
+            return false;
+        };
+        matches!(
+            self.status,
+            TrainingCompletionStatus::Completed | TrainingCompletionStatus::Expired
+        ) && assigned <= due
+            && assigned <= done
+            && done <= date
+            && match &self.expires_on {
+                Some(e) => day(&e.0).is_some_and(|last| date <= last),
+                None => self.status == TrainingCompletionStatus::Completed,
+            }
     }
 }
 
@@ -161,7 +184,7 @@ mod tests {
     #[test]
     fn is_valid_when_completed_and_within_expiry() {
         let c = TrainingCompletion {
-            id: PathRef("people/training/completions/member".into()),
+            id: PathRef("people/training-completions/member".into()),
             person: PathRef("people/team/member".into()),
             module: PathRef("people/training/modules/gdpr".into()),
             status: TrainingCompletionStatus::Completed,
@@ -175,5 +198,25 @@ mod tests {
         };
         assert!(c.is_valid_at(&IsoDate("2026-12-01".into())));
         assert!(!c.is_valid_at(&IsoDate("2027-06-01".into())));
+        assert!(!c.is_valid_at(&IsoDate("2026-05-03".into())));
+        assert!(!c.is_valid_at(&IsoDate("2027-02-29".into())));
+        assert!(c.is_valid_at(&IsoDate("2026-05-04".into())));
+        assert!(c.is_valid_at(&IsoDate("2027-05-04".into())));
+
+        let reviewed = IsoDate("2026-12-01".into());
+        let mut late = c.clone();
+        late.due_date = IsoDate("2026-05-02".into());
+        assert!(late.is_valid_at(&reviewed));
+        late.due_date = IsoDate("2026-04-30".into());
+        assert!(!late.is_valid_at(&reviewed));
+        let mut historical = c;
+        historical.status = TrainingCompletionStatus::Expired;
+        assert!(historical.is_valid_at(&reviewed));
+        historical.completed_on = None;
+        historical.status = TrainingCompletionStatus::Completed;
+        assert!(!historical.is_valid_at(&reviewed));
+        historical.status = TrainingCompletionStatus::Waived;
+        assert!(!historical.is_valid_at(&reviewed));
+        assert!(!historical.is_valid_at(&IsoDate("2027-06-01".into())));
     }
 }

@@ -25,6 +25,7 @@ pub(super) fn local_link(slug: &str, path: &str) -> bool {
             | ("lead", "converted_opportunity")
             | ("customer-health", "trend_snapshots")
             | ("cohort", "product")
+            | ("training-completion", "person" | "module")
             | ("financial-model", "revenue_breakdown")
             | (
                 "sustainability-disclosure",

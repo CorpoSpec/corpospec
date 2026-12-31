@@ -383,6 +383,13 @@ fn windows<'a>(records: &[Record<'a>], index: &Index<'a>, errors: &mut Vec<Strin
 
 pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
     let index = Index::new(records);
+    // Keep both ledger names even when a policy ID shadows a ledger's filename.
+    let ledger_names: HashSet<_> = records
+        .iter()
+        .filter(|r| r.slug == "leave")
+        .flat_map(|r| [r.path.strip_suffix(".yaml"), r.value["id"].as_str()])
+        .flatten()
+        .collect();
     let mut accounts = HashSet::new();
     let mut statements = HashSet::new();
     let mut bank_links = HashSet::new();
@@ -420,10 +427,30 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
                 }
             }
             "leave" => {
+                // Requests retain their duration when cancelled. A ledger balance
+                // can be negative, but a request cannot reverse another entry.
+                let entries = v["entries"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
+                if entries.iter().any(|entry| {
+                    super::workforce_entry::day(entry, "date").is_err()
+                        || entry["days"].as_f64().is_none_or(|days| days <= 0.0)
+                }) {
+                    problem(
+                        "each leave entry needs a valid start date and a positive duration in days",
+                    );
+                }
+                if ledger_names.contains(text(v, "policy")) {
+                    problem(
+                        "leave ledger cannot serve as a policy. Reference a leave policy instead",
+                    );
+                    continue;
+                }
                 // Older company-defined policies remain possible. Only new, mapped policies
                 // carry a machine-checkable period and leave type.
                 if let Some(policy) = index.target(v, "policy", "leave-policy")
-                    && (v["entries"].as_array().into_iter().flatten().any(|entry| {
+                    && (entries.iter().any(|entry| {
                         entry["leave_type"] != policy["leave_type"]
                             || !in_window(
                                 text(entry, "date"),
@@ -431,16 +458,13 @@ pub(super) fn validate(records: &[Record<'_>], errors: &mut Vec<String>) {
                                 "effective_from",
                                 "effective_through",
                             )
-                            || entry["days"].as_f64().is_none_or(|days| days <= 0.0)
                     }) || index.target(v, "person", "person").is_some_and(|person| {
                         !person["employer"].is_null()
                             && index.canonical(person, "employer")
                                 != index.canonical(policy, "entity")
                     }))
                 {
-                    problem(
-                        "leave policy does not cover the person, date or type, or duration is invalid",
-                    );
+                    problem("leave policy does not cover the person, date or type");
                 }
             }
             "payroll-batch" => {
@@ -681,6 +705,84 @@ mod tests {
         fails(&rows, "allocation");
         rows[3].1["entries"][0]["date"] = json!("2026-01-30");
         fails(&rows, "leave policy");
+    }
+
+    #[test]
+    fn leave_entries_need_positive_days_and_real_dates_with_or_without_typed_policy() {
+        for policy in ["people/policies/flexible", "people/leave/policies/paid"] {
+            let mut rows = [
+                (
+                    "leave-policy",
+                    json!({
+                        "id":"people/leave/policies/paid","leave_type":"vacation",
+                        "effective_from":"2024-02-29","effective_through":"2024-02-29"
+                    }),
+                ),
+                (
+                    "leave",
+                    json!({
+                        "policy":policy,"balance_days":-0.5,
+                        "entries":[
+                            {"date":"2024-02-29","days":0.5,"leave_type":"vacation","status":"taken"},
+                            {"date":"2024-02-29","days":0.5,"leave_type":"vacation","status":"cancelled"}
+                        ]
+                    }),
+                ),
+            ];
+            check(&rows);
+            for days in [0.0, -0.5] {
+                rows[1].1["entries"][1]["days"] = json!(days);
+                fails(&rows, "positive duration");
+            }
+            rows[1].1["entries"][1]["days"] = json!(0.5);
+            for date in ["0000-01-01", "2025-02-29", "2024-2-29"] {
+                rows[1].1["entries"][1]["date"] = json!(date);
+                fails(&rows, "valid start date");
+            }
+        }
+    }
+
+    #[test]
+    fn leave_ledgers_cannot_supply_a_policy() {
+        let mut rows = [
+            (
+                "leave",
+                json!({"id":"ledger/first", "policy":"people/policies/flexible"}),
+            ),
+            (
+                "leave",
+                json!({"id":"ledger/second", "policy":"people/policies/flexible"}),
+            ),
+        ];
+        check(&rows);
+        for target in ["ledger/first", "ledger/second"] {
+            rows[0].1["policy"] = json!(target);
+            fails(&rows, "leave ledger cannot serve as a policy");
+        }
+        rows[1].1["policy"] = json!("ledger/first");
+        assert_eq!(problems(&rows).len(), 2);
+    }
+
+    #[test]
+    fn leave_policy_id_cannot_shadow_a_ledger_filename() {
+        let ledger = json!({"id":"ledger/first", "policy":"people/leave/first"});
+        let policy = json!({"id":"people/leave/first", "effective_from":"2026-01-01"});
+        let records = [
+            Record {
+                slug: "leave",
+                path: "people/leave/first.yaml",
+                value: &ledger,
+            },
+            Record {
+                slug: "leave-policy",
+                path: "people/leave/policies/paid.yaml",
+                value: &policy,
+            },
+        ];
+        let mut errors = Vec::new();
+        validate(&records, &mut errors);
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].contains("leave ledger cannot serve as a policy"));
     }
 
     #[test]

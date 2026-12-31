@@ -87,7 +87,7 @@ pub struct Review {
     pub passed: bool,
 }
 
-fn day(raw: &str) -> Result<NaiveDate, &'static str> {
+pub(super) fn day(raw: &str) -> Result<NaiveDate, &'static str> {
     raw.parse::<NaiveDate>()
         .ok()
         .filter(|d| raw.len() == 10 && d.year() > 0 && d.to_string() == raw)
@@ -126,7 +126,7 @@ fn project(s: &ServiceSession, as_of: NaiveDate) -> Option<Session> {
     })
 }
 
-fn replay(
+pub(super) fn replay(
     records: &[Record<'_>],
     as_of: NaiveDate,
     entity: Option<&str>,
@@ -189,6 +189,16 @@ fn replay(
         totals,
         series,
     })
+}
+
+/// Inclusive UTC work days after validating the half-open service interval.
+pub(super) fn work_days(s: &ServiceSession) -> Result<(NaiveDate, NaiveDate), &'static str> {
+    let start = ledger::instant(&s.starts_at)?;
+    let end = ledger::instant(&s.ends_at)?;
+    if start >= end {
+        return Err("Supply a positive session interval.");
+    }
+    Ok((start.date_naive(), ledger::last_work_day(end)))
 }
 
 /// Pass the entire schema-valid local snapshot, including source invoices.

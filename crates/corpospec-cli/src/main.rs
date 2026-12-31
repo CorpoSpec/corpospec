@@ -270,14 +270,25 @@ enum ReportCommand {
     Sessions(corpospec_report::sessions::Options),
     /// Replay recurring terms, service activity and billing through a date (private)
     Subscriptions(corpospec_report::subscriptions::Options),
+    /// Check mandatory training for current staff and delivered sessions (private)
+    Training(corpospec_report::training::Options),
     /// Review funded appointments, due tasks and workforce readiness (private)
     Workforce(corpospec_report::workforce::Options),
+    /// Review dated meeting actions, attendance, minutes and vote counts (private)
+    Meetings(corpospec_report::meetings::Options),
+    /// Review dated procedures, owners and supporting drills (private)
+    Readiness(corpospec_report::readiness::Options),
     /// Compare all pillars with governance/model.yaml and the declared manifest
     Pillars {
         #[arg(default_value = ".")]
         root: PathBuf,
         #[arg(long, default_value = ".corpospec")]
         corpospec_dir: String,
+        /// Require every source to link directly to a target, optionally at every instance
+        /// of an exact field. Shared and cross-entity targets qualify. Any broken
+        /// reference blocks this review (repeatable, implies --check)
+        #[arg(long, value_name = "SOURCE[.FIELD]=TARGET")]
+        require_link: Vec<String>,
         /// Require a valid operating model and all specified minima
         #[arg(long)]
         check: bool,
@@ -418,13 +429,24 @@ fn main() -> ExitCode {
             ReportCommand::Retention(options) => cmd::report::retention(&options, format),
             ReportCommand::Sessions(options) => cmd::report::sessions(&options, format),
             ReportCommand::Subscriptions(options) => cmd::report::subscriptions(&options, format),
+            ReportCommand::Training(options) => cmd::report::training(&options, format),
             ReportCommand::Workforce(options) => cmd::report::workforce(&options, format),
+            ReportCommand::Meetings(options) => cmd::report::meetings(&options, format),
+            ReportCommand::Readiness(options) => cmd::report::readiness(&options, format),
             ReportCommand::Pillars {
                 root,
+                require_link,
                 corpospec_dir,
                 check,
                 html,
-            } => cmd::report::pillars(&root, &corpospec_dir, check, html.as_deref(), format),
+            } => cmd::report::pillars(
+                &root,
+                &corpospec_dir,
+                &require_link,
+                check,
+                html.as_deref(),
+                format,
+            ),
             ReportCommand::Fields {
                 root,
                 corpospec_dir,

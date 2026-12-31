@@ -25,6 +25,17 @@ fn through<'a>(v: &'a Value, field: &str) -> &'a str {
     v[field].as_str().unwrap_or("9999-12-31")
 }
 
+/// Inclusive directory service window for an action on a recorded day.
+/// An employer reference, when required, is checked by the caller.
+pub(super) fn serves(person: &Value, day: &str) -> bool {
+    let serving = match text(person, "status") {
+        "active" | "on-leave" => true,
+        "departed" => person["end_date"].is_string(),
+        _ => false,
+    };
+    serving && text(person, "start_date") <= day && day <= through(person, "end_date")
+}
+
 struct Span<'a> {
     first: &'a str,
     last: &'a str,

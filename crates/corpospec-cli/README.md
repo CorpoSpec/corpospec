@@ -3,6 +3,18 @@
 Unified `corpospec` CLI for the [CorpoSpec](https://corpospec.com)
 Company as Code standard.
 
+## Check direct links across pillars
+
+```sh
+corpospec report pillars . --corpospec-dir examples/forge \
+  --require-link customer-return=trade-order --html supply.html
+```
+
+Use a new private filename. Each requested pair implies `--check` and
+requires all source records to name a target directly. The graph compares
+the whole checkout with views that exclude entities, people and roles.
+See [how to read the counts](../../PILLARS.md#which-connections-survive-a-change-in-scope).
+
 ## Subcommands
 
 ```
@@ -16,6 +28,7 @@ corpospec report trial-balance [root] [--entity <id>] [--as-of <date>] [--check]
 corpospec report sessions [root] --as-of <date> [--entity <id>] [--check] [--html <new-file>]
 corpospec report stock [root] --as-of <date> [--counts <sheet.json>] [--check] [--html <new.html>]
 corpospec report workforce [root] --as-of <date> [--entity <id>] [--check] [--html <new-file>]
+corpospec report meetings [root] --as-of <date> [--entity <id>] [--check]
 corpospec report measures [root] --plan <plan.json> [--check] [--html <new.html>]
 corpospec report measures --schema
 corpospec report confirmations [root] (--record <id>... | --plan <plan.json> | --subscriptions) --policy <trust.json> --as-of <date> [--evidence <bundle.json>] [--check] [--inventory <new.json> | --html <new.html>]
@@ -72,6 +85,8 @@ together after checking for an existing singleton. Run `validate` afterwards.
 
 See [lifecycle reviews](../corpospec-report/LIFECYCLE.md) for the field explorer,
 evidence checks, baseline comparison and exit codes.
+See [meeting follow-up](../corpospec-report/MEETINGS.md) for open work,
+minutes approval and vote comparisons without names or motion text.
 See [group close](../corpospec-ontology/CONSOLIDATION.md) and [signed observations](../corpospec-ontology/EVIDENCE.md) for executable cash controls.
 See [ownership](../corpospec-ontology/OWNERSHIP.md), [adjustments](../corpospec-ontology/ADJUSTMENTS.md)
 and [continuous reconciliation](../corpospec-ontology/MONITOR.md) for attribution, schedules and feed recovery.

@@ -1,7 +1,9 @@
 //! Compare a company's chosen scope with its records. The public output
 //! contains registered vocabulary and counts only, never values or file names.
+mod connections;
 use crate::inventory::{Snapshot, matches_path, populated};
 use anyhow::{Context, Result, ensure};
+pub use connections::Connections;
 use corpospec_types::{
     Pillar,
     foundation::{CompanyModel, PillarMode},
@@ -18,6 +20,8 @@ use std::{
 
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    /// Absent if the graph could not be resolved. No identities or dynamic labels.
+    pub connections: Option<Connections>,
     pub model_present: bool,
     pub validation_errors: usize,
     pub invalid_records: usize,
@@ -50,7 +54,14 @@ pub struct Check {
 
 impl Assessment {
     pub fn load(root: &Path, dir: &str) -> Result<Self> {
+        Self::with_links(root, dir, &[])
+    }
+
+    /// Require every record of a named source type to point directly to
+    /// at least one target of the chosen type. Never infer a missing link.
+    pub fn with_links(root: &Path, dir: &str, rules: &[String]) -> Result<Self> {
         let snap = Snapshot::load(&root.join(dir))?;
+        let parsed = connections::parse(&snap, rules)?;
         let validation = run_structured_with_dir(root, None, dir, InsightFilter::None)?;
         let inv = snap.inventory();
         let manifest = &snap.documents["manifest"][0];
@@ -150,7 +161,12 @@ impl Assessment {
             }
             pillars.insert(name, row);
         }
+        // Keep the scope review available on invalid or ambiguous checkouts.
+        // A requested link requirement always fails closed.
+        let connections = Connections::read(&snap, parsed).ok();
+        met &= rules.is_empty() || connections.as_ref().is_some_and(Connections::met);
         Ok(Self {
+            connections,
             model_present: profile.is_some() || inv.roots["company-model"].invalid > 0,
             validation_errors: validation.total_errors,
             invalid_records: inv.invalid,
@@ -163,7 +179,7 @@ impl Assessment {
     pub fn enforce(&self) -> Result<()> {
         ensure!(
             self.requirements_met == Some(true),
-            "Require a valid governance/model.yaml and a matching company review. Check pillar gaps and run validate."
+            "Require a valid governance/model.yaml and a matching company review. Check pillar gaps, requested links and validation."
         );
         Ok(())
     }
@@ -204,6 +220,46 @@ impl Assessment {
                 .unwrap();
             }
         }
+        if let Some(graph) = &self.connections {
+            for (label, view) in [
+                ("Business records", &graph.all),
+                ("Without entity", &graph.without_entity),
+                ("Without entity, person or role", &graph.without_directory),
+            ] {
+                writeln!(
+                    text,
+                    "{label}   {} records   {} directed pairs   {} groups   {} isolated",
+                    view.records, view.pairs, view.components, view.isolated
+                )
+                .unwrap();
+            }
+            writeln!(
+                text,
+                "{} broken references across the checkout. Run report links to inspect.",
+                graph.broken
+            )
+            .unwrap();
+            if !graph.requirements.is_empty() {
+                text.push_str("Link rules cover the whole company. Sources can share a target or refer to another entity. Any broken reference blocks this review.\n");
+            }
+            for rule in &graph.requirements {
+                writeln!(
+                    text,
+                    "    {}   {}{} → {}   {} of {} sources",
+                    if rule.passed { "OK" } else { "HOLD" },
+                    rule.source,
+                    rule.field
+                        .as_deref()
+                        .map_or_else(String::new, |f| format!(".{f}")),
+                    rule.target,
+                    rule.qualifying,
+                    rule.records
+                )
+                .unwrap();
+            }
+        } else {
+            text.push_str("Connections unavailable. Check validation, identity conflicts and graph limits with report links.\n");
+        }
         text
     }
     fn verdict(&self) -> &'static str {
@@ -230,12 +286,7 @@ impl PillarAssessment {
 
 impl Assessment {
     pub fn write_html(&self, path: &Path) -> Result<()> {
-        use std::io::Write;
-        let text = self.html();
-        let mut file =
-            std::fs::File::create_new(path).context("Choose a new file for the pillar review.")?;
-        file.write_all(text.as_bytes())?;
-        Ok(())
+        crate::private_html::write(&self.html(), self, path)
     }
 
     fn html(&self) -> String {
@@ -247,24 +298,106 @@ impl Assessment {
         let mut out = String::from(
             r##"<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
 <title>Pillar review · CorpoSpec</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;background:#f6f7f4;color:#163134;max-width:76rem;padding:clamp(1rem,3vw,3rem);font:1rem/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-header{background:#103e40;color:white;border-radius:1rem;padding:clamp(1rem,4vw,3rem)}small{letter-spacing:.09em;text-transform:uppercase;font-weight:650}
+header{background:#103e40;color:white;border-radius:1rem;padding:clamp(1rem,2.4vw,1.8rem)}small{letter-spacing:.09em;text-transform:uppercase;font-weight:650}
 h1{font-size:clamp(1.8rem,5vw,3rem);letter-spacing:-.04em;margin:.4rem 0}h2{font-size:1.2rem;margin:0 auto 0 0;text-transform:capitalize}p{margin:.5rem 0}
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:.9rem;margin:1.25rem 0}article{background:white;padding:1.25rem;border-radius:.75rem;border:1px solid #dce4df;break-inside:avoid}
 div{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem}b{font-size:.85rem;background:#eaf1ee;color:#164540;border-radius:.25rem;padding:.15rem .45rem}
 .hold{background:#ffebcc;color:#723506}progress{width:100%;height:.55rem;accent-color:#15736b}
 details{border-top:1px solid #dce4df;margin-top:1rem;padding-top:.75rem}summary{cursor:pointer;font-weight:600}summary:focus-visible{outline:3px solid #237770}
 code{font-size:.9rem}footer{color:#39565b}
-@media print{body{padding:0;background:white}header{background:white;color:inherit}main{grid-template-columns:1fr 1fr}details{display:block}}
+.network{margin:1rem 0 1.8rem;border:1px solid #d5dfdd;padding:clamp(.85rem,2.4vw,2rem);background:white;border-radius:1rem}
+.network h2{text-transform:none;font-size:1.55rem;letter-spacing:-.03em}
+.network h3{margin:0 0 .65rem;font-size:1.12rem}
+.network p{max-width:76ch}
+.network div{display:block}
+.network [hidden],#print-choice{display:none}
+.network label{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;font-weight:600;margin:1rem 0}
+.network button,.network select{font:inherit;min-height:44px;background:white;color:inherit;cursor:pointer}
+.network select{padding:.5rem .7rem;border:1px solid #678784;border-radius:.5rem;min-width:0;max-width:100%;font-weight:400}
+.network :is(button,select):focus-visible{outline:3px solid #126d60;outline-offset:2px}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));border-radius:.7rem;overflow:hidden;background:#eaf1ee;gap:0}
+#stats>span{display:flex;flex-direction:column;padding:.75rem 1rem;font-size:.88rem}
+#stats strong{font-size:1.55rem;font-weight:600}
+.network .hint{color:#405e5c;font-size:.9rem}
+.network .landscape{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:clamp(1rem,3vw,3rem);margin:1.4rem 0 1rem;border-top:1px solid #dce4df;padding-top:1.4rem}
+#destinations button{display:grid;grid-template-columns:7.7rem 1fr 2.7rem;align-items:center;gap:.6rem;text-align:left;width:100%;font-size:.92rem;padding:.45rem;border:1px solid transparent;border-radius:.45rem;margin-top:.18rem}
+#destinations strong{text-align:right;font-size:.9rem}
+#destinations button:hover{background:#f2f6f4}
+#destinations button[aria-pressed=true]{border-color:#126d60;background:#e6f4ee;font-weight:650}
+.track,.track span{display:block;background:#e1e9e6;height:.65rem}
+.track span{background:#20766d}
+#rules{margin-top:1rem}#rules p:has(code){display:flex;flex-wrap:wrap;column-gap:.6rem;align-items:center}
+#routes article{border:0;border-bottom:1px solid #dce4df;padding:.7rem 0;border-radius:0}
+#routes code{font-size:.94rem;font-weight:600}
+#routes p,.partial{font-size:.86rem;margin:.25rem 0 0}
+#routes{max-height:33rem;overflow:auto;scrollbar-gutter:stable}
+#routes:focus-visible{outline:3px solid #126d60}
+.partial{color:#83410d}
+#alone div{display:flex;gap:.7rem}
+@media(max-width:48rem){.network h2{font-size:1.26rem}.network .landscape{grid-template-columns:100%}#stats{grid-template-columns:repeat(2,minmax(0,1fr))}#stats>span{padding:.65rem}#routes{max-height:none;overflow:visible}#destinations button{grid-template-columns:7.3rem 1fr 2.4rem;font-size:.88rem}}
+@media(prefers-color-scheme:dark){body{background:#0b1c20;color:#e3efea;color-scheme:dark}
+article,.network,.network select,.network button{background:#122a2c;border-color:#42716b}
+header{background:#164942}
+footer,.network .hint{color:#bfdbd2}
+#stats,#destinations button:hover,b{background:#204440;color:#e3efea}
+#destinations button[aria-pressed=true]{background:#24514a;border-color:#8ad6be}
+.network :is(button,select):focus-visible,summary:focus-visible,#routes:focus-visible{outline-color:#98ecd2}
+.track{background:#3a5756}.track span{background:#75c9b0}.partial{color:#ffcb98}
+#routes article,.network .landscape,details{border-color:#42716b}}
+@media print{body{padding:0}body,header,article,.network{background:white;color:#163134}header,.network{padding:.65rem}
+.network .landscape,.network label,#alone{display:none}#print-choice{display:block}
+#stats{display:grid;grid-template-columns:repeat(6,1fr);background:white;color:#163134}
+.network .hint,footer{color:#354e4a}
+main{grid-template-columns:1fr 1fr}details{display:block}}
 </style><header><small>CorpoSpec &nbsp; / &nbsp; Pillar review</small>"##,
         );
         let checks = self.pillars.values().flat_map(|p| &p.checks);
         let total = checks.clone().count();
         let matched = checks.filter(|c| c.passed).count();
-        write!(out,"<h1>{}</h1><p>{matched} of {total} record requirements met · {} validation errors · {} invalid records · {} local records outside the registry</p></header><p>Bars show the record types used in each pillar. Each business chooses which types it needs.</p><main>",self.verdict(),self.validation_errors,self.invalid_records,self.local_records).unwrap();
+        write!(out,"<h1>{}</h1><p>{matched} of {total} record requirements met · {} validation errors · {} invalid records · {} local records outside the registry</p></header>",self.verdict(),self.validation_errors,self.invalid_records,self.local_records).unwrap();
+        // Keep the scope of each rule and every reason for a hold visible
+        // in print and to readers with scripts disabled.
+        if let Some(graph) = &self.connections {
+            if graph.broken > 0 {
+                let noun = if graph.broken == 1 {
+                    "reference"
+                } else {
+                    "references"
+                };
+                let effect = if graph.requirements.is_empty() {
+                    "across the checkout"
+                } else if graph.broken == 1 {
+                    "blocks this review"
+                } else {
+                    "block this review"
+                };
+                write!(out, r#"<p><b class="hold">{} broken {noun} {effect}</b> Run <code>report links</code> to inspect.</p>"#, graph.broken).unwrap();
+            }
+            if !graph.requirements.is_empty() {
+                out.push_str(r#"<section id="rules"><h2>Required links</h2><p>These checks cover the whole company. Sources can share a target or refer to another entity. Any broken reference in the checkout blocks this review.</p>"#);
+                for rule in &graph.requirements {
+                    let field = rule
+                        .field
+                        .as_deref()
+                        .map_or_else(String::new, |f| format!(".{}", escape(f)));
+                    let label = if rule.passed {
+                        "<b>Met</b>"
+                    } else {
+                        r#"<b class="hold">Hold</b>"#
+                    };
+                    write!(out,"<p>{label}<code>{}{field} → {}</code><span>{} of {} source records</span></p>",escape(rule.source),escape(rule.target),rule.qualifying,rule.records).unwrap();
+                }
+                out.push_str("</section>");
+            }
+        } else {
+            out.push_str("<p>Connections unavailable. Check validation, identity conflicts and graph limits with <code>report links</code>.</p>");
+        }
+        out.push_str(include_str!("pillars/connections.html"));
+        out.push_str("<p>Bars show the record types used in each pillar. Each business chooses which types it needs.</p><main>");
         for (name, row) in &self.pillars {
             write!(out,r#"<article><div><h2>{name}</h2><b>{}</b></div><p>{} records · {} of {} types</p><progress aria-label="{name} types used" value="{}" max="{}"></progress>"#,row.label(),row.records,row.types_used,row.types_available,row.types_used,row.types_available).unwrap();
             if row.extensions > 0 {
