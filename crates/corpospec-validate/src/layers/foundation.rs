@@ -120,7 +120,7 @@ fn fraction(value: &Value) -> bool {
         _ => false,
     }
 }
-fn blank(value: &Value) -> bool {
+pub(super) fn blank(value: &Value) -> bool {
     match value {
         Value::String(s) => s.trim().is_empty(),
         Value::Array(arr) => arr.iter().any(blank),

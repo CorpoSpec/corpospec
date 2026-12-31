@@ -8,3 +8,6 @@ unit: currency
 direction: up
 frequency: monthly
 formula: captured_base_usd - refunded_base_usd
+related_metrics:
+  - metrics/definitions/captured-base
+  - metrics/definitions/refunded-base

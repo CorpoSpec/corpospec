@@ -163,7 +163,7 @@ impl Records {
             aliases: BTreeMap::new(),
         })
     }
-    fn directory(&self, name: &str) -> Result<Option<PathBuf>> {
+    pub(super) fn directory(&self, name: &str) -> Result<Option<PathBuf>> {
         let mut dir = self.dir.clone();
         for part in name.split('/') {
             dir.push(part);

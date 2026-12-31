@@ -216,7 +216,7 @@
       "$ref": "#/$defs/BillingPeriod"
     },
     "brackets": {
-      "description": "Brackets for Tiered / Volume pricing (empty otherwise).",
+      "description": "Tiered or Volume rates. A one-off Usage plan with no base charge or\npriced overage can declare one open bracket starting at the first unit.",
       "items": {
         "$ref": "#/$defs/PricingBracket"
       },

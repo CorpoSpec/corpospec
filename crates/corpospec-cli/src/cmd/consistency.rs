@@ -28,6 +28,10 @@ pub fn run(
             observations.push((row.metric, row.as_of));
         }
     }
+    if !observations.is_empty() || records.directory("metrics/observations")?.is_some() {
+        corpospec_report::inventory::Snapshot::load(&root.join(corpospec_dir_name))?
+            .append_metric_coverage(&mut observations)?;
+    }
     let ConsistencyReview { report, skipped } = ConsistencyInputs {
         contracts: &records.list("legal/contracts")?,
         metrics: &records.list("metrics/definitions")?,

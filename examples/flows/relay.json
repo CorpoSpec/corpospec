@@ -1,0 +1,228 @@
+{
+  "version": "corpospec.flow/v1",
+  "id": "relay-may-fees",
+  "period_unit": "settlement-cycle",
+  "stocks": [
+    {"id": "delivery-fees-copper-yard", "unit": "USD", "opening": 0},
+    {"id": "booking-fees-copper-yard", "unit": "USD", "opening": 0},
+    {"id": "invoice-copper-yard", "unit": "USD", "opening": 0},
+    {"id": "cash-copper-yard", "unit": "USD", "opening": 0},
+    {"id": "delivery-fees-reed-quay", "unit": "USD", "opening": 0},
+    {"id": "booking-fees-reed-quay", "unit": "USD", "opening": 0},
+    {"id": "invoice-reed-quay", "unit": "USD", "opening": 0},
+    {"id": "cash-reed-quay", "unit": "USD", "opening": 0},
+    {"id": "fees-from-captures", "unit": "USD", "opening": 0},
+    {"id": "fees-from-settlements", "unit": "USD", "opening": 0},
+    {"id": "receipts", "unit": "USD", "opening": 0},
+    {"id": "captured", "unit": "USD", "opening": 0},
+    {"id": "refunded", "unit": "USD", "opening": 0},
+    {"id": "refund-rate", "unit": "percent", "opening": 0},
+    {
+      "id": "whole-unit-scales",
+      "unit": "places",
+      "opening": {
+        "calc": [
+          {"fact": {"document": "metrics/observations/may-captured-bookings-copper-yard", "pointer": "/value/scale"}},
+          {"fact": {"document": "metrics/observations/may-captured-bookings-reed-quay", "pointer": "/value/scale"}}, "add",
+          {"fact": {"document": "metrics/observations/may-fully-refunded-bookings-copper-yard", "pointer": "/value/scale"}}, "add",
+          {"fact": {"document": "metrics/observations/may-fully-refunded-bookings-reed-quay", "pointer": "/value/scale"}}, "add",
+          {"fact": {"document": "metrics/observations/may-captured-base", "pointer": "/value/scale"}}, "add",
+          {"fact": {"document": "metrics/observations/may-refunded-base", "pointer": "/value/scale"}}, "add",
+          {"fact": {"document": "metrics/observations/may-settled-volume", "pointer": "/value/scale"}}, "add",
+          {"fact": {"document": "metrics/observations/may-host-payouts", "pointer": "/value/scale"}}, "add",
+          {"fact": {"document": "metrics/observations/may-platform-fees", "pointer": "/value/scale"}}, "add",
+          {"fact": {"document": "metrics/observations/may-refund-rate", "pointer": "/value/scale"}}, "add",
+          {"fact": {"document": "operations/executions/may-copper-yard", "pointer": "/accepted/scale"}}, "add",
+          {"fact": {"document": "operations/executions/may-reed-quay", "pointer": "/accepted/scale"}}, "add"
+        ]
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "copper-yard",
+      "limit": 1,
+      "outputs": [
+        {
+          "stock": "delivery-fees-copper-yard",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "operations/executions/may-copper-yard", "pointer": "/accepted/units"}},
+              {"fact": {"document": "commercial/plans/day-hire", "pointer": "/brackets/0/unit_price"}}, "mul"
+            ]
+          }
+        },
+        {
+          "stock": "booking-fees-copper-yard",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "metrics/observations/may-captured-bookings-copper-yard", "pointer": "/value/units"}},
+              {"fact": {"document": "metrics/observations/may-fully-refunded-bookings-copper-yard", "pointer": "/value/units"}}, "sub",
+              {"fact": {"document": "commercial/plans/day-hire", "pointer": "/brackets/0/unit_price"}}, "mul"
+            ]
+          }
+        },
+        {
+          "stock": "invoice-copper-yard",
+          "amount": {"document": "financials/subledger/invoices-issued/may-copper-yard", "pointer": "/total_gross"}
+        },
+        {
+          "stock": "cash-copper-yard",
+          "amount": {"document": "financials/subledger/bank-transactions/may-copper-yard", "pointer": "/amount"}
+        }
+      ]
+    },
+    {
+      "id": "reed-quay",
+      "limit": 1,
+      "outputs": [
+        {
+          "stock": "delivery-fees-reed-quay",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "operations/executions/may-reed-quay", "pointer": "/accepted/units"}},
+              {"fact": {"document": "commercial/plans/day-hire", "pointer": "/brackets/0/unit_price"}}, "mul"
+            ]
+          }
+        },
+        {
+          "stock": "booking-fees-reed-quay",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "metrics/observations/may-captured-bookings-reed-quay", "pointer": "/value/units"}},
+              {"fact": {"document": "metrics/observations/may-fully-refunded-bookings-reed-quay", "pointer": "/value/units"}}, "sub",
+              {"fact": {"document": "commercial/plans/day-hire", "pointer": "/brackets/0/unit_price"}}, "mul"
+            ]
+          }
+        },
+        {
+          "stock": "invoice-reed-quay",
+          "amount": {"document": "financials/subledger/invoices-issued/may-reed-quay", "pointer": "/total_gross"}
+        },
+        {
+          "stock": "cash-reed-quay",
+          "amount": {"document": "financials/subledger/bank-transactions/may-reed-quay", "pointer": "/amount"}
+        }
+      ]
+    },
+    {
+      "id": "batch",
+      "limit": 1,
+      "outputs": [
+        {
+          "stock": "fees-from-captures",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "metrics/observations/may-captured-base", "pointer": "/value/units"}},
+              {"fact": {"document": "metrics/observations/may-refunded-base", "pointer": "/value/units"}}, "sub",
+              {"fact": {"document": "metrics/observations/may-host-payouts", "pointer": "/value/units"}}, "sub"
+            ]
+          }
+        },
+        {
+          "stock": "fees-from-settlements",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "metrics/observations/may-settled-volume", "pointer": "/value/units"}},
+              {"fact": {"document": "metrics/observations/may-host-payouts", "pointer": "/value/units"}}, "sub"
+            ]
+          }
+        },
+        {
+          "stock": "receipts",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "financials/subledger/bank-transactions/may-copper-yard", "pointer": "/amount"}},
+              {"fact": {"document": "financials/subledger/bank-transactions/may-reed-quay", "pointer": "/amount"}}, "add"
+            ]
+          }
+        },
+        {
+          "stock": "captured",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "metrics/observations/may-captured-bookings-copper-yard", "pointer": "/value/units"}},
+              {"fact": {"document": "metrics/observations/may-captured-bookings-reed-quay", "pointer": "/value/units"}}, "add",
+              {"literal": 100}, "mul"
+            ]
+          }
+        },
+        {
+          "stock": "refunded",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "metrics/observations/may-fully-refunded-bookings-copper-yard", "pointer": "/value/units"}},
+              {"fact": {"document": "metrics/observations/may-fully-refunded-bookings-reed-quay", "pointer": "/value/units"}}, "add",
+              {"literal": 100}, "mul"
+            ]
+          }
+        },
+        {
+          "stock": "refund-rate",
+          "amount": {
+            "calc": [
+              {"fact": {"document": "metrics/observations/may-fully-refunded-bookings-copper-yard", "pointer": "/value/units"}},
+              {"fact": {"document": "metrics/observations/may-fully-refunded-bookings-reed-quay", "pointer": "/value/units"}}, "add",
+              {"literal": 100}, "mul",
+              {"fact": {"document": "metrics/observations/may-captured-bookings-copper-yard", "pointer": "/value/units"}},
+              {"fact": {"document": "metrics/observations/may-captured-bookings-reed-quay", "pointer": "/value/units"}}, "add", "exact_div"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "actual",
+      "periods": 1,
+      "checks": [
+        {"period": 1, "stock": "delivery-fees-copper-yard", "min": 1140, "max": 1140},
+        {"period": 1, "stock": "booking-fees-copper-yard", "min": 1140, "max": 1140},
+        {"period": 1, "stock": "invoice-copper-yard", "min": 1140, "max": 1140},
+        {"period": 1, "stock": "cash-copper-yard", "min": 1140, "max": 1140},
+        {"period": 1, "stock": "delivery-fees-reed-quay", "min": 570, "max": 570},
+        {"period": 1, "stock": "booking-fees-reed-quay", "min": 570, "max": 570},
+        {"period": 1, "stock": "invoice-reed-quay", "min": 570, "max": 570},
+        {"period": 1, "stock": "cash-reed-quay", "min": 570, "max": 570},
+        {
+          "period": 1,
+          "stock": "fees-from-captures",
+          "min": {"document": "metrics/observations/may-platform-fees", "pointer": "/value/units"},
+          "max": {"document": "metrics/observations/may-platform-fees", "pointer": "/value/units"}
+        },
+        {
+          "period": 1,
+          "stock": "fees-from-settlements",
+          "min": {"document": "metrics/observations/may-platform-fees", "pointer": "/value/units"},
+          "max": {"document": "metrics/observations/may-platform-fees", "pointer": "/value/units"}
+        },
+        {
+          "period": 1,
+          "stock": "receipts",
+          "min": {"document": "metrics/observations/may-platform-fees", "pointer": "/value/units"},
+          "max": {"document": "metrics/observations/may-platform-fees", "pointer": "/value/units"}
+        },
+        {
+          "period": 1,
+          "stock": "captured",
+          "min": {"document": "metrics/observations/may-captured-base", "pointer": "/value/units"},
+          "max": {"document": "metrics/observations/may-captured-base", "pointer": "/value/units"}
+        },
+        {
+          "period": 1,
+          "stock": "refunded",
+          "min": {"document": "metrics/observations/may-refunded-base", "pointer": "/value/units"},
+          "max": {"document": "metrics/observations/may-refunded-base", "pointer": "/value/units"}
+        },
+        {
+          "period": 1,
+          "stock": "refund-rate",
+          "min": {"document": "metrics/observations/may-refund-rate", "pointer": "/value/units"},
+          "max": {"document": "metrics/observations/may-refund-rate", "pointer": "/value/units"}
+        },
+        {"period": 1, "stock": "whole-unit-scales", "min": 0, "max": 0}
+      ]
+    }
+  ]
+}

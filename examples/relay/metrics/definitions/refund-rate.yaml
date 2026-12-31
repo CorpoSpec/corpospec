@@ -10,3 +10,5 @@ frequency: monthly
 formula: 100 * fully_refunded_bookings / captured_bookings
 related_metrics:
   - metrics/definitions/settled-volume
+  - metrics/definitions/captured-bookings
+  - metrics/definitions/fully-refunded-bookings

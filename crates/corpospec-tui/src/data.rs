@@ -135,6 +135,9 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         }
         *dest = value;
     }
+    if let Err(e) = snapshot.append_metric_coverage(&mut app.consistency.observations) {
+        app.consistency.error = Some(e.to_string());
+    }
     // Decision front matter participates in the same graph as YAML records.
     // Keep the dashboard's YAML file totals separate from decisions.
     for (path, document) in records {

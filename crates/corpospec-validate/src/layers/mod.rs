@@ -27,6 +27,7 @@ mod workforce;
 pub mod yaml_syntax;
 
 pub use bdr_completeness::layer5_bdr_completeness;
+pub use commerce::metric_observation_coverage;
 pub use commerce::stock;
 pub use company_completeness::layer7_company_completeness;
 pub use cross_references::layer3_cross_references;
