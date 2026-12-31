@@ -2,11 +2,30 @@
 from collections import Counter
 import unittest
 
+from check_companies import isolation_types
 from check_field_usage import REVIEWED, REVIEWED_SITES, Walk, review
 
 
 def counts(schema, docs, fields):
     return Walk(schema, docs).counts("fixture", {"records": len(docs), "fields": fields}, docs)
+
+
+class Isolation(unittest.TestCase):
+    def test_only_a_distinct_possible_neighbour_in_the_same_company_counts(self):
+        active = {"a": "alone", "b": "incoming", "c": "missing", "d": "same",
+                  "e": "related", "f": "related", "g": "connected"}
+        graph = {k: set() for k in active}
+        graph["f"].add("g")
+        graph["g"].add("f")
+        declared = {("entity", "alone"), ("alone", "role"), ("person", "alone"),
+                    ("manifest", "alone"), ("company-model", "alone"), ("related", "incoming"),
+                    ("missing", "absent"), ("same", "same"), ("related", "related"),
+                    ("connected", "related")}
+        self.assertEqual(isolation_types(active, graph, declared), {
+            "no_relation": {"alone": 1},
+            "counterpart_absent": {"missing": 1, "same": 1},
+            "counterpart_present": {"incoming": 1, "related": 1},
+        })
 
 
 class FieldUsage(unittest.TestCase):

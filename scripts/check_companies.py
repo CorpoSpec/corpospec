@@ -8,6 +8,7 @@ does not certify any company's financial position, readiness or controls.
 """
 
 import argparse
+from collections import Counter, defaultdict
 import csv
 import hashlib
 from fractions import Fraction
@@ -49,6 +50,34 @@ def reference_targets(schema):
     elif isinstance(schema, list):
         for item in schema:
             yield from reference_targets(item)
+
+
+ISOLATION = ("no_relation", "counterpart_absent", "counterpart_present")
+
+
+def isolation_types(active, graph, declared):
+    """Classify singleton records without treating a potential link as evidence."""
+    excluded = {"manifest", "company-model", "entity", "person", "role"}
+    neighbours = defaultdict(set)
+    for source, target in declared:
+        if source not in excluded and target not in excluded:
+            neighbours[source].add(target)
+            neighbours[target].add(source)
+    population = Counter(active.values())
+    result = {key: Counter() for key in ISOLATION}
+    for path, slug in active.items():
+        if graph[path]:
+            continue
+        choices = neighbours[slug]
+        if not choices:
+            key = "no_relation"
+        elif any(population[t] > int(t == slug) for t in choices):
+            # A same-type reference requires another record, not itself.
+            key = "counterpart_present"
+        else:
+            key = "counterpart_absent"
+        result[key][slug] += 1
+    return result
 
 
 def explorer(path):
@@ -280,6 +309,11 @@ class Matrix:
                 "type_pairs": len(kinds), "fields": fields, "components": len(sizes),
                 "largest": max(sizes, default=0), "isolated": sizes.count(1),
             }, f"Unexpected pillar network for {label}")
+            if label == "without_directory":
+                groups = isolation_types(active, graph, self.declared)
+                require(sum(c.total() for c in groups.values()) == sizes.count(1),
+                        "An isolated business record is unaccounted for")
+        return groups
 
     def connections(self, scope, records, network):
         target = self.temp / f"{self.context}-links.html"
@@ -288,7 +322,7 @@ class Matrix:
         require(trace == other == explorer(target), "The two CLIs and offline links differ")
         paths = {r["path"]: r["schema"] for r in trace["records"]}
         require(len(paths) == records == len(trace["records"]) and not trace["broken"], "Links exclude a record or are broken")
-        self.check_network(paths, trace["links"], network)
+        groups = self.check_network(paths, trace["links"], network)
         fields = {(link["source"], field, link["target"])
                   for link in trace["links"] for field in link["fields"]}
         require(len(fields) == trace["typed_fields"] > 0
@@ -325,7 +359,8 @@ class Matrix:
                     "Website and report disagree on the fields or targets of a connection")
         return {"pairs": len(trace["links"]), "typed_fields": len(fields),
                 "local_fields": len(local), "artifact_fields": len(artifacts),
-                "isolated_records": len(paths.keys() - connected)}
+                "isolated_records": len(paths.keys() - connected),
+                "isolated_without_directory": groups}
 
     def stock(self, scope):
         date = {"forge": "2026-05-24", "roastery": "2026-09-30"}.get(self.context, REVIEW_DATE)
@@ -667,6 +702,10 @@ class Matrix:
         require(declared == self.types, "A registered type has no declared relationship")
         require(declared == observed,
                 f"Missing connected example for {sorted(declared - observed)}")
+        gaps = {key: Counter() for key in ISOLATION}
+        for company in companies.values():
+            for key, counts in company["connections"]["isolated_without_directory"].items():
+                gaps[key].update(counts)
         self.context = "combined inventory"
         scope = self.scope(COMPANIES[0])
         for name in COMPANIES[1:]:
@@ -683,7 +722,8 @@ class Matrix:
             "passed": True, "commands": self.commands, "pdfs": self.pdfs, "profiles": PROFILES,
             "registry": registry, "usage": combined["usage"],
             "connections": {"linked_types": len(observed), "no_declared_links": sorted(self.types - declared),
-                            "declared_type_pairs": len(self.declared), "observed_type_pairs": len(self.observed)},
+                            "declared_type_pairs": len(self.declared), "observed_type_pairs": len(self.observed),
+                            "isolated_without_directory": gaps},
             "records": combined["records"], "unmapped": combined["unmapped"],
             "companies": companies,
             "expected_missing_count": len(self.missing), "expected_missing": self.missing,

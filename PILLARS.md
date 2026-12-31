@@ -241,6 +241,22 @@ no neighbours. This can be legitimate. For instance, an appointment may
 depend on an individual. Review the intended relationship before adding a
 reference. A connection alone cannot establish performance or payment.
 
+Run `python3 scripts/check_companies.py` and inspect
+`connections.isolated_without_directory`. The audit checks the allowed
+target types in both directions and checks the population of each company
+separately. It distinguishes three reasons for review.
+
+| Records | What the format permits | Next question |
+| ---: | --- | --- |
+| 3 | No remaining typed relation for consolidation, engagement survey or German jurisdiction records | Would a link to a source ledger, an anonymous follow-up action or a filing materially change what can be verified? |
+| 22 | A relation exists, but this company has no other record of a compatible type | Should the company supply that record, or is it outside scope? |
+| 46 | At least one other file has a compatible type in this company | Do the parties, dates and facts actually support a relationship? |
+
+A matching type alone cannot establish that the specific variant permits
+the link or that the records describe the same work. Never add a link just to
+improve these counts. For example, an unrelated filing cannot establish
+that an open legal action was completed.
+
 The review returns only aggregate counts, registered type names and the
 approved model's canonical field names. Counts can still identify people in
 a small group. Keep the output private.
