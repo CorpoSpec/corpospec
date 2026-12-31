@@ -3,6 +3,24 @@
 Unified `corpospec` CLI for the [CorpoSpec](https://corpospec.com)
 Company as Code standard.
 
+## Check typed YAML documents
+
+```sh
+corpospec validate . --corpospec-dir examples/forge --roundtrip --min-typed 75
+```
+
+`--roundtrip` reads each `.yaml` document, serializes it in memory, then
+reads it again and compares the values. Each registered path uses its Rust model.
+The normal validation layers still run after this check. The check rejects
+symbolic links inside the data directory.
+
+Each unregistered path must appear in `--unclaimed-file <path>`. Supply a
+text file with one slash-separated path per line, relative to the data
+directory. Blank lines and lines starting with `#` are ignored. Extra,
+duplicate and missing entries fail the check. Without this file the expected
+list is empty. Extensions must survive a generic YAML round-trip and do
+not count toward the optional `--min-typed` threshold.
+
 ## Check direct links across pillars
 
 ```sh

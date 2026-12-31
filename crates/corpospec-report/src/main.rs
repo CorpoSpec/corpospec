@@ -11,6 +11,7 @@ use corpospec_report::generate;
 #[derive(Parser)]
 #[command(
     name = "corpospec-report",
+    version,
     about = "Generate PDF company briefings from CorpoSpec data"
 )]
 struct Cli {

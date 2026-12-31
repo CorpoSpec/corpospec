@@ -102,6 +102,8 @@ pub mod risk_register;
 pub mod roadmap_initiative;
 pub mod roots;
 pub mod round;
+#[cfg(feature = "roundtrip")]
+pub mod roundtrip;
 pub mod runbook;
 pub mod scenario;
 pub mod scope;

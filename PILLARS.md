@@ -39,7 +39,7 @@ the outcome. A group may need the same controls separately for each entity.
 
 ## Audit of the fifteen pillars
 
-The table compares v0.19.0 with the v0.21.0 development format. “Types” counts registered document
+The table compares v0.19.0 with the v0.21.0 format. “Types” counts registered document
 types in each version. “Used” counts distinct types and field paths populated
 across the eight public companies in the development format. Each last column identifies a
 boundary for further work. Companies choose applicable records individually.
@@ -574,7 +574,7 @@ Berlin entry to 3,301. Validation should flag the stale digest. Review the
 change, recompute the digest in that copy, and validate again. The entry
 still balances but the conversion and the account totals no longer agree.
 
-## Moving to the v0.21.0 development format
+## Moving to the v0.21.0 format
 
 Review changes on a separate checkout with matching schemas and binaries.
 Keep the prior release available while migrating. Rebuild generated clients

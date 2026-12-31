@@ -1,6 +1,7 @@
 name: Check CorpoSpec
 
 on:
+  workflow_dispatch: # Run the complete matrix without publishing.
   pull_request:
   push:
     branches: [main]
@@ -25,6 +26,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Require a stable tag matching the reviewed source
+        if: github.ref_type == 'tag'
+        run: |
+          test "$GITHUB_REF_NAME" = "$(python3 -c 'from scripts.release import version; from pathlib import Path; print(version(Path.cwd()))')"
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$(git rev-parse HEAD)"
       - name: Check example versions against the workspace before building
         run: python3 scripts/update_examples.py --check
       - name: Install the PDF text extractor used by report tests
@@ -33,9 +41,11 @@ jobs:
             sudo apt-get -o Acquire::Retries=3 update -qq
             sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends poppler-utils
           fi
-      - name: Install the pinned toolchain and PDF renderer
+      - name: Check the pinned toolchain
+        run: rustup show active-toolchain
+      - &typst
+        name: Install the pinned PDF renderer
         run: |
-          rustup show active-toolchain
           curl -fsSL --retry 3 https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-unknown-linux-musl.tar.xz -o "$RUNNER_TEMP/typst.tar.xz"
           cd "$RUNNER_TEMP"
           echo "a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c  typst.tar.xz" | sha256sum -c -
@@ -43,14 +53,143 @@ jobs:
           echo "$RUNNER_TEMP/typst-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
       - name: Verify the workspace, examples and schemas
         run: CI=true scripts/check.sh
-      - name: Build versioned schema archive
-        if: github.ref_type == 'tag'
-        run: python3 scripts/release.py --tag "$GITHUB_REF_NAME"
+      - name: Collect schemas, resources, examples and the dependency inventory
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        run: |
+          # A test must never add local output to a published archive.
+          inputs=(schemas examples schema-paths.json Cargo.lock LICENSE crates/corpospec-report/{template,fonts})
+          git status --porcelain --ignored --untracked-files=all -- "${inputs[@]}" > "$RUNNER_TEMP/changed-inputs"
+          test ! -s "$RUNNER_TEMP/changed-inputs" || { echo "Unexpected changes to release inputs."; exit 1; }
+          python3 scripts/distribution.py data
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         with:
-          name: schemas-${{ github.ref_name }}
-          path: |
-            dist/corpospec-schemas-*.tar.gz
-            dist/corpospec-schemas-*.tar.gz.sha256
+          name: release-data
+          path: dist/
           if-no-files-found: error
+
+  binaries:
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, target: x86_64-unknown-linux-musl}
+          - {runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl}
+          - {runner: macos-15, target: aarch64-apple-darwin}
+          - {runner: macos-15-intel, target: x86_64-apple-darwin}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Build with the pinned compiler and lockfile
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y musl-tools
+          fi
+          rustup target add "$TARGET"
+          cargo build --locked --release --workspace --bins --target "$TARGET"
+          python3 scripts/distribution.py native --target "$TARGET"
+      - name: Exercise extracted tools outside the checkout
+        run: |
+          dir=$(mktemp -d)
+          tar -xzf dist/corpospec-v*-"$TARGET".tar.gz -C "$dir"
+          cd "$dir"
+          version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"][1:])' "$GITHUB_WORKSPACE/schema-paths.json")
+          for tool in corpospec corpospec-validate corpospec-report corpospec-tui; do
+            test "$("./$tool" --version)" = "$tool $version"
+          done
+          test -s LICENSE
+          test -s template/main.typ
+          diff -qr fonts "$GITHUB_WORKSPACE/crates/corpospec-report/fonts"
+          diff -qr template "$GITHUB_WORKSPACE/crates/corpospec-report/template"
+          ./corpospec validate "$GITHUB_WORKSPACE" --corpospec-dir examples/forge --roundtrip
+          ./corpospec schema paths --format json | diff - "$GITHUB_WORKSPACE/schema-paths.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  assemble:
+    needs: [verify, binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - *typst
+      - name: Seal the release and test the installer and PDF
+        run: |
+          python3 scripts/distribution.py finalize
+          cd dist
+          sha256sum --check SHA256SUMS
+          work=$(mktemp -d)
+          sh install.sh --prefix "$work" --archive-dir "$PWD"
+          tar -xzf corpospec-examples-*.tar.gz -C "$work"
+          cd "$work"
+          export PATH="$PWD/bin:$PATH"
+          corpospec validate . --corpospec-dir examples/acme
+          corpospec report generate . --corpospec-dir examples/acme --output "$work/check.pdf"
+          test -s check.pdf
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distribution
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: assemble
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'CorpoSpec/corpospec'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distribution
+          path: dist
+      - name: Check release configuration, tag and asset integrity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMMUTABLE: ${{ vars.CORPOSPEC_IMMUTABLE_RELEASES }}
+        run: |
+          test "$IMMUTABLE" = true || { echo "::error::Enable release immutability and confirm repository setup."; exit 1; }
+          cd dist
+          sha256sum --check SHA256SUMS
+          test "v$(jq -r .version release.json)" = "$GITHUB_REF_NAME"
+          test "$(jq -r .commit release.json)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+          create-storage-record: false
+      - name: Publish only the complete draft and verify its release attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes dist/*
+          gh release edit "$GITHUB_REF_NAME" --draft=false
+          # GitHub generates the immutable release attestation on publication.
+          for delay in 2 4 8 16 32; do
+            if gh release verify "$GITHUB_REF_NAME"; then exit 0; fi
+            sleep "$delay"
+          done
+          gh release verify "$GITHUB_REF_NAME"
