@@ -255,6 +255,33 @@ fn in_window(slug: &str, v: &mut Value, lo: &str, hi: &str) -> bool {
         "trade-order" => during(&v["ordered_on"]),
         "integration-run" => during(&v["finished_on"]),
         "stock-movement" => during(&v["date"]),
+        "customer-return" => {
+            // Include the preceding custody trail for a hold carried into
+            // this period, while omitting later dispositions and requests.
+            if !active(&v["opened_on"], &v["closed_on"]) {
+                return false;
+            }
+            if let Some(events) = v.get_mut("events").and_then(Value::as_array_mut) {
+                events.retain(|e| e["date"].as_str().is_some_and(|date| date <= hi));
+            }
+            if let Some(map) = v.as_object_mut() {
+                if !map
+                    .get("claim")
+                    .and_then(|c| c["requested_on"].as_str())
+                    .is_some_and(|date| date <= hi)
+                {
+                    map.remove("claim");
+                }
+                if !map
+                    .get("closed_on")
+                    .and_then(Value::as_str)
+                    .is_some_and(|date| date <= hi)
+                {
+                    map.remove("closed_on");
+                }
+            }
+            true
+        }
         "execution" => during(&v["completed_on"]),
         "service-series" => {
             // Period reports show the booking or a dated session outcome.
@@ -483,6 +510,29 @@ mod tests {
         assert!(!selected("brand-use", &mut grant));
         let mut delegation = json!({"effective_from":"2026-04-05","revoked_on":"2026-04-05"});
         assert!(!selected("delegation", &mut delegation));
+    }
+
+    #[test]
+    fn return_window_stops_at_the_last_known_custody_event() {
+        let root = examples_root().join("forge");
+        let june = operating_records(&root, Some("2026-06")).unwrap();
+        let mut v = june["customer-return"][0].clone();
+        assert_eq!(v["events"].as_array().unwrap().len(), 3);
+        assert!(in_window(
+            "customer-return",
+            &mut v,
+            "2026-06-11",
+            "2026-06-11"
+        ));
+        assert_eq!(v["events"].as_array().unwrap().len(), 2);
+        assert!(v["closed_on"].is_null() && v["claim"].is_null());
+        for month in ["2026-05", "2026-07"] {
+            assert!(
+                !operating_records(&root, Some(month))
+                    .unwrap()
+                    .contains_key("customer-return")
+            );
+        }
     }
 
     #[test]

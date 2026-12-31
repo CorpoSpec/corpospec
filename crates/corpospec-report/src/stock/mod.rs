@@ -51,6 +51,65 @@ pub struct Report {
     pub basis: Basis,
     pub status: Status,
     pub positions: Vec<Position>,
+    pub returns: Vec<Return>,
+}
+
+/// A location's custody of one return case. Opaque evidence pointers, reasons
+/// and operators stay in the underlying records and private data-room appendix.
+#[derive(Debug, Serialize)]
+pub struct Return {
+    pub id: String,
+    pub entity: String,
+    pub customer: String,
+    pub order: String,
+    pub shipment: String,
+    pub item: String,
+    pub lot: String,
+    pub location: String,
+    pub unit: String,
+    pub opened_on: String,
+    pub closed_on: Option<String>,
+    pub authorized: String,
+    pub received: String,
+    pub held: String,
+    pub released: String,
+    pub written_off: String,
+    pub claim: Option<Claim>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Claim {
+    pub requested_on: String,
+    pub kind: corpospec_types::customer_return::Remedy,
+    pub amount: Option<corpospec_types::foundation::Money>,
+}
+
+impl From<stock::ReturnCase> for Return {
+    fn from(r: stock::ReturnCase) -> Self {
+        Self {
+            id: r.id,
+            entity: r.entity,
+            customer: r.customer,
+            order: r.order,
+            shipment: r.shipment,
+            item: r.item,
+            lot: r.lot,
+            location: r.location,
+            unit: r.unit,
+            opened_on: r.opened_on,
+            closed_on: r.closed_on,
+            authorized: decimal(r.authorized),
+            received: decimal(r.received),
+            held: decimal(r.held),
+            released: decimal(r.released),
+            written_off: decimal(r.written_off),
+            claim: r.claim.map(|c| Claim {
+                requested_on: c.requested_on.0,
+                kind: c.kind,
+                amount: c.amount,
+            }),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
@@ -89,7 +148,10 @@ pub struct Position {
     pub item: String,
     pub lot: String,
     pub unit: String,
+    /// Physical balance, including goods held for inspection.
     pub book: Option<String>,
+    pub held: Option<String>,
+    pub usable: Option<String>,
     pub counted: Option<String>,
     /// Counted minus book when both are available.
     pub difference: Option<String>,
@@ -105,6 +167,7 @@ pub struct Movement {
     pub kind: String,
     pub delta: String,
     pub balance: String,
+    pub held: String,
 }
 
 fn date(s: &str) -> std::result::Result<NaiveDate, &'static str> {
@@ -133,6 +196,7 @@ pub(crate) fn checked_snapshot(root: &std::path::Path, corpospec_dir: &str) -> R
         let lower = path.to_ascii_lowercase();
         for (prefix, slug) in [
             ("operations/stock-movements/", "stock-movement"),
+            ("operations/returns/", "customer-return"),
             ("operations/executions/", "execution"),
             ("operations/locations/", "location"),
             ("commercial/subscriptions/", "subscription"),
@@ -182,7 +246,7 @@ impl Options {
         if let Some(key) = &self.observation {
             catalog.observation(&mut scope, key, &day)?;
         }
-        let ledger = stock::reconstruct(snapshot.records(), &day)
+        let ledger = stock::inventory(snapshot.records(), &day)
             .context("Unable to reconstruct stock movements.")?;
         let report = Report::compare(day, ledger, scope)?;
         if let Some(path) = &self.html {
@@ -195,12 +259,21 @@ impl Options {
 impl Report {
     fn compare(
         as_of: String,
-        ledger: Vec<stock::Position>,
+        ledger: stock::Inventory,
         mut scope: counts::Scope<'_>,
     ) -> Result<Self> {
         let mut positions = Vec::new();
         let mut discrepancies = false;
-        for row in ledger {
+        let returns = ledger
+            .returns
+            .into_iter()
+            .filter(|case| {
+                scope.entity.is_none_or(|id| id == case.entity)
+                    && scope.location.is_none_or(|id| id == case.location)
+            })
+            .map(Return::from)
+            .collect();
+        for row in ledger.positions {
             if scope.entity.is_some_and(|id| id != row.entity)
                 || scope.location.is_some_and(|id| id != row.location)
             {
@@ -232,6 +305,8 @@ impl Report {
             };
             discrepancies |= matches!(finding, Finding::Difference | Finding::Missing);
             positions.push(Position {
+                held: Some(decimal(row.held)),
+                usable: Some(decimal(row.usable())),
                 entity: row.entity,
                 location: row.location,
                 item: row.item,
@@ -251,6 +326,7 @@ impl Report {
                         kind: m.kind,
                         delta: decimal(m.delta),
                         balance: decimal(m.balance),
+                        held: decimal(m.held),
                     })
                     .collect(),
             });
@@ -275,6 +351,8 @@ impl Report {
                     lot,
                     unit,
                     book: None,
+                    held: None,
+                    usable: None,
                     counted: Some(decimal(quantity)),
                     difference: None,
                     finding: Finding::Unexpected,
@@ -308,6 +386,7 @@ impl Report {
             basis: scope.basis,
             status,
             positions,
+            returns,
         })
     }
 

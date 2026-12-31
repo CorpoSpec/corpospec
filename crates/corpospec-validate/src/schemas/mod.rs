@@ -191,7 +191,7 @@ mod tests {
     use super::*;
 
     /// Update this count when the published schema set changes.
-    const SCHEMA_COUNT: usize = 195;
+    const SCHEMA_COUNT: usize = 196;
 
     #[test]
     fn all_schemas_returns_expected_count() {
@@ -739,6 +739,7 @@ mod tests {
             ("operations/executions/sample.yaml", "execution"),
             ("operations/service-series/sample.yaml", "service-series"),
             ("operations/stock-movements/sample.yaml", "stock-movement"),
+            ("operations/returns/sample.yaml", "customer-return"),
             ("integrations/bindings/sample.yaml", "integration-binding"),
             ("integrations/runs/sample.yaml", "integration-run"),
             ("metrics/observations/sample.yaml", "metric-observation"),

@@ -9,7 +9,9 @@ yield was 96.5%. The [order](examples/forge/market/orders/cedar-bend.yaml),
 [movements](examples/forge/operations/stock-movements),
 [measurement](examples/forge/metrics/observations/ff-0507.yaml) and
 [invoice](examples/forge/financials/subledger/invoices-issued/ff-0521.yaml)
-let a reviewer reproduce the result.
+let a reviewer reproduce the result. A [June return](examples/forge/operations/returns/cedar-bend.yaml)
+then adds five sleeves on hold. Inspection releases four and scraps one,
+leaving 40 usable sleeves. The May count remains 36.
 
 Other businesses have different commitments. A digital publisher needs rights
 on the actual release date, a delivery count and a traceable import. A nonprofit
@@ -20,7 +22,7 @@ the outcome. A group may need the same controls separately for each entity.
 
 1. **Can the format represent this fact?** `corpospec report coverage .`
    compares checked-in schema fields to the Rust model. The schema probe
-   exercises all 4,760 field paths, including alternatives, with synthetic values.
+   exercises all 4,792 field paths, including alternatives, with synthetic values.
 2. **Does this company record the fact?** `report fields` counts populated
    fields. `report pillars` shows declarations, records, local extensions,
    unassessed work and the company's requirements. An empty local extension
@@ -44,9 +46,9 @@ boundary for further work. Companies choose applicable records individually.
 | Governance | 10 → 10 | 10 · 149/161 | Operating scope, delegation, spending authority and decision succession | Identity of actual signers, collective consent and informal authority |
 | Financials | 29 → 29 | 29 · 492/708 | Monthly revenue by stream, journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
 | Legal | 22 → 22 | 22 · 402/484 | Obligations, action prerequisites, entity assignments, filings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
-| Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return rules |
+| Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return policies |
 | Market | 14 → 15 | 15 · 398/609 | Dated market segments, competitor comparisons, recurring access, usage, billing and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
-| Operations | 18 → 19 | 19 · 401/445 | Replayed work, lots, rework, shipments, bin counts, service schedules, cancellations and attendance | Independent inspection, costing, variable enrolment and staffing qualifications |
+| Operations | 18 → 20 | 20 · 433/477 | Replayed work, lots, rework, shipments, return holds, bin counts, service schedules, cancellations and attendance | Independent inspection, costing, variable enrolment and staffing qualifications |
 | Metrics | 5 → 5 | 5 · 72/79 | Scoped observations, evidence dates, production rates, cohort retention and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
 | Integrations | 4 → 5 | 5 · 104/158 | Server and tool agreement, source and destination bindings, run keys, row counts and provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
 | Brand | 11 → 11 | 11 · 266/287 | Palette, typography, logo, icons, voice and asset permission by territory, medium and time | Actual creative content, implied permissions and continuing display rights |
@@ -55,8 +57,8 @@ boundary for further work. Companies choose applicable records individually.
 | Privacy | 8 → 8 | 8 · 140/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
 | Sustainability | 4 → 4 | 4 · 71/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The eight companies together use **195 of 195 types** and 3,604 of 4,760
-field paths across 974 registered documents. The manifest contributes one type
+The eight companies together use **196 of 196 types** and 3,636 of 4,792
+field paths across 975 registered documents. The manifest contributes one type
 and 6 of 12 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
@@ -78,13 +80,13 @@ It records 36 on the rack. A separate yield observation points to the production
 run. These two observations serve different purposes. A linked movement helps
 explain the count, but cannot independently confirm a physical inspection.
 
-Across the eight companies, 2,898 fields connect 2,612 ordered pairs of files.
+Across the eight companies, 2,908 fields connect 2,620 ordered pairs of files.
 The report groups repeated references to one file and preserves each field
-and array index. Three fields lead to company-specific files and 73 identify
-artifacts. The examples demonstrate 559 of 799 declared pairs of record types.
+and array index. Three fields lead to company-specific files and 78 identify
+artifacts. The examples demonstrate 566 of 806 declared pairs of record types.
 A pair can be possible in the format without applying to these companies.
 
-All **195 types** appear in at least one typed connection. All 974 registered
+All **196 types** appear in at least one typed connection. All 975 registered
 documents have a typed incoming or outgoing link. Use
 `corpospec report links . --corpospec-dir examples/acme --require-connected`
 to apply the stronger test to one company. It verifies that every record

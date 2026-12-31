@@ -1,10 +1,12 @@
 //! End-of-day quantities from the same ordered postings used by Layer 4.
-use super::{NANO, Record, evaluate, text};
+use super::{Index, NANO, Record, evaluate, returns, text, units};
 use crate::{
     ValidationError, ValidationResult, refs::validate_path_ref_shape, schemas, visit_references,
 };
 use chrono::NaiveDate;
+use corpospec_types::customer_return::ReturnClaim;
 use regex::Regex;
+use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::LazyLock};
 
@@ -35,9 +37,18 @@ pub struct Position {
     pub lot: String,
     pub location: String,
     pub unit: String,
-    /// End-of-day quantity at [`SCALE`].
+    /// Physical quantity including held units, at [`SCALE`].
     pub quantity: i128,
+    /// Received customer returns awaiting disposition at this bin.
+    pub held: i128,
     pub movements: Vec<Movement>,
+}
+
+impl Position {
+    /// Physical units available to issue or move, before any separate reservations.
+    pub fn usable(&self) -> i128 {
+        self.quantity - self.held
+    }
 }
 
 /// One side of a movement. A transfer has opposing deltas at two locations.
@@ -51,6 +62,38 @@ pub struct Movement {
     pub delta: i128,
     /// Quantity after applying this side, at [`SCALE`].
     pub balance: i128,
+    /// Units held after this event. A release only changes the hold.
+    pub held: i128,
+}
+
+/// Physical inventory and its customer return cases through the same day.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Inventory {
+    pub positions: Vec<Position>,
+    pub returns: Vec<ReturnCase>,
+}
+
+/// Cumulative quantities for one shipment authorization at [`SCALE`].
+/// A claim records a request only. No accounting or payment is inferred.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReturnCase {
+    pub id: String,
+    pub entity: String,
+    pub customer: String,
+    pub order: String,
+    pub shipment: String,
+    pub item: String,
+    pub lot: String,
+    pub location: String,
+    pub unit: String,
+    pub opened_on: String,
+    pub closed_on: Option<String>,
+    pub authorized: i128,
+    pub received: i128,
+    pub held: i128,
+    pub released: i128,
+    pub written_off: i128,
+    pub claim: Option<ReturnClaim>,
 }
 
 /// Reconstruct recorded balances through `as_of` (inclusive, YYYY-MM-DD).
@@ -65,6 +108,15 @@ pub fn reconstruct<'a>(
     records: impl IntoIterator<Item = (&'a str, &'a Value)>,
     as_of: &str,
 ) -> ValidationResult<Vec<Position>> {
+    Ok(inventory(records, as_of)?.positions)
+}
+
+/// Like [`reconstruct`], including authorizations without a receipt and
+/// dated requests. Never return later claims, closures or dispositions.
+pub fn inventory<'a>(
+    records: impl IntoIterator<Item = (&'a str, &'a Value)>,
+    as_of: &str,
+) -> ValidationResult<Inventory> {
     if as_of.len() != 10
         || !as_of
             .parse::<NaiveDate>()
@@ -87,6 +139,7 @@ pub fn reconstruct<'a>(
     let mut trace = Trace {
         as_of: as_of.to_owned(),
         positions: BTreeMap::new(),
+        returns: Vec::new(),
         remaining: Some(64 * 1024 * 1024),
     };
     let mut errors = Vec::new();
@@ -101,7 +154,11 @@ pub fn reconstruct<'a>(
             "Stock history exceeds the 64 MiB trace budget.",
         ));
     }
-    Ok(trace.positions.into_values().collect())
+    trace.returns.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(Inventory {
+        positions: trace.positions.into_values().collect(),
+        returns: trace.returns,
+    })
 }
 
 // Guard the SDK boundary as well as the CLI. Never infer the target type
@@ -139,7 +196,7 @@ fn check_inputs(records: &[Record<'_>]) -> ValidationResult<()> {
     for r in records.iter().filter(|r| {
         matches!(
             r.slug,
-            "stock-movement" | "execution" | "item-revision" | "location"
+            "stock-movement" | "customer-return" | "execution" | "item-revision" | "location"
         )
     }) {
         let schema = &schemas[r.slug];
@@ -160,9 +217,10 @@ fn check_inputs(records: &[Record<'_>]) -> ValidationResult<()> {
         let mut valid = true;
         visit_references(schema, r.value, |_, key, targets| {
             valid &= local(key)
-                && aliases.get(key).is_some_and(|slug| {
-                    targets.contains(slug) || targets.contains(&schemas::SCHEMA_REF_SELF)
-                });
+                && (targets == [schemas::SCHEMA_REF_ARTEFACT]
+                    || aliases.get(key).is_some_and(|slug| {
+                        targets.contains(slug) || targets.contains(&schemas::SCHEMA_REF_SELF)
+                    }));
         });
         if !valid {
             return Err(ValidationError::msg(
@@ -178,19 +236,91 @@ type Key<'a> = (&'a str, &'a str, &'a str, &'a str);
 pub(super) struct Trace<'a> {
     as_of: String,
     positions: BTreeMap<Key<'a>, Position>,
+    returns: Vec<ReturnCase>,
     remaining: Option<usize>,
 }
 
 impl<'a> Trace<'a> {
-    pub(super) fn post(&mut self, key: Key<'a>, v: &Value, delta: i128, balance: i128) {
+    pub(super) fn includes(&self, day: &str) -> bool {
+        day <= self.as_of.as_str()
+    }
+
+    pub(super) fn case(&mut self, index: &Index<'a>, v: &'a Value, amounts: returns::Amounts) {
+        let opened = text(&v["opened_on"]);
+        if !self.includes(opened) {
+            return;
+        }
+        let entity = index.entity(v);
+        let id = text(&v["id"]);
+        let customer = index.id(&v["customer"]);
+        let order = index.id(&v["order"]);
+        let shipment = index.id(&v["shipment"]);
+        let item = index.id(&v["item"]);
+        let lot = text(&v["lot"]);
+        let location = index.id(&v["location"]);
+        let unit = text(&v["quantity"]["unit"]);
+        let proof = text(&v["claim"]["evidence"]);
+        let cost = 576
+            + [
+                entity, id, customer, order, shipment, item, lot, location, unit, proof,
+            ]
+            .iter()
+            .map(|s| s.len())
+            .sum::<usize>();
+        self.remaining = self.remaining.and_then(|n| n.checked_sub(cost));
+        if self.remaining.is_none() {
+            return;
+        }
+        let claim = &v["claim"];
+        self.returns.push(ReturnCase {
+            id: id.to_owned(),
+            entity: entity.to_owned(),
+            customer: customer.to_owned(),
+            order: order.to_owned(),
+            shipment: shipment.to_owned(),
+            item: item.to_owned(),
+            lot: lot.to_owned(),
+            location: location.to_owned(),
+            unit: unit.to_owned(),
+            opened_on: opened.to_owned(),
+            closed_on: v["closed_on"]
+                .as_str()
+                .filter(|day| self.includes(day))
+                .map(str::to_owned),
+            authorized: units(&v["quantity"]),
+            received: amounts.received,
+            held: amounts.held(),
+            released: amounts.released,
+            written_off: amounts.written_off,
+            claim: claim["requested_on"]
+                .as_str()
+                .filter(|day| self.includes(day))
+                .map(|_| ReturnClaim::deserialize(claim).expect("checked return request")),
+        });
+    }
+
+    pub(super) fn post(
+        &mut self,
+        key: Key<'a>,
+        root: &Value,
+        v: &Value,
+        delta: i128,
+        balance: i128,
+        held: i128,
+    ) {
         let date = text(&v["date"]);
-        if date > self.as_of.as_str() {
+        if !self.includes(date) {
             return;
         }
         let (entity, item, lot, location) = key;
         let unit = text(&v["quantity"]["unit"]);
-        let id = text(&v["id"]);
-        let kind = text(&v["kind"]);
+        let id = text(&root["id"]);
+        let kind = match (root["shipment"].is_null(), text(&v["kind"])) {
+            (false, "receive") => "return_receive",
+            (false, "release") => "return_release",
+            (false, "write_off") => "return_write_off",
+            (_, kind) => kind,
+        };
         // Charge aliases before copying them into the result. A long canonical
         // entity name can be shared by thousands of small movement records.
         let mut cost = 192 + id.len() + date.len() + kind.len();
@@ -208,9 +338,11 @@ impl<'a> Trace<'a> {
             location: location.to_owned(),
             unit: unit.to_owned(),
             quantity: 0,
+            held: 0,
             movements: Vec::new(),
         });
         position.quantity = balance;
+        position.held = held;
         position.movements.push(Movement {
             id: id.to_owned(),
             date: date.to_owned(),
@@ -218,6 +350,7 @@ impl<'a> Trace<'a> {
             sequence: v["sequence"].as_i64().expect("checked u32 sequence"),
             delta,
             balance,
+            held,
         });
     }
 }

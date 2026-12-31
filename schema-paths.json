@@ -1038,6 +1038,11 @@
       "path": "operations/stock-movements/"
     },
     {
+      "slug": "customer-return",
+      "kind": "collection",
+      "path": "operations/returns/"
+    },
+    {
       "slug": "integration-binding",
       "kind": "collection",
       "path": "integrations/bindings/"

@@ -38,6 +38,9 @@ pub(super) fn day(text: &str) -> Result<NaiveDate> {
     date.context("Use a calendar date in YYYY-MM-DD format.")
 }
 
+// A return document can contain several postings in the same position.
+type MovementInputs<'a> = BTreeMap<&'a str, BTreeMap<(&'a str, i64), u128>>;
+
 pub(super) struct Catalog<'a> {
     plan: &'a Plan,
     docs: BTreeMap<&'a str, Document<'a>>,
@@ -45,7 +48,7 @@ pub(super) struct Catalog<'a> {
     positions: Vec<stock::Position>,
     seen: BTreeSet<(&'a str, String)>,
     counted: BTreeSet<usize>,
-    movement_inputs: BTreeMap<String, u128>,
+    movement_inputs: MovementInputs<'a>,
 }
 
 fn date_bound(v: &Value, start: &str, end: &str) -> Result<()> {
@@ -205,7 +208,7 @@ impl<'a> Catalog<'a> {
         };
         // Resolve all direct quantity readings before evaluating the first
         // stock input. Declaring the stock first must not mask a duplicate.
-        let mut movement_inputs = BTreeMap::new();
+        let mut movement_inputs = MovementInputs::new();
         for (i, input) in plan.inputs.iter().enumerate() {
             if let Source::Field {
                 schema,
@@ -213,12 +216,38 @@ impl<'a> Catalog<'a> {
                 record,
                 ..
             } = &input.source
-                && schema == "stock-movement"
-                && pointer == "/quantity"
                 && let Some(movement) = docs.get(record.as_str())
             {
+                let posting = match schema.as_str() {
+                    "stock-movement" if pointer == "/quantity" => movement.data,
+                    "customer-return"
+                        if pointer.starts_with("/events/") && pointer.ends_with("/quantity") =>
+                    {
+                        let event = movement
+                            .data
+                            .pointer(pointer.trim_end_matches("/quantity"))
+                            .context("Missing return posting.")?;
+                        if event["kind"] == "release" {
+                            continue;
+                        }
+                        event
+                    }
+                    _ => continue,
+                };
                 let bit = 1u128.checked_shl(i as u32).context("Too many inputs.")?;
-                movement_inputs.insert(movement.id()?.to_owned(), bit);
+                let id = movement.data["id"]
+                    .as_str()
+                    .context("Expected a movement ID.")?;
+                let date = posting["date"]
+                    .as_str()
+                    .context("Expected a posting date.")?;
+                let seq = posting["sequence"]
+                    .as_i64()
+                    .context("Expected a posting sequence.")?;
+                movement_inputs
+                    .entry(id)
+                    .or_default()
+                    .insert((date, seq), bit);
             }
         }
         let result = Self {
@@ -446,10 +475,13 @@ impl<'a> Catalog<'a> {
                         .context("Stock sum exceeds exact range.")?;
                     // A ledger position inherits the movements that
                     // construct it. Keep a distinct bit for other postings.
-                    for movement in &p.movements {
+                    for movement in p.movements.iter().filter(|m| m.delta != 0) {
                         dependencies |= self
                             .movement_inputs
-                            .get(&movement.id)
+                            .get(movement.id.as_str())
+                            .and_then(|events| {
+                                events.get(&(movement.date.as_str(), movement.sequence))
+                            })
                             .copied()
                             .unwrap_or(bit);
                     }

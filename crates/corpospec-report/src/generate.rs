@@ -580,6 +580,30 @@ mod tests {
                 ][..],
             ),
             (
+                "forge",
+                Some("2026-05"),
+                &["operations/stock-movements/sleeves"][..],
+                &[
+                    "operations/returns/cedar-bend",
+                    "evidence/forge/ff-0608/intake",
+                ][..],
+            ),
+            (
+                "forge",
+                Some("2026-06"),
+                &[
+                    "operations/returns/cedar-bend",
+                    "Received on hold",
+                    "Returned to usable stock",
+                    "Written off",
+                    "evidence/forge/ff-0608/intake",
+                    "evidence/forge/ff-0608/scrap",
+                    "settlement unverified",
+                    "68.00 USD",
+                ][..],
+                &["evidence/forge/ff-0608/refund"][..],
+            ),
+            (
                 "swim",
                 None,
                 &[

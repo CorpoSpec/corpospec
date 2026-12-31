@@ -292,6 +292,8 @@ const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
         "foundation",
         &["Money", "Quantity", "PillarPlan", "RecordRequirement"],
     ),
+    // A return owns the inspection events and any requested remedy.
+    ("customer_return", &["ReturnEvent", "ReturnClaim"]),
     // Components, order lines and readings are meaningful only in their parent.
     (
         "commerce",

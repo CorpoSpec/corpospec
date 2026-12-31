@@ -1,6 +1,7 @@
 //! Cross-record checks for the commitments, inventory and observations in COMMERCE.md.
 mod credits;
 mod payments;
+mod returns;
 pub mod stock;
 
 use super::foundation::Record;
@@ -271,29 +272,58 @@ impl<'a> Ledger<'a> {
         errors: &mut Vec<String>,
         mut trace: Option<&mut stock::Trace<'a>>,
     ) {
-        let mut events: Vec<_> = records
-            .iter()
-            .filter(|r| r.slug == "stock-movement")
-            .collect();
-        let order = |v: &'a Value| (index.entity(v), text(&v["date"]), integer(&v["sequence"]));
-        events.sort_by_key(|r| order(r.value));
+        let mut events = returns::postings(records, index, errors, trace.as_deref_mut());
+        let order = |root: &'a Value, event: &'a Value| {
+            (
+                index.entity(root),
+                text(&event["date"]),
+                integer(&event["sequence"]),
+            )
+        };
+        events.sort_by_key(|(r, event)| order(r.value, event));
         let mut previous = None;
         let mut balances = BTreeMap::new();
         let mut active_lots = BTreeSet::new();
         let mut openings = BTreeSet::new();
         let mut produced = BTreeSet::new();
-        for r in events {
+        for (r, event) in events {
             let v = r.value;
             let mut check = Check {
                 errors,
                 path: r.path,
             };
-            let key = order(v);
+            let key = order(v, event);
             check.require(
                 previous != Some(key),
                 "duplicate movement sequence for entity and day",
             );
             previous = Some(key);
+            if r.slug == "customer-return" {
+                let position = (
+                    key.0,
+                    index.id(&v["item"]),
+                    text(&v["lot"]),
+                    index.id(&v["location"]),
+                );
+                let qty = units(&event["quantity"]);
+                let (delta, hold) = match text(&event["kind"]) {
+                    "receive" => (qty, qty),
+                    "release" => (0, -qty),
+                    "write_off" => (-qty, -qty),
+                    _ => continue,
+                };
+                let (balance, held) = balances.entry(position).or_insert((0i128, 0i128));
+                *balance += delta;
+                *held += hold;
+                check.require(
+                    *held >= 0 && *held <= *balance,
+                    "return hold exceeds physical stock",
+                );
+                if let Some(t) = trace.as_deref_mut() {
+                    t.post(position, v, event, delta, *balance, *held);
+                }
+                continue;
+            }
             let kind = text(&v["kind"]);
             let item = index.get(&v["item"]);
             let id = index.id(&v["item"]);
@@ -329,13 +359,17 @@ impl<'a> Ledger<'a> {
                     continue;
                 }
                 let position = (key.0, id, lot, location);
-                let balance = balances.entry(position).or_insert(0i128);
+                let (balance, held) = balances.entry(position).or_insert((0i128, 0i128));
                 *balance += delta;
                 if delta < 0 {
                     check.require(*balance >= 0, "negative lot stock at source location");
+                    check.require(
+                        *held == 0 || *balance >= *held,
+                        "cannot use stock held for return inspection",
+                    );
                 }
                 if let Some(trace) = trace.as_deref_mut() {
-                    trace.post(position, v, delta, *balance);
+                    trace.post(position, v, event, delta, *balance, *held);
                 }
             }
             if matches!(kind, "opening" | "transfer" | "write_off") {
@@ -1210,7 +1244,7 @@ fn evaluate<'a>(
                     );
                 }
             }
-            "execution" | "stock-movement" => {}
+            "execution" | "stock-movement" | "customer-return" => {}
             "integration-binding" => check_binding(v, &index, &mut check),
             "integration-run" => {
                 check.require(
@@ -1965,6 +1999,7 @@ mod tests {
             "operations/stock-movements/transfer.yaml",
             "operations/stock-movements/sleeves.yaml",
             "operations/executions/sleeves.yaml",
+            "operations/returns/cedar-bend.yaml",
         ] {
             f.remove(key);
         }

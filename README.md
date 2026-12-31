@@ -298,6 +298,15 @@ corpospec report stock . --corpospec-dir examples/roastery --as-of 2026-09-30 --
 [Review a discrepancy](crates/corpospec-report/STOCK.md) or inspect a single
 observation. The report keeps lots and locations separate and never changes stock.
 
+Forge shipped 360 sleeves and had 36 left. A [customer return](examples/forge/operations/returns/cedar-bend.yaml)
+brings five back in June. Compare the count on arrival, when all five are
+held, to the count after inspection, when four are usable and one is scrapped.
+
+```sh
+corpospec report stock . --corpospec-dir examples/forge --as-of 2026-06-10 --counts examples/flows/inventory/dispatch-hold.json --check
+corpospec report stock . --corpospec-dir examples/forge --as-of 2026-06-12 --counts examples/flows/inventory/dispatch-inspected.json --check
+```
+
 ## Verify a shipment
 
 The [distribution model](crates/corpospec-ontology/GROUP.md) moves kits and cash between two entities.

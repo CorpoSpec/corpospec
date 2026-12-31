@@ -70,21 +70,75 @@ impl Report {
                 amount(p.difference.as_deref(), &unit, true),
             )
             .unwrap();
+            if let (Some(held), Some(usable)) = (&p.held, &p.usable) {
+                writeln!(
+                    out,
+                    "  Held {}   Usable {}",
+                    amount(Some(held), &unit, false),
+                    amount(Some(usable), &unit, false)
+                )
+                .unwrap();
+            }
             if p.movements.is_empty() {
                 out.push_str("  No recorded movements for this position.\n");
             }
             for m in &p.movements {
                 writeln!(
                     out,
-                    "  {} #{}  {}  {}  →  {}  [{}]",
+                    "  {} #{}  {}  {}  →  {}  (held {})  [{}]",
                     clean(&m.date),
                     m.sequence,
                     clean(&m.kind),
                     amount(Some(&m.delta), &unit, true),
                     amount(Some(&m.balance), &unit, false),
+                    amount(Some(&m.held), &unit, false),
                     clean(&m.id),
                 )
                 .unwrap();
+            }
+        }
+        if !self.returns.is_empty() {
+            out.push_str("\nCustomer returns · counted stock includes held units. Requests do not establish settlement.\n");
+            for case in &self.returns {
+                writeln!(
+                    out,
+                    "  {} · {} · {} · lot {} · opened {} · closed {}",
+                    clean(&case.id),
+                    clean(&case.customer),
+                    clean(&case.shipment),
+                    clean(&case.lot),
+                    case.opened_on,
+                    case.closed_on.as_deref().unwrap_or("—")
+                )
+                .unwrap();
+                writeln!(
+                    out,
+                    "  Authorized {} · received {} · held {} · released {} · written off {} ({})",
+                    case.authorized,
+                    case.received,
+                    case.held,
+                    case.released,
+                    case.written_off,
+                    clean(&case.unit)
+                )
+                .unwrap();
+                if let Some(claim) = &case.claim {
+                    let requested = claim
+                        .amount
+                        .as_ref()
+                        .map(|m| {
+                            let n =
+                                i128::from(m.minor) * (super::SCALE / 10_i128.pow(m.scale.into()));
+                            format!(" {} {}", m.currency.0, super::decimal(n))
+                        })
+                        .unwrap_or_default();
+                    writeln!(
+                        out,
+                        "  {:?} requested {}{}",
+                        claim.kind, claim.requested_on, requested
+                    )
+                    .unwrap();
+                }
             }
         }
         out.push_str("\nDifference = counted minus book. A dash means unavailable. An arrow shows the balance after a recorded movement.\n");
@@ -108,6 +162,7 @@ mod tests {
             location: None,
             basis: Basis::Sample,
             status: Status::Differences,
+            returns: Vec::new(),
             positions: vec![Position {
                 entity: "entity/atelier".into(),
                 location: "operations/locations/store".into(),
@@ -115,6 +170,8 @@ mod tests {
                 lot: "Café </script><script>prompt(5)</script>\u{1b}\u{202e}".into(),
                 unit: "kg".into(),
                 book: Some("123456789.123456789".into()),
+                held: Some("0".into()),
+                usable: Some("123456789.123456789".into()),
                 counted: Some("123456789.123456790".into()),
                 difference: Some("0.000000001".into()),
                 finding: Finding::Difference,
@@ -125,6 +182,7 @@ mod tests {
                     kind: "opening".into(),
                     delta: "123456789.123456789".into(),
                     balance: "123456789.123456789".into(),
+                    held: "0".into(),
                 }],
             }],
         }

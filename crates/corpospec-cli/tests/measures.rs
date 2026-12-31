@@ -400,3 +400,37 @@ fn a_flat_bag_price_cannot_be_read_as_the_price_per_kilogram() {
     plan["checks"][0]["left"] = json!("total");
     assert!(decode(&plan).evaluate(&snapshot).unwrap().passed);
 }
+
+#[test]
+fn closing_stock_and_its_own_return_postings_are_the_same_evidence() {
+    let snapshot = Snapshot::load(&example("forge")).unwrap();
+    let mut plan = json!({
+        "version":"corpospec.measures/v1","title":"Return custody",
+        "entity":"entity/company","start":"2026-05-01","end":"2026-06-12","as_of":"2026-06-12",
+        "inputs":[
+            {"id":"physical","label":"Physical stock","source":{"kind":"stock",
+                "item":"product/revisions/m42","location":"operations/locations/dispatch","lot":"FF-0507"}},
+            {"id":"transfer","label":"Moved to dispatch","source":{"kind":"field",
+                "schema":"stock-movement","record":"operations/stock-movements/transfer","pointer":"/quantity"}},
+            {"id":"shipment","label":"Dispatched","source":{"kind":"field",
+                "schema":"stock-movement","record":"operations/stock-movements/sleeves","pointer":"/quantity"}},
+            {"id":"receipt","label":"Received on hold","source":{"kind":"field",
+                "schema":"customer-return","record":"operations/returns/cedar-bend","pointer":"/events/0/quantity"}},
+            {"id":"scrap","label":"Scrapped","source":{"kind":"field",
+                "schema":"customer-return","record":"operations/returns/cedar-bend","pointer":"/events/2/quantity"}}
+        ],
+        "steps":[
+            {"id":"may","label":"After delivery","op":"subtract","left":"transfer","right":"shipment"},
+            {"id":"onsite","label":"After receipt","op":"add","left":"may","right":"receipt"},
+            {"id":"after","label":"After inspection","op":"subtract","left":"onsite","right":"scrap"}
+        ],
+        "checks":[{"label":"Stock","left":"after","right":"physical","comparison":"equals"}]
+    });
+    invalid(&snapshot, &plan, "distinct evidence");
+    plan["inputs"].as_array_mut().unwrap().reverse();
+    invalid(&snapshot, &plan, "distinct evidence");
+    plan["inputs"][4]["source"] = json!({"kind":"assumption","units":40,"scale":0,"unit":"piece"});
+    assert!(decode(&plan).evaluate(&snapshot).unwrap().passed);
+    plan["end"] = json!("2026-06-11");
+    invalid(&snapshot, &plan, "falls outside");
+}

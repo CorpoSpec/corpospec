@@ -436,3 +436,109 @@ fn a_piece_count_is_not_an_area_volume_or_weight_measurement() {
         invalid(stock(&root).args(["--as-of", DAY, "--observation", OBSERVATION]));
     }
 }
+
+#[test]
+fn customer_returns_preserve_the_sale_and_separate_physical_counts_from_usable_stock() {
+    let dir = tempdir().unwrap();
+    let mut count = sheet();
+    for (day, physical, held, usable, received, released, lost) in [
+        ("2026-05-24", 36, 0, 36, 0, 0, 0),
+        ("2026-06-08", 36, 0, 36, 0, 0, 0),
+        ("2026-06-10", 41, 5, 36, 5, 0, 0),
+        ("2026-06-11", 41, 1, 40, 5, 4, 0),
+        ("2026-06-12", 40, 0, 40, 5, 4, 1),
+    ] {
+        count["counted_on"] = json!(day);
+        count["lines"][0]["quantity"]["units"] = json!(physical);
+        let doc = report(counted(&dir, day, &count).arg("--check"), 0);
+        let row = position(&doc, DISPATCH, SLEEVE);
+        assert_eq!(row["book"], physical.to_string());
+        assert_eq!(row["held"], held.to_string());
+        assert_eq!(row["usable"], usable.to_string());
+        assert_eq!(row["movements"][1]["delta"], "-360");
+        if day < "2026-06-08" {
+            assert_eq!(doc["returns"], json!([]));
+            continue;
+        }
+        let case = &doc["returns"][0];
+        assert_eq!(case["received"], received.to_string());
+        assert_eq!(case["released"], released.to_string());
+        assert_eq!(case["written_off"], lost.to_string());
+        assert_eq!(case["held"], held.to_string());
+        if day < "2026-06-12" {
+            assert!(case["closed_on"].is_null() && case["claim"].is_null());
+        } else {
+            assert_eq!(case["closed_on"], day);
+            assert_eq!(case["claim"]["kind"], "credit");
+            assert_eq!(case["claim"]["amount"]["minor"], 6800);
+        }
+    }
+    count["counted_on"] = json!("2026-06-10");
+    count["lines"][0]["quantity"]["units"] = json!(36);
+    let doc = report(counted(&dir, "2026-06-10", &count).arg("--check"), 1);
+    assert_eq!(position(&doc, DISPATCH, SLEEVE)["difference"], "-5");
+    assert_eq!(
+        report(ledger("2026-06-12").args(["--location", SHOP]), 0)["returns"],
+        json!([])
+    );
+}
+
+#[test]
+fn return_records_cannot_hide_behind_noncanonical_files_or_a_past_count() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("company");
+    copy(&forge(), &root);
+    let case = root.join("operations/returns/cedar-bend.yaml");
+    let raw = fs::read_to_string(&case).unwrap();
+    let out = dir.path().join("audit.html");
+    for (from, to) in [
+        ("kind: receive", "kind: release"),
+        ("lot: FF-0507", "lot: WRONG"),
+        ("units: 5", "units: 4"),
+        ("minor: 6800", "minor: 34001"),
+        ("2026-06-08", "2026-05-01"),
+    ] {
+        assert!(raw.contains(from));
+        fs::write(&case, raw.replacen(from, to, 1)).unwrap();
+        invalid(stock(&root).args(["--as-of", DAY, "--html"]).arg(&out));
+        assert!(!out.exists());
+    }
+    fs::write(&case, raw).unwrap();
+    fs::rename(&case, case.with_extension("yml")).unwrap();
+    invalid(stock(&root).args(["--as-of", DAY]));
+}
+
+#[test]
+fn stock_exports_a_case_summary_without_personal_or_opaque_evidence_fields() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("company");
+    copy(&forge(), &root);
+    let case = root.join("operations/returns/cedar-bend.yaml");
+    let raw = fs::read_to_string(&case).unwrap();
+    fs::write(
+        &case,
+        raw.replace("Cedar Bend reported", "private-marker reported")
+            .replace("evidence/forge/", "evidence/private-marker/"),
+    )
+    .unwrap();
+    let output = dir.path().join("case.html");
+    let doc = report(
+        stock(&root)
+            .args(["--as-of", "2026-06-12", "--html"])
+            .arg(&output),
+        0,
+    );
+    let item = &doc["returns"][0];
+    assert!(item.get("owner").is_none());
+    assert!(item["claim"].get("evidence").is_none());
+    let html = fs::read_to_string(output).unwrap();
+    assert!(!html.contains(MARKER));
+    let display = stock(&root)
+        .args(["--as-of", "2026-06-12"])
+        .assert()
+        .success();
+    let text = String::from_utf8_lossy(&display.get_output().stdout);
+    assert!(text.contains("Held 0 pieces   Usable 40 pieces"));
+    assert!(text.contains("Credit requested 2026-06-12 USD 68"));
+    assert!(!text.contains(MARKER));
+}
