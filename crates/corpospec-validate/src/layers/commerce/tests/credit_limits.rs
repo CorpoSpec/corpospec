@@ -180,3 +180,246 @@ fn withholding_caps_the_reversal_of_a_supplier_charge() {
         fails(&files, BILL, "/payments/0/amount", json!(amount), "credit");
     }
 }
+
+const DESIGN: &str = "financials/subledger/invoices-issued/mill-design";
+
+#[test]
+fn reverse_only_foreign_zero_cannot_expand_a_deposit() {
+    let mut files = examples("studio");
+    let inv = files.get_mut(&format!("{DESIGN}.yaml")).unwrap();
+    inv["currency"] = json!("EUR");
+    inv["lines"][0]["unit_price"] = json!(0);
+    inv["lines"][0]["total_net"] = json!(0);
+    inv["total_net"] = json!(0);
+    inv["total_gross"] = json!(0);
+    let deposit = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    deposit["reconciled_to"] = json!([INVOICE, DESIGN]);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(
+        &files,
+        RECEIPT,
+        "/amount",
+        json!(1_000_000_000),
+        "invoice allocations",
+    );
+}
+
+#[test]
+fn sale_terms_cannot_precede_issue_and_declared_rates_are_positive() {
+    let mut files = examples("studio");
+    fails(
+        &files,
+        INVOICE,
+        "/due_at",
+        json!("2025-03-01"),
+        "due before issue",
+    );
+    fails(
+        &files,
+        INVOICE,
+        "/status",
+        json!("overdue"),
+        "payable amount",
+    );
+    fails(&files, INVOICE, "/lines/0/vat_rate", json!(-0.2), "VAT");
+    // Delivery of a supplier invoice to us may be late.
+    files.get_mut(&format!("{BILL}.yaml")).unwrap()["due_at"] = json!("2025-03-01");
+    assert!(issues(&files).is_empty());
+    let sale = files.get_mut(&format!("{INVOICE}.yaml")).unwrap();
+    sale["payments"][0]["fx_rate"] = json!(1);
+    assert!(issues(&files).is_empty());
+    fails(
+        &files,
+        INVOICE,
+        "/payments/0/fx_rate",
+        json!(-7),
+        "exchange rate",
+    );
+}
+
+#[test]
+fn an_unsigned_credit_must_fit_as_a_whole_next_to_an_open_invoice() {
+    // At scale 100, a reverse-only ordinary invoice provides between zero
+    // and 76.8. The credit can contribute either -100 or +100.
+    let mut files = credit(&[(100, 148)]);
+    let design = files.get_mut(&format!("{DESIGN}.yaml")).unwrap();
+    design["lines"][0]["unit_price"] = json!(76.8);
+    design["lines"][0]["total_net"] = json!(76.8);
+    design["total_net"] = json!(76.8);
+    design["total_gross"] = json!(76.8);
+    let deposit = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    deposit["reconciled_to"] = json!([INVOICE, DESIGN]);
+    for amount in [-100., -52., -23.2, 100., 148., 176.8] {
+        files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["amount"] = json!(amount);
+        assert!(issues(&files).is_empty(), "{amount} {:?}", issues(&files));
+    }
+    for amount in [-100.01, -23.19, 0., 48., 99.99, 176.81] {
+        assert!(
+            !{
+                files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["amount"] = json!(amount);
+                issues(&files)
+            }
+            .is_empty(),
+            "{amount}"
+        );
+    }
+}
+
+#[test]
+fn two_rows_cannot_both_claim_the_same_unsigned_directions() {
+    let mut files = credit(&[(100, 60), (100, -60)]);
+    let mut other = files[&format!("{INVOICE}.yaml")].clone();
+    other["id"] = json!(DESIGN);
+    other["invoice_number"] = json!("LS-2602");
+    other["lines"][0]["unit_price"] = json!(40);
+    other["lines"][0]["total_net"] = json!(-40);
+    other["total_net"] = json!(-40);
+    other["total_gross"] = json!(-40);
+    for p in other["payments"].as_array_mut().unwrap() {
+        p["amount"] = json!(40);
+    }
+    files.insert(format!("{DESIGN}.yaml"), other);
+    for id in [RECEIPT, SECOND] {
+        files.get_mut(&format!("{id}.yaml")).unwrap()["reconciled_to"] = json!([INVOICE, DESIGN]);
+    }
+    for first in [-140, -60, 60, 140] {
+        files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["amount"] = json!(first);
+        for second in [-140, -60, 60, 140] {
+            files.get_mut(&format!("{SECOND}.yaml")).unwrap()["amount"] = json!(second);
+            assert_eq!(
+                issues(&files).is_empty(),
+                first == -second,
+                "{first}, {second}"
+            );
+        }
+    }
+}
+
+#[test]
+fn one_issued_number_does_not_create_two_open_receivables() {
+    let mut files = examples("studio");
+    let mut copy = files[&format!("{INVOICE}.yaml")].clone();
+    copy["payments"] = json!([]);
+    copy["id"] = json!(DESIGN);
+    files.insert(format!("{DESIGN}.yaml"), copy);
+    let deposit = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    deposit["reconciled_to"] = json!([INVOICE, DESIGN]);
+    deposit["amount"] = json!(48000);
+    assert!(issues(&files).iter().any(|e| e.contains("invoice number")));
+    files.get_mut(&format!("{DESIGN}.yaml")).unwrap()["invoice_number"] = json!("LS-2602");
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    files.get_mut(&format!("{BILL}.yaml")).unwrap()["withholding_tax"] =
+        json!({"kind":"illustrative","rate_pct":0,"amount":1});
+    assert!(!issues(&files).is_empty());
+}
+
+#[test]
+fn ambiguous_ids_and_folders_cannot_absorb_unexplained_cash() {
+    let files = examples("studio");
+    for key in [INVOICE, RECEIPT] {
+        let mut f = files.clone();
+        let other = format!("{key}-other");
+        f.get_mut(&format!("{key}.yaml")).unwrap()["id"] = json!(other);
+        f.insert(
+            format!("{other}.yaml"),
+            files[&format!("{key}.yaml")].clone(),
+        );
+        if key == INVOICE {
+            f.get_mut(&format!("{key}.yaml")).unwrap()["invoice_number"] = json!("LS-2603");
+            f.get_mut(&format!("{key}.yaml")).unwrap()["payments"] = json!([]);
+        } else {
+            f.get_mut(&format!("{key}.yaml")).unwrap()["reconciled_to"] = json!([]);
+        }
+        assert!(
+            issues(&f)
+                .iter()
+                .any(|e| e.contains("unambiguous") || e.contains("identify a local bank")),
+            "{:?}",
+            issues(&f)
+        );
+    }
+    fails(
+        &files,
+        RECEIPT,
+        "/reconciled_to",
+        json!([INVOICE, "financials/subledger"]),
+        "unambiguous",
+    );
+}
+
+#[test]
+fn two_equal_credits_cannot_split_a_whole_refund_across_open_balances() {
+    let source = credit(&[(100, 100)]);
+    let a = "financials/subledger/invoices-issued/refund-a";
+    let b = "financials/subledger/invoices-issued/refund-b";
+    let mut files = examples("studio");
+    files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["reconciled_to"] = json!([INVOICE, a, b]);
+    for (id, statement) in [(a, SECOND), (b, THIRD)] {
+        let mut note = source[&format!("{INVOICE}.yaml")].clone();
+        note["id"] = json!(id);
+        note["invoice_number"] = json!(id);
+        files.insert(format!("{id}.yaml"), note);
+        let mut payout = source[&format!("{RECEIPT}.yaml")].clone();
+        payout["id"] = json!(statement);
+        payout["amount"] = json!(-100);
+        payout["reconciled_to"] = json!([id]);
+        files.insert(format!("{statement}.yaml"), payout);
+    }
+    // Both signs of either credit fit the first row alone. Exactly one
+    // must supply a whole 100 refund, and neither has enough remaining.
+    assert!(!issues(&files).is_empty());
+    files.get_mut(&format!("{SECOND}.yaml")).unwrap()["amount"] = json!(-75);
+    files.get_mut(&format!("{THIRD}.yaml")).unwrap()["amount"] = json!(-25);
+    assert!(!issues(&files).is_empty());
+    for statement in [SECOND, THIRD] {
+        let mut possible = files.clone();
+        possible.remove(&format!("{statement}.yaml"));
+        assert!(issues(&possible).is_empty(), "{:?}", issues(&possible));
+    }
+}
+
+#[test]
+fn large_unsigned_legacy_groups_keep_amount_bounds_without_enumeration() {
+    // Includes more than a machine word of ambiguous directions.
+    let mut files = examples("studio");
+    let source = credit(&[(100, 100)]);
+    for n in 0..70 {
+        let id = format!("{DESIGN}-{n}");
+        let mut note = source[&format!("{INVOICE}.yaml")].clone();
+        note["id"] = json!(id);
+        note["invoice_number"] = json!(id);
+        files.insert(format!("{id}.yaml"), note);
+        files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["reconciled_to"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(id));
+    }
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(
+        &files,
+        RECEIPT,
+        "/amount",
+        json!(24001),
+        "invoice allocations",
+    );
+    files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["amount"] = json!(31000);
+    assert!(issues(&files).is_empty());
+}
+
+#[test]
+fn explicit_signed_refunds_constrain_status_and_a_zero_payment_is_no_refund() {
+    let mut partial = credit(&[(-30, -30)]);
+    assert!(issues(&partial).iter().any(|e| e.contains("credit status")));
+    partial.get_mut(&format!("{INVOICE}.yaml")).unwrap()["status"] = json!("partially_paid");
+    assert!(issues(&partial).is_empty());
+    let mut full = credit(&[(-100, -100)]);
+    fails(
+        &full,
+        INVOICE,
+        "/status",
+        json!("partially_paid"),
+        "credit status",
+    );
+    full.get_mut(&format!("{INVOICE}.yaml")).unwrap()["payments"] = json!([]);
+    fails(&full, RECEIPT, "/amount", json!(0), "dedicated credit");
+}

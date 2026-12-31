@@ -565,6 +565,9 @@ fn signed_credits_reconcile_sales_and_supplier_payments_in_either_direction() {
         let mut files = examples("studio");
         let mut note = files[&format!("{invoice}.yaml")].clone();
         note["id"] = json!(credit);
+        if invoice == AR {
+            note["invoice_number"] = json!("LC-1024");
+        }
         note["lines"][0]["total_net"] = json!(-100);
         note["lines"][0]["quantity"] = json!(-1);
         note["lines"][0]["unit_price"] = json!(100);

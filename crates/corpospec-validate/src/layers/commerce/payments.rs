@@ -6,10 +6,13 @@ use super::{
 };
 
 mod allocation;
+mod directions;
+mod register;
 use allocation::Balances;
 
 #[derive(Default)]
 struct Applications<'a> {
+    issued: BTreeSet<(&'a str, &'a str)>,
     invoices: BTreeMap<&'a str, Invoice<'a>>,
     // Canonical bank ID -> canonical invoice ID -> application(s).
     by_bank: BTreeMap<&'a str, BTreeMap<&'a str, Application>>,
@@ -46,6 +49,19 @@ impl<'a> Applications<'a> {
             Credit::new(v, index, record.slug == "invoice-issued")
         };
         let draft = !ordered && v["status"] == "draft";
+        if record.slug == "invoice-issued" && !draft {
+            let number = text(&v["invoice_number"]).trim();
+            check.require(
+                !number.is_empty() && self.issued.insert((index.id(&v["entity"]), number)),
+                "an issued invoice number must be present and unique for the entity",
+            );
+            if !ordered {
+                check.require(
+                    text(&v["issued_at"]) <= text(&v["due_at"]),
+                    "invoice due before issue",
+                );
+            }
+        }
         if !ordered && !draft && !applications.is_empty() {
             if credit.is_some() {
                 check_invoice_lines(v, check);
@@ -84,7 +100,9 @@ impl<'a> Applications<'a> {
             if external {
                 continue;
             }
-            if index.slug(reference) != "bank-transaction" {
+            if index.slug(reference) != "bank-transaction"
+                || index.ambiguous.contains(text(reference))
+            {
                 check.require(
                     false,
                     "invoice payment must identify a local bank transaction",
@@ -101,10 +119,10 @@ impl<'a> Applications<'a> {
                 // A draft is not settlement evidence.
                 continue;
             }
-            if v["currency"] != bank["currency"] {
+            if v["currency"] != bank["currency"] || !p["fx_rate"].is_null() {
                 check.require(
                     p["fx_rate"].as_f64().is_some_and(|rate| rate > 0.0),
-                    "cross-currency invoice application requires a positive exchange rate",
+                    "invoice application requires a positive exchange rate",
                 );
             }
             let applied = self
@@ -138,14 +156,22 @@ impl<'a> Applications<'a> {
         &self,
         bank: &'a Value,
         index: &Index<'a>,
-        balances: &mut Balances<'a>,
-        check: &mut Check<'_, '_>,
+        register: &mut register::Register<'a>,
+        check: &mut Check<'a, '_>,
     ) {
         let id = text(&bank["id"]);
         let complete = bank["reconciliation_status"] == "reconciled";
         let mut targets = BTreeSet::new();
         for target in rows(&bank["reconciled_to"]) {
             let key = index.id(target);
+            check.require(
+                !index.ambiguous.contains(text(target))
+                    && matches!(
+                        index.slug(target),
+                        "invoice-issued" | "invoice-received" | "journal"
+                    ),
+                "bank reconciliation requires an unambiguous local invoice or journal",
+            );
             check.require(
                 targets.insert(key) || !self.invoices.contains_key(key),
                 "duplicate invoice reconciliation target",
@@ -156,7 +182,6 @@ impl<'a> Applications<'a> {
             .flatten();
         let mut unknown = !complete;
         let mut cash = Cash::default();
-        let mut unsigned_credits = super::credits::Unsigned::default();
         let mut ordinary = None;
         let mut involved = false;
         for (&key, applied) in self.by_bank.get(id).into_iter().flatten() {
@@ -193,20 +218,8 @@ impl<'a> Applications<'a> {
                     sale,
                     (comparable, unsigned, single_amount, applied.amount),
                     check,
-                    &mut unsigned_credits,
                 );
             }
-        }
-
-        if complete
-            && targets.is_empty()
-            && cash.incoming.bound.is_some()
-            && cash.outgoing.bound.is_some()
-        {
-            unsigned_credits.check(
-                decimal(&bank["amount"], NANO).and_then(|n| n.checked_sub(cash.fixed)),
-                check,
-            );
         }
 
         if complete {
@@ -232,6 +245,7 @@ impl<'a> Applications<'a> {
                     check_invoice_lines(v, check);
                 }
                 if let Some(note) = &invoice.credit {
+                    check.require(single_amount != Some(0), "a dedicated credit requires a nonzero bank movement or explicit offsetting applications");
                     note.allow_unallocated(key, &mut cash, sale, comparable, check);
                 } else {
                     check.require(
@@ -250,7 +264,12 @@ impl<'a> Applications<'a> {
                         single_amount != Some(0),
                         "a standalone invoice receipt cannot be zero",
                     );
-                    cash.allow(key, sale, invoice.open.filter(|_| comparable), None);
+                    cash.allow(
+                        key,
+                        sale,
+                        invoice.open.filter(|open| comparable || *open == 0),
+                        None,
+                    );
                 }
             }
         }
@@ -264,30 +283,46 @@ impl<'a> Applications<'a> {
             let Some(sale) = ordinary else { return };
             cash.unbounded(sale, false);
         }
-        check.require(
-            decimal(&bank["amount"], NANO).is_some_and(|amount| cash.permits(amount, balances)),
-            "invoice allocations or payment direction disagree with available bank amount",
-        );
+        if let Some(amount) = decimal(&bank["amount"], NANO) {
+            register.0.push(register::Row {
+                path: check.path,
+                cash,
+                amount,
+            });
+        } else {
+            check.require(false, "invoice allocations need an exact bank amount");
+        }
     }
 }
 
 // Bounds on a signed bank row. Exact applications are fixed. Missing payment
 // details can account for at most the unspent part of each comparable invoice.
 // None means an unknown bound (for example FX), never arithmetic overflow.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Cash<'a> {
     fixed: i128,
     incoming: Capacity<'a>,
     outgoing: Capacity<'a>,
     overflow: bool,
+    unsigned: Vec<UnsignedLeg<'a>>,
 }
 
+#[derive(Clone)]
+struct UnsignedLeg<'a> {
+    id: &'a str,
+    amount: i128,
+    incoming: i128,
+    outgoing: i128,
+}
+
+#[derive(Clone)]
 struct Capacity<'a> {
     bound: Option<i128>,
     required: bool,
     open: Vec<Available<'a>>,
 }
 
+#[derive(Clone)]
 struct Available<'a> {
     id: &'a str,
     invoice: i128,
@@ -375,7 +410,16 @@ impl<'a> Cash<'a> {
         }
     }
 
-    fn permits(self, amount: i128, balances: &mut Balances<'a>) -> bool {
+    pub(super) fn credit(&mut self, id: &'a str, amount: i128, incoming: i128, outgoing: i128) {
+        self.unsigned.push(UnsignedLeg {
+            id,
+            amount,
+            incoming,
+            outgoing,
+        });
+    }
+
+    fn permits(&self, amount: i128, balances: &mut Balances<'a>) -> bool {
         let Some(delta) = amount.checked_sub(self.fixed) else {
             return false;
         };
@@ -413,16 +457,39 @@ pub(super) fn check_payments<'a>(
     }
     // A reconciled row can claim a paid invoice even when that invoice
     // explicitly names another row. Check the reverse-only claims as well.
-    let mut balances = Balances::default();
+    let mut register = register::Register::default();
+    let mut unlisted = BTreeSet::new();
     for r in records.iter().filter(|r| r.slug == "bank-transaction") {
+        if r.value["reconciliation_status"] == "reconciled" {
+            let listed = applications.by_bank.get(text(&r.value["id"]));
+            for target in rows(&r.value["reconciled_to"]) {
+                let key = index.id(target);
+                if listed.is_none_or(|entries| !entries.contains_key(key)) {
+                    unlisted.insert(key);
+                }
+            }
+        }
         applications.reconcile(
             r.value,
             index,
-            &mut balances,
+            &mut register,
             &mut Check {
                 path: r.path,
                 errors,
             },
         );
     }
+    for (id, invoice) in applications.invoices {
+        if let Some(credit) = invoice.credit {
+            credit.check_status(
+                text(&invoice.record.value["status"]),
+                unlisted.contains(id),
+                &mut Check {
+                    path: invoice.record.path,
+                    errors,
+                },
+            );
+        }
+    }
+    register.check(errors);
 }

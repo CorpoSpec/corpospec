@@ -25,6 +25,9 @@ fn receipt_and_shipment_invoice_evidence_must_match_their_order() {
         let duplicate = format!("{expected}-other");
         let mut copy = f[&format!("{expected}.yaml")].clone();
         copy["id"] = json!(duplicate);
+        if expected == invoice {
+            copy["invoice_number"] = json!("FF-OTHER");
+        }
         copy["payments"] = json!([]);
         f.insert(format!("{duplicate}.yaml"), copy);
         f.get_mut(&key).unwrap()["evidence"] = json!(expected);

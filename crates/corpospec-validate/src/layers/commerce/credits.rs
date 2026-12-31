@@ -151,6 +151,22 @@ impl Credit {
         );
     }
 
+    // A negative invoice with only signed refunds has an unambiguous paid
+    // direction. Bank-only claims may cover additional unlisted refunds.
+    pub(super) fn check_status(&self, status: &str, unlisted: bool, check: &mut Check<'_, '_>) {
+        if self.original || self.unsigned != Some(0) || self.refunds_left == self.face {
+            return;
+        }
+        check.require(
+            self.refunds_left.is_some_and(|left| match status {
+                "paid" => left == 0 || unlisted,
+                "partially_paid" | "overdue" => left > 0,
+                _ => true,
+            }),
+            "credit status disagrees with signed refund applications",
+        );
+    }
+
     pub(super) fn allow_unallocated<'a>(
         &self,
         key: &'a str,
@@ -182,7 +198,6 @@ impl Credit {
         sale: bool,
         (comparable, n, single, signed): (bool, i128, Option<i128>, Option<i128>),
         check: &mut Check<'_, '_>,
-        tally: &mut Unsigned,
     ) {
         let Some(room) = &self.local else { return };
         check.require(
@@ -197,62 +212,13 @@ impl Credit {
             } else {
                 cash.unbounded(sale == original, true);
             }
+        } else if !comparable {
+            cash.unbounded(true, false);
+            cash.unbounded(false, false);
+        } else if sale {
+            cash.credit(key, n, room.charge, room.refund);
         } else {
-            if comparable {
-                tally.add(n);
-            }
-            cash.allow(key, sale, comparable.then_some(room.charge), Some(n));
-            cash.allow(key, !sale, comparable.then_some(room.refund), Some(n));
+            cash.credit(key, n, room.refund, room.charge);
         }
-    }
-}
-
-// Necessary bounds for a fully described bank row with legacy unsigned
-// applications. A nonempty smaller side must include at least the smallest
-// entry, be a multiple of the common divisor and be no larger than the total
-// excluding the largest entry. This is exact for one or two ambiguous legs
-// without enumerating sign combinations or inferring a payment direction.
-#[derive(Default)]
-pub(super) struct Unsigned {
-    total: i128,
-    largest: i128,
-    smallest: i128,
-    divisor: i128,
-    overflow: bool,
-}
-
-impl Unsigned {
-    fn add(&mut self, n: i128) {
-        if let Some(total) = self.total.checked_add(n) {
-            self.total = total;
-        } else {
-            self.overflow = true;
-        }
-        self.largest = self.largest.max(n);
-        if self.smallest == 0 || self.smallest > n {
-            self.smallest = n;
-        }
-        let mut b = n;
-        while b != 0 {
-            (self.divisor, b) = (b, self.divisor % b);
-        }
-    }
-
-    pub(super) fn check(&self, residual: Option<i128>, check: &mut Check<'_, '_>) {
-        if self.divisor == 0 {
-            return;
-        }
-        let possible = residual.and_then(i128::checked_abs).is_some_and(|net| {
-            let twice = self.total - net;
-            twice >= 0
-                && twice % 2 == 0
-                && (twice == 0 || twice / 2 >= self.smallest)
-                && (twice / 2) % self.divisor == 0
-                && twice / 2 <= self.total - self.largest
-        });
-        check.require(
-            !self.overflow && possible,
-            "invoice allocations disagree with unsigned credit amounts",
-        );
     }
 }

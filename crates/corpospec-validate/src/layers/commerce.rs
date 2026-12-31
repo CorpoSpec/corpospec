@@ -497,6 +497,12 @@ fn check_invoice_lines(inv: &Value, check: &mut Check<'_, '_>) {
         "invoice subtotal must equal the sum of line net amounts",
     );
     for line in rows(&inv["lines"]) {
+        check.require(
+            line["vat_rate"].as_f64().is_some_and(|rate| {
+                rate > 0.0 || (rate == 0.0 && decimal(&line["vat_amount"], NANO) == Some(0))
+            }),
+            "a zero VAT rate cannot produce tax and the rate cannot be negative",
+        );
         let product = decimal(&line["quantity"], NANO)
             .zip(decimal(&line["unit_price"], NANO))
             .and_then(|(qty, price)| qty.checked_mul(price));
@@ -526,6 +532,7 @@ fn check_invoice_totals(inv: &Value, check: &mut Check<'_, '_>) {
             .is_some_and(|(paid, due)| match text(&inv["status"]) {
                 "paid" => paid == due,
                 "partially_paid" => paid > 0 && paid < due,
+                "overdue" => paid < due,
                 _ => paid <= due,
             }),
         "invoice payment applications must agree with its status and payable amount",
@@ -541,8 +548,9 @@ fn net_of_withholding(inv: &Value, gross: i128) -> Option<i128> {
         return Some(gross);
     }
     let tax = &inv["withholding_tax"];
-    decimal(&tax["rate_pct"], NANO).filter(|n| (0..=100 * NANO).contains(n))?;
-    let withheld = decimal(&tax["amount"], NANO).filter(|n| *n >= 0 && *n <= gross)?;
+    let rate = decimal(&tax["rate_pct"], NANO).filter(|n| (0..=100 * NANO).contains(n))?;
+    let withheld = decimal(&tax["amount"], NANO)
+        .filter(|n| *n >= 0 && *n <= gross && (rate > 0 || *n == 0))?;
     gross.checked_sub(withheld)
 }
 

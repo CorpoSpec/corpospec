@@ -6,12 +6,13 @@
 use super::Available;
 use std::collections::{BTreeMap, VecDeque};
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Balances<'a> {
     invoices: BTreeMap<(&'a str, bool), usize>,
     edges: Vec<Vec<Edge>>,
 }
 
+#[derive(Clone)]
 struct Edge {
     to: usize,
     reverse: usize,

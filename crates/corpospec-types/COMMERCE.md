@@ -94,7 +94,10 @@ differences still need independent reconciliation.
 
 ### Check standalone invoices and shared deposits
 
-An invoice can exist without a trade order. For example, Studio records its
+An invoice can exist without a trade order. Issued invoices outside draft
+status need distinct numbers within each issuing entity. A local statement
+must identify an invoice or journal unambiguously. A directory cannot stand
+in for an entry. For example, Studio records its
 [appointment](../../examples/studio/legal/contracts/mill-house.yaml),
 [survey invoice](../../examples/studio/financials/subledger/invoices-issued/mill-survey.yaml)
 and [receipt](../../examples/studio/financials/subledger/bank-transactions/mill-survey.yaml)
@@ -118,13 +121,20 @@ specific split to the books.
 Prefer signed refunds on credit notes. An unsigned legacy payment may
 reflect the original charge or a refund. Keep both possibilities within
 the available credit. On a dedicated transaction the sign of the bank entry
-determines which leg it covers. For several unsigned applications on the
-same transaction the checks use necessary bounds. A group of more than two
-can still need an explicit split to establish the actual direction of every
-leg. Drafts, incomplete imports, external payment references,
-unallocated journal entries and cross-currency receipts can leave the result
-underdetermined. A successful validation does not certify the existence of
-a payment or settle an FX difference.
+determines which leg it covers. For a negative invoice with only signed
+refunds, check status against those refunds. An additional bank-side claim
+can explain a missing application. An original payment mixed with refunds
+can leave the status unresolved.
+
+For up to eight ambiguous same-currency applications across statements
+sharing outstanding balances, try every direction and test the remaining
+balances together. This covers two equal credits that might offset in one
+statement but have already been refunded elsewhere. Larger sets use
+necessary bounds and directions forced by individual statements. They may
+still need an explicit split. Incomplete imports, unallocated journals and
+foreign receipts can also leave the result undetermined. Keep bank links
+local to the company. A successful validation does not certify the existence
+of a payment or settle an FX difference.
 
 ### Record delivery
 
