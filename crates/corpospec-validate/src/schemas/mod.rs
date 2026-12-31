@@ -736,6 +736,7 @@ mod tests {
             ("market/offers/sample.yaml", "offer"),
             ("market/orders/sample.yaml", "trade-order"),
             ("operations/executions/sample.yaml", "execution"),
+            ("operations/service-series/sample.yaml", "service-series"),
             ("operations/stock-movements/sample.yaml", "stock-movement"),
             ("integrations/bindings/sample.yaml", "integration-binding"),
             ("integrations/runs/sample.yaml", "integration-run"),
