@@ -84,6 +84,20 @@ confidential data-room appendix to review their values and evidence.
 “Outside window” means a reading exists but no complete interval fits.
 “No reading on file” means the checkout has no reading for that definition.
 
+## Confirm local measurements
+
+```sh
+dir=examples/flows/confirmations/fieldwork
+corpospec-report confirmations . --corpospec-dir examples/fieldwork \
+  --plan examples/flows/measures/fieldwork.json --as-of 2026-04-07 \
+  --policy "$dir/policy.json" --evidence "$dir/evidence.json" --check
+```
+
+[Confirmations](../../examples/flows/confirmations/README.md) compare exact
+metric and impact records with signed observations. The default
+`confirmations` feature includes the offline verifier. The example uses
+synthetic statements and public keys for testing only.
+
 ## Review recurring service
 
 ```sh
@@ -92,6 +106,16 @@ corpospec-report subscriptions . --corpospec-dir examples/acme --from 2026-03-01
 
 [Subscription history](SUBSCRIPTIONS.md) separates closing commitments
 by currency, dated access, activity readings and billed intervals.
+
+## Review a disclosure
+
+[Fieldwork’s draft](DISCLOSURE.md) covers 1.20 tonnes CO2e from three activities.
+Check its scope coverage and compare the March field shifts with the April 9 record.
+
+```sh
+corpospec-report disclosure . --corpospec-dir examples/fieldwork --as-of 2026-04-09 \
+  --sum-impact metrics/observations/volunteer-hours-march --check --json
+```
 
 ## Review the operating model
 

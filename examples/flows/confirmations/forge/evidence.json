@@ -1,0 +1,15 @@
+{
+  "version": "corpospec.evidence/v1",
+  "envelopes": [
+    {
+      "source": "workshop",
+      "payload": "{\"book\":\"forge-readings\",\"end\":\"2026-05-31\",\"issued_on\":\"2026-06-02\",\"observations\":[{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-05-10\",\"entity\":\"entity/company\",\"id\":\"reading-9ea895d5fc25bd712725bea0084ed0a3f6c23d4dd4026d3d94966a5b5b464e7f\",\"quantity\":1,\"subject\":\"reading/v1/sha256:3c599d7229ec4b94f1a10e85b514f56dc86d1aefa4463788117d23a772d914c9\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"workshop/reading-1\"},{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-05-24\",\"entity\":\"entity/company\",\"id\":\"reading-0f85e2a984c2ee7587e8fba407d895aa388ab5e1f136da1b4a4c7c8fd1e41ffb\",\"quantity\":1,\"subject\":\"reading/v1/sha256:5ed4baed1d5788ddc906568fee4dd0ba1c2c75a844651cb4198f578bdcef17a2\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"workshop/reading-2\"}],\"source\":\"workshop\",\"start\":\"2026-05-01\",\"version\":\"corpospec.observations/v1\"}",
+      "signature_hex": "5d3d2b4de793db5e12ce5378893cd38c1f131e89f60cb66f62d1cdbb221b33d76b5457956c4572cf8e0f6f9217737a3abc345fe501f3a1fe9c69d3079c36f50d"
+    },
+    {
+      "source": "inspector",
+      "payload": "{\"book\":\"forge-readings\",\"end\":\"2026-05-31\",\"issued_on\":\"2026-06-02\",\"observations\":[{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-05-10\",\"entity\":\"entity/company\",\"id\":\"reading-9ea895d5fc25bd712725bea0084ed0a3f6c23d4dd4026d3d94966a5b5b464e7f\",\"quantity\":1,\"subject\":\"reading/v1/sha256:3c599d7229ec4b94f1a10e85b514f56dc86d1aefa4463788117d23a772d914c9\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"inspector/reading-1\"},{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-05-24\",\"entity\":\"entity/company\",\"id\":\"reading-0f85e2a984c2ee7587e8fba407d895aa388ab5e1f136da1b4a4c7c8fd1e41ffb\",\"quantity\":1,\"subject\":\"reading/v1/sha256:5ed4baed1d5788ddc906568fee4dd0ba1c2c75a844651cb4198f578bdcef17a2\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"inspector/reading-2\"}],\"source\":\"inspector\",\"start\":\"2026-05-01\",\"version\":\"corpospec.observations/v1\"}",
+      "signature_hex": "d30e006da284729bcb2f97d42e7569cc55ebb2c819ed9370d0010acce4f5d18914aaa3068f59d6b77d3aa09bf5efbcd40be73056616d083e07bc1c1344b09908"
+    }
+  ]
+}

@@ -17,6 +17,7 @@ corpospec report stock [root] --as-of <date> [--counts <sheet.json>] [--check] [
 corpospec report workforce [root] --as-of <date> [--entity <id>] [--check] [--html <new-file>]
 corpospec report measures [root] --plan <plan.json> [--check] [--html <new.html>]
 corpospec report measures --schema
+corpospec report confirmations [root] (--record <id>... | --plan <plan.json> | --subscriptions) --policy <trust.json> --as-of <date> [--evidence <bundle.json>] [--check] [--inventory <new.json> | --html <new.html>]
 corpospec report subscriptions [root] --from <date> --as-of <date> [--known-on <date>] [--entity <id>] [--check] [--html <new.html>]
 corpospec report fields [root] [--schema <slug> | --sources]
 corpospec report fields [root] --corpospec-dir <dir> [--also <dir> ...] [--html <new.html>]

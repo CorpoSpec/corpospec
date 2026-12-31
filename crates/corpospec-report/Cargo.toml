@@ -26,6 +26,8 @@ include = [
 ]
 
 [features]
+default = ["confirmations"]
+confirmations = ["dep:corpospec-ontology", "corpospec-ontology/schema"]
 close = ["dep:corpospec-ontology"]
 
 [dependencies]

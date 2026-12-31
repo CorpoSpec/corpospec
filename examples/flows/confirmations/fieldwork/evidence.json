@@ -1,0 +1,15 @@
+{
+  "version": "corpospec.evidence/v1",
+  "envelopes": [
+    {
+      "source": "trust",
+      "payload": "{\"book\":\"fieldwork-readings\",\"end\":\"2026-03-31\",\"issued_on\":\"2026-04-07\",\"observations\":[{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-03-31\",\"entity\":\"entity/fieldwork\",\"id\":\"reading-7bf7930dfa22610eb79530d93ff0ab815e5d1b14c26c844d8e14a8477ce1b946\",\"quantity\":1,\"subject\":\"reading/v1/sha256:a85e60aa18e9ec2fe470694e374d191b1d552e802e698871b8640c4e46af48f0\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"trust/reading-1\"}],\"source\":\"trust\",\"start\":\"2026-01-01\",\"version\":\"corpospec.observations/v1\"}",
+      "signature_hex": "2259f4f7b8f1634c268553bf4312bda5f5da7cb6cdc387d5fe2260ec36c432e90234b7b3e3efa58ccb93ced5c425fadd65caeda73bd725fcd00f5c3a155b6f02"
+    },
+    {
+      "source": "landholder",
+      "payload": "{\"book\":\"fieldwork-readings\",\"end\":\"2026-03-31\",\"issued_on\":\"2026-04-07\",\"observations\":[{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-03-31\",\"entity\":\"entity/fieldwork\",\"id\":\"reading-7bf7930dfa22610eb79530d93ff0ab815e5d1b14c26c844d8e14a8477ce1b946\",\"quantity\":1,\"subject\":\"reading/v1/sha256:a85e60aa18e9ec2fe470694e374d191b1d552e802e698871b8640c4e46af48f0\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"landholder/reading-1\"}],\"source\":\"landholder\",\"start\":\"2026-01-01\",\"version\":\"corpospec.observations/v1\"}",
+      "signature_hex": "78683f3933ff1d5ccfb9a46aa814dba93c4fcccfbb14d48881a038cd206348bac108e9c14bdd680e98d6c5eda873340dc1cc4b5ce68d2ef2ae88096f78191206"
+    }
+  ]
+}

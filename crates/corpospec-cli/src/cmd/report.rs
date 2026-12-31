@@ -128,6 +128,36 @@ pub fn trial_balance(
     Ok(())
 }
 
+pub fn confirmations(
+    options: &corpospec_report::confirmations::Options,
+    format: OutputFormat,
+) -> Result<()> {
+    let report = options.run()?;
+    match format {
+        OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
+        _ => crate::output::render(&report, format)?,
+    }
+    if options.check {
+        report.enforce()?;
+    }
+    Ok(())
+}
+
+pub fn disclosure(
+    options: &corpospec_report::disclosure::Options,
+    format: OutputFormat,
+) -> Result<()> {
+    let report = options.run()?;
+    match format {
+        OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
+        _ => crate::output::render(&report, format)?,
+    }
+    if options.check {
+        report.enforce()?;
+    }
+    Ok(())
+}
+
 pub fn transition(
     options: &corpospec_report::transition::Options,
     format: OutputFormat,

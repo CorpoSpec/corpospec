@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Measurement confirmations · CorpoSpec</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f6f7;--paper:#fff;--ink:#172a38;--sub:#485e6d;--rule:#c9d6dd;--green:#006554;--mint:#dff3ea;--red:#962f21;--rose:#ffe8e0;--blue:#245895;--sky:#e5f0ff;--focus:#315bda}
+@media(prefers-color-scheme:dark){:root{--bg:#111a23;--paper:#182633;--ink:#edf5f9;--sub:#b0c6d5;--rule:#375267;--green:#80e4bf;--mint:#14463e;--red:#ffc5b4;--rose:#532b26;--blue:#b1d5ff;--sky:#163453;--focus:#89c6ff}}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px clamp(14px,4vw,48px);background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:1120px;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0}
+header,.row,.tools,.stats,.readout,.facts{display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+header{margin-bottom:2em;border-bottom:1px solid var(--rule);padding-bottom:.8rem}
+.small,.pill{font-size:.77rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700}
+.pill{color:var(--blue);background:var(--sky);padding:.26rem .65rem;border-radius:.32rem}
+.confirmed{color:var(--green);background:var(--mint)}
+.contradicted{color:var(--red);background:var(--rose)}
+h1{font-size:clamp(2rem,4vw,2.7rem);line-height:1.13;letter-spacing:-.04em;margin-bottom:.3rem}
+#scope,.muted,label,footer,.metric span{color:var(--sub)}
+.stats,article{background:var(--paper);border:1px solid var(--rule);border-radius:.7rem;box-shadow:0 2px 6px #00000004}
+.stats{margin:1.5rem 0 1rem;padding:1.2rem 1.4rem;gap:1.2rem}
+.metric{flex:1;min-width:min(10rem,100%)}
+.metric span,.muted,label,footer,details{font-size:.88rem}
+.metric strong{display:block;font-size:1.4rem;font-weight:630;letter-spacing:-.025em}
+.metric:first-child strong,summary{color:var(--blue)}
+#note{max-width:85ch}
+.tools{align-items:flex-end;justify-content:flex-start;padding:1.5rem 0 1.2rem}
+.tools label:first-child{flex:1 1 17rem}
+input,select,button{background:var(--paper);color:inherit;border:1px solid var(--sub);font:inherit;border-radius:.39rem;width:100%;padding:.55rem .65rem;min-height:44px}
+input,select{margin-top:.25rem;color:var(--ink);display:block;font-size:1rem}
+button{color:var(--blue);width:auto;cursor:pointer;padding-inline:1rem;font-weight:600}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+h2{font-size:1.1rem}
+article{margin:.75rem 0;padding:1rem 1.4rem}
+h3{font-size:1.1rem;letter-spacing:-.01em}
+.readout,.facts{justify-content:flex-start;gap:.6rem;align-items:baseline}
+.row>*,.readout>*,.facts>*{min-width:0}
+.facts{font-size:.9rem;margin:.75rem 0;gap:.5rem}
+details{border-top:1px solid var(--rule);padding-top:.6rem}
+summary{cursor:pointer;width:fit-content;font-weight:620;padding:.15rem 0}
+.source{padding:.3rem 0}
+.source p{padding:.18rem 0}
+code{font:.83rem/1.4 ui-monospace,monospace}
+footer{padding-top:1rem}
+#issues{padding:1rem 1.25rem;border-radius:.55rem;margin:1rem 0}
+[hidden]{display:none!important}
+@media(max-width:540px){body{padding-top:1rem}.stats,article{padding:1rem}.stats{gap:.65rem}.metric{flex:1 1 42%;min-width:0}.metric strong{font-size:1.15rem}.tools label{flex-grow:1;min-width:0}.tools{gap:.5rem}header{margin-bottom:1.2rem}.row{align-items:flex-start}}
+@media print{
+:root{color-scheme:light;--bg:white;--paper:white;--ink:#172a38;--sub:#485e6d;--rule:#c9d6dd;--green:#006554;--mint:#dff3ea;--red:#962f21;--rose:#ffe8e0;--blue:#245895;--sky:#e5f0ff}
+body{padding:0;font-size:10pt;print-color-adjust:exact}article[hidden]{display:block!important}
+.tools,#count,summary,#empty{display:none!important}header,.stats,article{margin:.5rem 0}.stats,article{padding:.6rem .9rem;break-inside:avoid}
+h1{font-size:22pt}.metric strong{font-size:13pt}.muted,.metric span,footer,details,code{font-size:9pt}
+}
+</style>
+</head>
+<body>
+<header><strong class="small">CorpoSpec &nbsp; / &nbsp; Evidence</strong><span class="small">Private review</span></header>
+<main>
+<div class="row"><h1>Measurement confirmations</h1><span id="status" class="pill"></span></div>
+<p id="scope"></p>
+<div class="stats">
+<div class="metric"><span>Readings confirmed</span><strong id="total"></strong></div>
+<div class="metric"><span>Required per reading</span><strong id="quorum"></strong></div>
+<div class="metric"><span>Source checks</span><strong id="checks"></strong></div>
+<div class="metric"><span>Unexpected events</span><strong id="extra"></strong></div>
+</div>
+<p class="muted" id="note">Each source signs a statement about an exact reading and its definition. A disagreement blocks confirmation. Review the authority list and collection method separately.</p>
+<div id="issues" hidden class="contradicted"></div>
+<div class="tools">
+<label>Find a reading or source<input id="query" type="search" autocomplete="off" placeholder="Record ID, unit, source…"></label>
+<label>Review<select id="filter">
+<option value="all">All readings</option><option value="missing">Needs review</option>
+<option value="confirmed">Confirmed</option><option value="contradicted">Contradicted</option>
+<option value="partial">Partial</option><option value="unconfirmed">Unconfirmed</option>
+</select></label>
+<button id="clear" type="button">Reset</button>
+</div>
+<div class="row"><h2>Selected readings</h2><span class="muted" role="status" id="count"></span></div>
+<div id="items"></div>
+<p id="empty" hidden>No matches. Reset to review all readings.</p>
+</main>
+<footer>Filters leave totals unchanged. Only the listed readings are covered. Reviewers must check the independence of the sources and the underlying work.</footer>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const data=JSON.parse(el('data').textContent);
+function add(parent,tag,text='',cls=''){
+  const n=document.createElement(tag);
+  n.textContent=text;
+  if(cls)n.className=cls;
+  parent.appendChild(n);
+  return n;
+}
+const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+const date=d=>fmt.format(new Date(d+'T00:00:00Z'));
+const label=s=>s[0].toUpperCase()+s.slice(1);
+const range=(s,e)=>s===e?date(s):date(s)+' – '+date(e);
+el('status').textContent=data.passed?'Passed':'Needs review';
+el('status').classList.add(data.passed?'confirmed':'contradicted');
+el('scope').textContent=data.book+'   ·   '+label(data.basis)+'   ·   '+range(data.start,data.end)+'   ·   Reviewed '+date(data.as_of);
+el('total').textContent=data.confirmed+' of '+data.readings.length;
+el('quorum').textContent=data.quorum+' sources';
+el('extra').textContent=data.unexpected.length;
+el('checks').textContent=data.source_checks==null?'Not requested':data.source_checks?'Passed':'Needs review';
+if(data.unexpected.length){
+  el('issues').hidden=false;
+  add(el('issues'),'strong','Unexpected signed events');
+  add(el('issues'),'p',data.unexpected.join(', '));
+}
+function record(s){
+  const item=add(el('items'),'article');
+  const top=add(item,'div','','row');
+  const title=add(top,'div','','readout');
+  add(title,'h3',s.record.split('/').pop());
+  add(title,'span',label(s.state),'pill '+s.state);
+  add(top,'strong',s.value+' '+s.unit);
+  add(item,'p',s.entity+'   ·   '+range(s.start,s.end)+(s.recorded_on?'   ·   Recorded '+date(s.recorded_on):'   ·   Recording date unavailable'),'muted');
+  const facts=add(item,'div','','facts');
+  add(facts,'strong',s.confirmed_by.length+' of '+data.quorum+' required');
+  for(const name of s.confirmed_by)add(facts,'span',name+' agreed','pill confirmed');
+  for(const name of s.contradicted_by)add(facts,'span',name+' disagreed','pill contradicted');
+  const absent=data.sources.filter(name=>![...s.confirmed_by,...s.contradicted_by].includes(name));
+  for(const name of absent)add(facts,'span',name+' omitted','pill');
+  if(!data.sources.length)add(facts,'span','No signed statements supplied','muted');
+  const details=add(item,'details');
+  add(details,'summary','Record and event ID');
+  const box=add(details,'div','','source');
+  for(const key of [s.record,s.id])add(add(box,'p'),'code',key);
+  return {item,s,text:item.textContent.toLowerCase()};
+}
+const views=data.readings.map(record);
+function filter(){
+  const q=el('query').value.toLowerCase().trim(),mode=el('filter').value;
+  let shown=0;
+  for(const {item,s,text} of views){
+    item.hidden=!(text.includes(q)&&(mode==='all'||mode===s.state||(mode==='missing'&&s.state!=='confirmed')));
+    if(!item.hidden)shown++;
+  }
+  el('count').textContent=shown+' of '+views.length+' shown';
+  el('empty').hidden=shown>0;
+}
+el('query').addEventListener('input',filter);
+el('filter').addEventListener('change',filter);
+el('clear').addEventListener('click',()=>{el('query').value='';el('filter').value='all';filter();el('query').focus()});
+filter();
+</script>
+</body>
+</html>

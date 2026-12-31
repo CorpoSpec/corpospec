@@ -9,6 +9,7 @@ does not certify any company's financial position, readiness or controls.
 
 import argparse
 import hashlib
+from fractions import Fraction
 import json
 import math
 import os
@@ -276,6 +277,43 @@ class Matrix:
                     "Absent service registers cannot establish delivery")
         return totals["delivered_sessions"]
 
+    def disclosure(self, scope):
+        # Quantities and kg CO2e factors from the three synthetic inventories.
+        cases = {
+            "fieldwork": ("2026-04-09", [(300, "2.4"), (800, "0.3"), (400, "0.6")]),
+            "forge": ("2026-06-04", [(300, "5.3"), (6400, "0.35"), (1200, "2.4")]),
+            "roastery": ("2026-10-05", [(95, "5.3"), (1250, "0.24"), (900, "3.2")]),
+        }
+        day, sources = cases.get(self.context, (REVIEW_DATE, []))
+        args = [*scope, "--as-of", day]
+        if self.context == "fieldwork":
+            args.extend(["--sum-impact", "metrics/observations/volunteer-hours-march"])
+        if sources:
+            args.append("--check")
+        html = self.temp / f"{self.context}-disclosure.html"
+        review = self.cli("report", "disclosure", *args, "--html", html)
+        other = json.loads(self.run("corpospec-report", "disclosure", *args, "--json"))
+        require(review == other == explorer(html), "Disclosure reports disagree")
+        if not sources:
+            require(not review["passed"] and not review["disclosures"],
+                    "An absent inventory cannot establish period coverage")
+            return None
+        require(review["passed"] and len(review["disclosures"]) == 1, "Expected one scoped estimate")
+        sheet = review["disclosures"][0]
+        expected = [n * Fraction(factor) / 1000 for n, factor in sources]
+        require([Fraction(sheet["totals"][k]) for k in ("scope1", "location", "scope3")] == expected
+                and Fraction(sheet["location_total"]) == sum(expected)
+                and sheet["market_total"] is None and sheet["assurance"]["level"] == "none",
+                "Scope estimates, reporting method or declared assurance differ")
+        if self.context == "fieldwork":
+            hours = review["impact"]
+            require(hours["unit"] == "hours" and hours["recorded_on"] == day
+                    and [(p["start"], p["end"], Fraction(p["value"])) for p in hours["parts"]] ==
+                    [(f"2026-03-{d:02}", f"2026-03-{d:02}", 24 * 3) for d in (7, 14, 21, 28)]
+                    and Fraction(hours["recorded"]) == Fraction(hours["sum"]) == 4 * 24 * 3,
+                    "The field shifts and March aggregate disagree")
+        return sheet["location_total"]
+
     def company(self, name):
         self.context = name
         scope = self.scope(name)
@@ -375,6 +413,7 @@ class Matrix:
             "connections": self.connections(scope, fields["records"]),
             "stock_positions": self.stock(scope),
             "delivered_sessions": self.sessions(scope),
+            "location_tco2e": self.disclosure(scope),
             "scope_checks": sum(len(p["checks"]) for p in audit["pillars"].values()),
             "unmapped": fields["unmapped"], "validation_insights": insights,
             "fields_used": fields["usage"]["fields_used"], "stages": len(lifecycle["stages"]),

@@ -1,0 +1,27 @@
+{
+  "version": "corpospec.trust/v1",
+  "book": "acme-readings",
+  "start": "2026-03-01",
+  "end": "2026-03-31",
+  "entities": [
+    "entity/acme-corp"
+  ],
+  "quorum": 2,
+  "maximum_age_days": 14,
+  "authorities": [
+    {
+      "id": "operator",
+      "organization": "acme-operator",
+      "public_key_hex": "e3d18ecd4df234e00880985a4e34d92cd74416c5e8f273d999befa78e233c41b",
+      "valid_from": "2026-03-01",
+      "valid_through": "2026-12-31"
+    },
+    {
+      "id": "reviewer",
+      "organization": "acme-reviewer",
+      "public_key_hex": "3eb31e7441e65eac7fdfcce1d2907ef73bd5900514f8ab601bc0a4bee3da1627",
+      "valid_from": "2026-03-01",
+      "valid_through": "2026-12-31"
+    }
+  ]
+}
