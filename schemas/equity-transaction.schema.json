@@ -93,7 +93,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/equity-transaction.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/equity-transaction.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "An append-only cap-table mutation event.\n\nFile layout:\n`.corpospec/entity/equity/transactions/<YYYY>/<MM>/<entity>-<seq>.yaml`.\nNever overwrite once `status: posted`.",

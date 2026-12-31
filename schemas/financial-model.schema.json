@@ -126,6 +126,7 @@
       "type": "object"
     },
     "FinancialModelCustom": {
+      "additionalProperties": true,
       "description": "Typed custom extension data for `FinancialModel`.\n\nBundles UNSTARTER-specific concerns (German GmbH formation costs,\nWandeldarlehen scenarios, German payroll burden, per-employee tool\nstack). Flagged for future decomposition into separate jurisdiction- or\nconcern-scoped extensions; kept as a single struct in the current schema\nfor pragmatic reasons.",
       "properties": {
         "assumptions": {
@@ -948,7 +949,7 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/financial-model.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/financial-model.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Period financial data with concept names aligned to XBRL US-GAAP taxonomy.",

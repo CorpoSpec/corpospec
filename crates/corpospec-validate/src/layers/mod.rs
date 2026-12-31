@@ -9,11 +9,15 @@
 //! The runner calls each `layerN_*` free function directly.
 
 pub mod bdr_completeness;
+mod commerce;
 pub mod company_completeness;
 pub mod cross_references;
 pub mod domain_consistency;
+pub mod foundation;
+mod organization;
 pub mod scalar_style;
 pub mod schema_validation;
+mod stewardship;
 pub mod yaml_syntax;
 
 pub use bdr_completeness::layer5_bdr_completeness;

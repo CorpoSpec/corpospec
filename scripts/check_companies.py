@@ -136,6 +136,13 @@ class Matrix:
         scope = self.scope(name)
         insights = self.validate(*scope)
         tree = self.cli("tree", *scope)
+        pillars = self.cli("report", "pillars", *scope)
+        audit = json.loads(self.run("corpospec-report", "pillars", *scope, "--json"))
+        require(audit == pillars and len(audit["pillars"]) == 15
+                and audit["validation_errors"] == audit["invalid_records"] == 0
+                and audit["model_present"] and audit["requirements_met"] is True
+                and all(p["mode"] and set(p["gaps"]) <= {"planned"} for p in audit["pillars"].values()),
+                "Pillar reports differ, contain invalid records or miss a requirement")
         fields = self.cli("report", "fields", *scope)
         standalone = json.loads(self.run("corpospec-report", "fields", *scope, "--json"))
         require(standalone == fields and fields["records"] > 0 and not fields["invalid"],
@@ -191,6 +198,7 @@ class Matrix:
         self.render(scope)
         return {
             "files": tree["files_total"], "records": fields["records"],
+            "scope_checks": sum(len(p["checks"]) for p in audit["pillars"].values()),
             "unmapped": fields["unmapped"], "validation_insights": insights,
             "fields_used": fields["usage"]["fields_used"], "stages": len(lifecycle["stages"]),
             "consistency": {k: consistency[k] for k in ("as_of", "checks_run", "errors", "warnings")},

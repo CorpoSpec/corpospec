@@ -28,8 +28,8 @@ pub struct Manifest {
     /// Increment when consumers must re-read the full repository.
     pub schema_version: Semver,
     /// Pillars the repository currently maintains. Subset of the canonical
-    /// ten-pillar CorpoSpec set; absent pillars mean the company has not yet
-    /// modelled that domain.
+    /// fifteen-pillar CorpoSpec set. The optional governance/model record
+    /// distinguishes planned, outsourced and inapplicable work.
     pub pillars: Vec<Pillar>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub connected_repos: Vec<ConnectedRepo>,

@@ -17,6 +17,17 @@ pub struct PathRef(pub String);
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct IsoDate(pub String);
 
+/// Schema for operational timestamps. Older records may know only the day.
+/// Time-of-day values must carry a UTC offset. The wire value stays a
+/// string so existing SDK readers preserve the original precision.
+#[cfg(feature = "schema")]
+#[derive(schemars::JsonSchema)]
+#[schemars(untagged)]
+pub enum EventTime {
+    Day(IsoDate),
+    Instant(#[schemars(extend("format"="date-time"))] String),
+}
+
 /// ISO 3166-1 alpha-2 country code.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

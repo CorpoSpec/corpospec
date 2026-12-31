@@ -106,6 +106,7 @@ pub struct ChangeApproval {
     pub approver: PathRef,
     /// Approver role (e.g. "engineering_manager", "cab_chair", "cto").
     pub role: String,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::common::EventTime"))]
     pub decision_at: IsoDate,
     /// Whether the approver approved.
     pub approved: bool,
@@ -150,10 +151,19 @@ pub struct ChangeRequest {
     /// Approvals received.
     pub approvals: Vec<ChangeApproval>,
     /// Scheduled implementation window.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::common::EventTime"))]
     pub scheduled_for: IsoDate,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<crate::common::EventTime>")
+    )]
     pub implemented_at: Option<IsoDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<crate::common::EventTime>")
+    )]
     pub verified_at: Option<IsoDate>,
     /// PathRef to the post-implementation review (PIR).
     #[serde(default, skip_serializing_if = "Option::is_none")]

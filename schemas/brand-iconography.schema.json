@@ -112,7 +112,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/brand-iconography.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/brand-iconography.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Brand iconography system. Captures the systematic rules behind every icon\nthe brand ships — weights, styles, grids, and production sources —\nindependent of the individual assets enumerated in `AssetCatalog`.",

@@ -12,7 +12,7 @@ const AREAS: &[(&str, &str, &str)] = &[
     (
         "form",
         "Form the business and assign ownership",
-        "manifest entity jurisdiction-de shareholder stakeholder ubo share-register cap-table stock-class equity-transaction",
+        "manifest entity jurisdiction-de shareholder stakeholder ubo share-register cap-table stock-class equity-transaction ownership-link",
     ),
     (
         "finance",
@@ -22,42 +22,42 @@ const AREAS: &[(&str, &str, &str)] = &[
     (
         "govern",
         "Make and review decisions",
-        "board board-committee bdr resolution meeting-record policy risk-register whistleblower-report",
+        "board board-committee bdr resolution meeting-record policy risk-register whistleblower-report company-model delegation approval-decision",
     ),
     (
         "staff",
         "Recruit, equip and develop a team",
-        "org-structure person role job-requisition employment-contract onboarding-plan skill skill-profile training-module career-ladder compensation-history benefit-plan leave engagement-survey pay-equity-audit payslip performance-review works-council statutory-contribution year-end-form",
+        "org-structure person role job-requisition employment-contract onboarding-plan skill skill-profile training-module career-ladder compensation-history benefit-plan leave engagement-survey pay-equity-audit payslip performance-review works-council statutory-contribution year-end-form work-assignment payroll-batch leave-policy",
     ),
     (
         "design",
         "Build and price an offering",
-        "product product-family product-feature product-feature-flags product-identifier product-aso product-localization product-platform-config feature-matrix roadmap-initiative intellectual-property pricing-plan monetization services-pricing",
+        "product product-family product-feature product-feature-flags product-identifier product-aso product-localization product-platform-config feature-matrix roadmap-initiative intellectual-property pricing-plan monetization services-pricing item-revision offer",
     ),
     (
         "acquire",
         "Reach an audience and win business",
-        "brand-architecture brand-asset-catalog brand-colors brand-foundation brand-iconography brand-logo brand-photography brand-portfolio brand-typography brand-voice campaign channel audience-snapshot content-asset content-series video digital-product lead opportunity sponsorship",
+        "brand-architecture brand-asset-catalog brand-colors brand-foundation brand-iconography brand-logo brand-photography brand-portfolio brand-typography brand-voice campaign channel audience-snapshot content-asset content-series video digital-product lead opportunity sponsorship brand-use publication-outlet publication",
     ),
     (
         "contract",
         "Onboard customers and partners",
-        "customer contract partnership-agreement consent-record dpa service-level-agreement",
+        "customer contract partnership-agreement consent-record dpa service-level-agreement trade-order agreement-obligation",
     ),
     (
         "deliver",
         "Operate, release and support services",
-        "api-endpoint integration mcp-tool feature-flag change-request release-record service-catalog-entry runbook process-map sop knowledge-artefact vendor vendor-risk-assessment",
+        "api-endpoint integration mcp-tool feature-flag change-request release-record service-catalog-entry runbook process-map sop knowledge-artefact vendor vendor-risk-assessment knowledge-term location execution stock-movement integration-binding integration-run",
     ),
     (
         "collect",
         "Bill, collect and pay",
-        "invoice-issued invoice-received bank-account bank-transaction reconciliation revenue-stream accrual-schedule",
+        "invoice-issued invoice-received bank-account bank-transaction reconciliation revenue-stream accrual-schedule cash-account settlement",
     ),
     (
         "retain",
         "Measure retention and outcomes",
-        "metric kpi-definition cohort customer-health",
+        "metric kpi-definition cohort customer-health metric-observation metric-snapshot",
     ),
     (
         "protect",
@@ -77,7 +77,7 @@ const AREAS: &[(&str, &str, &str)] = &[
     (
         "assure",
         "Review obligations and impact",
-        "audit-evidence compliance-obligation regulatory-filing policy-doc legal-action-item litigation emissions-inventory sustainability-disclosure supply-chain-due-diligence",
+        "audit-evidence compliance-obligation regulatory-filing policy-doc legal-action-item litigation emissions-inventory sustainability-disclosure supply-chain-due-diligence impact-observation",
     ),
     (
         "expand",
@@ -87,7 +87,7 @@ const AREAS: &[(&str, &str, &str)] = &[
     (
         "transition",
         "Transfer ownership, retire or wind down",
-        "entity-lifecycle product-lifecycle termination retention-schedule",
+        "entity-lifecycle product-lifecycle termination retention-schedule retention-action",
     ),
 ];
 

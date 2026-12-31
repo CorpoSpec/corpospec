@@ -1,3 +1,4 @@
+pub mod fields;
 use corpospec_types::{
     RootSpec, RootStatus, published_roots, root_for_path as registry_root_for_path,
     roots::published_schemas,
@@ -190,7 +191,7 @@ mod tests {
     use super::*;
 
     /// Update this count when the published schema set changes.
-    const SCHEMA_COUNT: usize = 165;
+    const SCHEMA_COUNT: usize = 191;
 
     #[test]
     fn all_schemas_returns_expected_count() {
@@ -722,6 +723,38 @@ mod tests {
             ),
             ("people/skills/design.yaml", "skill"),
             ("people/skill-profiles/member-2026-q2.yaml", "skill-profile"),
+            ("operations/locations/sample.yaml", "location"),
+            ("product/revisions/sample.yaml", "item-revision"),
+            ("market/offers/sample.yaml", "offer"),
+            ("market/orders/sample.yaml", "trade-order"),
+            ("operations/executions/sample.yaml", "execution"),
+            ("operations/stock-movements/sample.yaml", "stock-movement"),
+            ("integrations/bindings/sample.yaml", "integration-binding"),
+            ("integrations/runs/sample.yaml", "integration-run"),
+            ("metrics/observations/sample.yaml", "metric-observation"),
+            ("metrics/snapshots/sample.yaml", "metric-snapshot"),
+            ("entity/ownership/sample.yaml", "ownership-link"),
+            ("people/assignments/sample.yaml", "work-assignment"),
+            ("people/payroll/batches/sample.yaml", "payroll-batch"),
+            ("people/leave/policies/sample.yaml", "leave-policy"),
+            ("governance/delegations/sample.yaml", "delegation"),
+            ("governance/approvals/sample.yaml", "approval-decision"),
+            ("financials/cash-accounts/sample.yaml", "cash-account"),
+            ("financials/settlements/sample.yaml", "settlement"),
+            (
+                "legal/agreements/obligations/sample.yaml",
+                "agreement-obligation",
+            ),
+            ("brand/uses/sample.yaml", "brand-use"),
+            ("creator/outlets/sample.yaml", "publication-outlet"),
+            ("creator/publications/sample.yaml", "publication"),
+            ("knowledge/terms/sample.yaml", "knowledge-term"),
+            ("privacy/retention-actions/sample.yaml", "retention-action"),
+            (
+                "sustainability/observations/sample.yaml",
+                "impact-observation",
+            ),
+            ("governance/model.yaml", "company-model"),
         ];
         for (path, expected_slug) in mappings {
             assert_eq!(

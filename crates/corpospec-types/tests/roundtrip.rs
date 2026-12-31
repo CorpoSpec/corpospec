@@ -367,7 +367,7 @@ fn every_registered_root_has_a_roundtrip_entry() {
 fn every_example_company_yaml_document_roundtrips() {
     let root = examples_dir();
     for (company, minimum, extensions) in [
-        ("acme", 278, 57),
+        ("acme", 296, 39),
         ("creator-acme", 60, 0),
         ("fieldwork", 45, 0),
         ("forge", 47, 0),

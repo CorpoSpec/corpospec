@@ -1,0 +1,201 @@
+//! Data-room-only evidence. Never add these records to the general CompanyData
+//! aggregate, which also feeds external-facing templates and other consumers.
+use super::{Result, bail, period_to_date_range};
+use crate::{error::ReportError, inventory::Snapshot};
+use corpospec_types::published_roots;
+use serde_json::Value;
+use std::{collections::BTreeMap, path::Path};
+
+type OperatingRecords = BTreeMap<&'static str, Vec<Value>>;
+
+pub(crate) fn operating_records(root: &Path, period: Option<&str>) -> Result<OperatingRecords> {
+    let window = period
+        .map(period_to_date_range)
+        .transpose()?
+        .map(|(start, end)| (start.to_string(), end.to_string()));
+    let mut snapshot = Snapshot::load(root).map_err(|_| {
+        ReportError::msg("Cannot read data-room records. Run corpospec validate on this company.")
+    })?;
+    let mut result = BTreeMap::new();
+    for spec in published_roots().filter(|r| r.is_operating_record()) {
+        if snapshot.inventory.roots[spec.slug].invalid > 0 {
+            return bail(format!(
+                "Invalid {} record. Run corpospec validate before generating this data room.",
+                spec.slug
+            ));
+        }
+        let Some(mut docs) = snapshot.documents.remove(spec.slug) else {
+            continue;
+        };
+        for doc in &mut docs {
+            if let Some(fields) = doc.as_object_mut() {
+                fields.remove("custom");
+            }
+        }
+        if let Some((lo, hi)) = &window {
+            docs.retain_mut(|doc| in_window(spec.slug, doc, lo, hi));
+        }
+        // Keep the physical ledger in replay order even when IDs sort differently.
+        if spec.slug == "stock-movement" {
+            docs.sort_by(|a, b| {
+                a["entity"]
+                    .as_str()
+                    .cmp(&b["entity"].as_str())
+                    .then_with(|| a["date"].as_str().cmp(&b["date"].as_str()))
+                    .then_with(|| a["sequence"].as_u64().cmp(&b["sequence"].as_u64()))
+            });
+        } else if spec.slug == "execution" {
+            docs.sort_by(|a, b| a["completed_on"].as_str().cmp(&b["completed_on"].as_str()));
+        }
+        if !docs.is_empty() {
+            result.insert(spec.slug, docs);
+        }
+    }
+    Ok(result)
+}
+
+// Complete measured intervals and dated events belong to one window.
+// Ongoing agreements follow overlap semantics. Undated catalogues remain
+// visible as context. Filtering selects records, not historical revisions.
+fn in_window(slug: &str, v: &mut Value, lo: &str, hi: &str) -> bool {
+    let during = |stamp: &Value| stamp.as_str().is_some_and(|day| lo <= day && day <= hi);
+    let active = |start: &Value, end: &Value| {
+        start.as_str().is_none_or(|day| day <= hi) && end.as_str().is_none_or(|day| day >= lo)
+    };
+    // Revocation, withdrawal and retirement are exclusive. Test the first
+    // date that could qualify, including any approval or activation delay.
+    let effective = |start: &Value, approved: &Value, through: &Value, stop: &Value| {
+        let first = lo
+            .max(start.as_str().unwrap_or(lo))
+            .max(approved.as_str().unwrap_or(lo));
+        first <= hi
+            && through.as_str().is_none_or(|day| first <= day)
+            && stop.as_str().is_none_or(|day| first < day)
+    };
+    let complete = |v: &Value| during(&v["period_start"]) && during(&v["period_end"]);
+    match slug {
+        "metric-snapshot" => {
+            if v["values"].is_array() {
+                during(&v["recorded_at"])
+            } else {
+                during(&v["date"]) && (v["as_of"].is_null() || during(&v["as_of"]))
+            }
+        }
+        "metric-observation" => during(&v["start"]) && during(&v["end"]),
+        "impact-observation" => complete(v),
+        "trade-order" => during(&v["ordered_on"]),
+        "integration-run" => during(&v["finished_on"]),
+        "stock-movement" => during(&v["date"]),
+        "execution" => during(&v["completed_on"]),
+        "payroll-batch" => during(&v["pay_date"]),
+        "approval-decision" => during(&v["decided_on"]),
+        "settlement" => during(&v["value_date"]),
+        "publication" => {
+            if let Some(values) = v.get_mut("measurements").and_then(Value::as_array_mut) {
+                values.retain(complete);
+            }
+            let stamp = if v["published_on"].is_null() {
+                &v["scheduled_for"]
+            } else {
+                &v["published_on"]
+            };
+            during(stamp)
+        }
+        "item-revision" => active(&v["effective_from"], &v["effective_to"]),
+        "offer" => active(&v["valid_from"], &v["valid_to"]),
+        "ownership-link" | "work-assignment" | "leave-policy" => {
+            active(&v["effective_from"], &v["effective_through"])
+        }
+        "delegation" => effective(
+            &v["effective_from"],
+            &Value::Null,
+            &v["effective_through"],
+            &v["revoked_on"],
+        ),
+        "cash-account" => active(&v["opened"], &v["closed"]),
+        "agreement-obligation" => active(&v["effective_from"], &v["closed_on"]),
+        "brand-use" => effective(
+            &v["valid_from"],
+            &v["approved_on"],
+            &v["valid_until"],
+            &v["withdrawn_on"],
+        ),
+        "publication-outlet" => active(&v["opened_on"], &v["closed_on"]),
+        "knowledge-term" => effective(
+            &v["effective_from"],
+            &Value::Null,
+            &Value::Null,
+            &v["retired_on"],
+        ),
+        "retention-action" => active(&v["triggered_on"], &v["completion"]["completed_on"]),
+        "company-model" => v["as_of"].as_str().is_some_and(|day| day <= hi),
+        "location" | "integration-binding" => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testenv::examples_root;
+    use std::collections::BTreeSet;
+    #[test]
+    fn registered_operating_records_are_loaded_without_extensions() {
+        let mut observed = BTreeSet::new();
+        for company in [
+            "acme",
+            "forge",
+            "creator-acme",
+            "swim",
+            "studio",
+            "fieldwork",
+            "roastery",
+            "relay",
+        ] {
+            let groups = operating_records(&examples_root().join(company), None).unwrap();
+            for (slug, docs) in groups {
+                assert!(!docs.is_empty() && docs.iter().all(|d| d.get("custom").is_none()));
+                observed.insert(slug);
+            }
+        }
+        assert_eq!(
+            observed,
+            published_roots()
+                .filter(|r| r.is_operating_record())
+                .map(|r| r.slug)
+                .collect()
+        );
+    }
+
+    #[test]
+    fn active_records_respect_approval_and_exclusive_stop_dates() {
+        use serde_json::json;
+        let selected = |slug: &str, v: &mut Value| in_window(slug, v, "2026-04-01", "2026-04-30");
+        let mut term = json!({"effective_from":"2026-01-01","retired_on":"2026-04-01"});
+        assert!(!selected("knowledge-term", &mut term));
+        let mut grant = json!({"valid_from":"2026-01-01","approved_on":"2026-05-01"});
+        assert!(!selected("brand-use", &mut grant));
+        grant["approved_on"] = json!("2026-04-30");
+        assert!(selected("brand-use", &mut grant));
+        grant["withdrawn_on"] = json!("2026-04-30");
+        assert!(!selected("brand-use", &mut grant));
+        let mut delegation = json!({"effective_from":"2026-04-05","revoked_on":"2026-04-05"});
+        assert!(!selected("delegation", &mut delegation));
+    }
+
+    #[test]
+    fn operating_records_respect_period_and_decimal_shapes() {
+        let root = examples_root().join("forge");
+        let april = operating_records(&root, Some("2026-04")).unwrap();
+        assert_eq!(april["trade-order"].len(), 2);
+        assert!(!april.contains_key("execution"));
+        let may = operating_records(&root, Some("2026-05")).unwrap();
+        assert_eq!(may["execution"].len(), 4);
+        assert_eq!(may["stock-movement"][0]["kind"], "opening");
+        assert_eq!(may["stock-movement"][1]["kind"], "receive");
+        assert_eq!(may["stock-movement"][2]["kind"], "consume");
+        assert!(!may.contains_key("trade-order"));
+        assert_eq!(may["metric-observation"][0]["value"]["units"], 965);
+        assert_eq!(may["metric-observation"][0]["value"]["scale"], 1);
+    }
+}

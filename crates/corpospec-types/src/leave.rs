@@ -124,7 +124,7 @@ pub struct LeaveLedger {
     pub id: PathRef,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["person"])))]
     pub person: PathRef,
-    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["leave"])))]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["leave", "leave-policy"])))]
     pub policy: PathRef,
     pub balance_days: f64,
     pub entries: Vec<LeaveEntry>,

@@ -98,23 +98,36 @@ fn evaluate(
         };
         let compiled = validators.entry(slug).or_insert_with(|| {
             jsonschema::draft202012::options()
+                .should_validate_formats(true)
                 .with_registry(&registry)
                 .build(schema)
                 .map_err(|e| errors.push(format!("Layer 2: Cannot compile schema '{slug}': {e}")))
                 .ok()
         });
         if let Some(validator) = compiled {
+            // For operating records also require successful typed deserialization.
+            // Legacy lifecycle cohorts accept equivalent spellings such as 1.0.
+            // A valid schema alone cannot guarantee usable integer coefficients.
+            let readable = || {
+                schema.get("x-corpospec-pillar").is_none()
+                    || corpospec_types::root_by_slug(slug)
+                        .is_some_and(|r| !r.is_operating_record() || r.accepts_document(value))
+            };
             if !diagnostics {
-                if !validator.is_valid(value) {
+                if !validator.is_valid(value) || !readable() {
                     invalid.push(index);
                 }
                 continue;
             }
+            let prior = errors.len();
             for error in validator.iter_errors(value) {
                 errors.push(format!(
                     "Layer 2: {relative} -> {}: {error}",
                     error.instance_path()
                 ));
+            }
+            if errors.len() == prior && !readable() {
+                errors.push(format!("Layer 2: {relative} cannot be read as {slug}. Check number ranges and use integer notation for whole-number fields."));
             }
         }
     }

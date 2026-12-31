@@ -99,6 +99,12 @@ impl DataBrowserState {
                 i + 1
             };
         }
+        if !needle.is_empty() {
+            // An exact key should appear before free-text mentions of that
+            // key in the scope model. Keep other hits in document order.
+            self.visible
+                .sort_by_key(|&i| self.rows[i].key.to_lowercase() != needle);
+        }
         self.cursor = self.cursor.min(self.visible.len().saturating_sub(1));
         self.scroll = 0;
     }
@@ -223,6 +229,22 @@ impl DataBrowserState {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn scope_mentions_do_not_hide_matching_field_names() {
+        let mut b = DataBrowserState::default();
+        b.load(
+            json!({"model":["risks.mitigation"],"risk":{"mitigation":"check"}}),
+            None,
+            json!({}),
+        );
+        b.search();
+        for c in "Mitigation".chars() {
+            b.key(KeyCode::Char(c));
+        }
+        assert_eq!(b.selected().unwrap().value, "check");
+        b.key(KeyCode::Down);
+        assert_eq!(b.selected().unwrap().value, "risks.mitigation");
+    }
     #[test]
     fn escaped_key_paths_are_distinct_and_unicode_search_preserves_full_values() {
         let mut b = DataBrowserState::default();

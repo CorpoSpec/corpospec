@@ -20,6 +20,9 @@ pub fn run_generate(
     config: &ReportConfig,
     corpospec_dir_name: Option<&str>,
 ) -> Result<()> {
+    let include_operating = config
+        .includes_operating_records()
+        .map_err(ReportError::Message)?;
     let dir_name = corpospec_dir_name.unwrap_or(".corpospec");
     let corpospec_dir = root.join(dir_name);
     if !quiet {
@@ -41,16 +44,18 @@ pub fn run_generate(
     }
 
     // Determine template directory
-    let template_path = match template_dir {
-        Some(p) => p.to_path_buf(),
-        None => find_template_dir()?,
-    };
+    let template_path = template_dir
+        .map(Path::to_path_buf)
+        .or_else(|| find_template_dir().ok());
 
     if !quiet {
         println!(
             "{} Using template from {}",
             ">>".cyan(),
-            template_path.display()
+            template_path
+                .as_deref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "embedded templates".into())
         );
         println!(
             "{} Profile: {}, Sections: {}",
@@ -66,13 +71,21 @@ pub fn run_generate(
     })?;
     let tmp_path = tmp.path();
 
-    copy_dir_recursive(&template_path, tmp_path)?;
+    if let Some(path) = template_path {
+        copy_dir_recursive(&path, tmp_path)?;
+    } else {
+        unpack_templates(tmp_path)?;
+    }
 
     // Serialize company data and inject report_config
     let mut data_value = serde_json::to_value(&data)?;
     let config_value = serde_json::to_value(config)?;
     if let Some(obj) = data_value.as_object_mut() {
         obj.insert("report_config".to_string(), config_value);
+        if include_operating {
+            let operating = loader::operating_records(&corpospec_dir, config.period.as_deref())?;
+            obj.insert("operating_records".into(), serde_json::to_value(operating)?);
+        }
         if data.financials.models.is_empty()
             && config
                 .sections
@@ -222,6 +235,50 @@ pub fn run_generate(
     Ok(())
 }
 
+// A cargo-installed binary can outlive the registry's unpacked source tree.
+// Keep every local Typst import available when no template directory exists.
+fn unpack_templates(root: &Path) -> Result<()> {
+    macro_rules! bundle {
+        ($($name:literal),+ $(,)?) => {
+            $(std::fs::write(root.join($name),include_str!(concat!("../template/",$name)))?;)+
+        };
+    }
+    std::fs::create_dir_all(root.join("sections"))?;
+    bundle!(
+        "cover.typ",
+        "layout.typ",
+        "main.typ",
+        "sections/ask-next-steps.typ",
+        "sections/brand.typ",
+        "sections/cap-table.typ",
+        "sections/decisions-made.typ",
+        "sections/entity.typ",
+        "sections/executive-summary.typ",
+        "sections/financial-highlights.typ",
+        "sections/financials.typ",
+        "sections/fundraising.typ",
+        "sections/governance.typ",
+        "sections/integrations.typ",
+        "sections/jurisdiction.typ",
+        "sections/key-metrics.typ",
+        "sections/knowledge.typ",
+        "sections/legal.typ",
+        "sections/market.typ",
+        "sections/metrics.typ",
+        "sections/okr-progress.typ",
+        "sections/operating-records.typ",
+        "sections/operations.typ",
+        "sections/people.typ",
+        "sections/privacy.typ",
+        "sections/product.typ",
+        "sections/risk-register.typ",
+        "sections/sustainability.typ",
+        "statement.typ",
+        "theme.typ",
+    );
+    Ok(())
+}
+
 pub fn find_template_dir() -> Result<PathBuf> {
     // 1. Explicit override via environment variable (highest priority)
     if let Ok(dir) = std::env::var("CORPOSPEC_REPORT_TEMPLATE_DIR") {
@@ -357,6 +414,100 @@ mod tests {
             missing_prerequisite("the typst binary");
         }
         available
+    }
+
+    #[test]
+    fn data_room_bundle_renders_measured_work_and_its_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        let templates = tmp.path().join("installed");
+        unpack_templates(&templates).unwrap();
+        assert!(templates.join("sections/operating-records.typ").is_file());
+        if !typst_available() {
+            return;
+        }
+        let file = tmp.path().join("private.pdf");
+        let config = crate::config::build_config(
+            "data-room",
+            Some("operating-records"),
+            None,
+            Some("2026-05".into()),
+        )
+        .unwrap();
+        run_generate(
+            &examples_root(),
+            &file,
+            Some(&templates),
+            None,
+            true,
+            &config,
+            Some("forge"),
+        )
+        .unwrap();
+        if let Ok(output) = StdCommand::new("pdftotext").arg(&file).arg("-").output() {
+            assert!(output.status.success());
+            let text = String::from_utf8(output.stdout).unwrap();
+            assert!(text.contains("Operating records") && text.contains("FF-0507"));
+            assert!(text.contains("96.5") && text.contains("396 piece"));
+            assert!(!text.contains("29520.00"));
+        }
+    }
+
+    #[test]
+    fn non_data_room_profiles_do_not_supply_operating_records_to_templates() {
+        if !typst_available() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        // Use a marker found exclusively in a private observation. Its calculation
+        // name also occurs in the public metric definition and is safe to display.
+        let company = tmp.path().join("company");
+        std::fs::create_dir_all(&company).unwrap();
+        copy_dir_recursive(&examples_root().join("forge"), &company).unwrap();
+        let observation = company.join("metrics/observations/ff-0507.yaml");
+        let body = std::fs::read_to_string(&observation)
+            .unwrap()
+            .replace("FF-0507", "PRIVATE_LOT_MARKER");
+        assert!(body.contains("PRIVATE_LOT_MARKER"));
+        std::fs::write(observation, body).unwrap();
+        let templates = tmp.path().join("check-profile");
+        std::fs::create_dir_all(&templates).unwrap();
+        std::fs::write(
+            templates.join("main.typ"),
+            r#"#let info = json("data.json")
+#let requested = "operating-records" in info.report_config.sections
+#assert(("operating_records" in info) == requested)
+#assert(json.encode(info).contains("PRIVATE_LOT_MARKER") == requested)
+Profile check"#,
+        )
+        .unwrap();
+        for profile in [
+            ReportProfile::FounderBriefing,
+            ReportProfile::BoardPack,
+            ReportProfile::MonthlyUpdate,
+            ReportProfile::DataRoom,
+        ] {
+            let config = ReportConfig::from_profile(profile).with_sections(vec![SectionId::Market]);
+            run_generate(
+                tmp.path(),
+                &tmp.path().join("restricted.pdf"),
+                Some(&templates),
+                None,
+                true,
+                &config,
+                Some("company"),
+            )
+            .unwrap();
+        }
+        run_generate(
+            tmp.path(),
+            &tmp.path().join("internal.pdf"),
+            Some(&templates),
+            None,
+            true,
+            &ReportConfig::from_profile(ReportProfile::DataRoom),
+            Some("company"),
+        )
+        .unwrap();
     }
 
     #[test]

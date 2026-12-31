@@ -117,6 +117,10 @@
           },
         )
 
+        if metric.at("calculation", default: none) != none {
+          text(size: 8pt, "Calculation: " + metric.at("calculation").replace("_", " "))
+        }
+
         // Source
         let source = metric.at("source", default: none)
         if source != none {

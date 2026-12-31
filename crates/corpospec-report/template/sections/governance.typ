@@ -294,6 +294,9 @@
           if type(pillars) == array and pillars.len() > 0 {
             meta.push("Pillars: " + pillars.join(", "))
           }
+          if fm.at("last_updated", default: none) != none {
+            meta.push("Revised: " + str(fm.at("last_updated", default: "")))
+          }
           if fm.at("review_date", default: none) != none {
             meta.push("Review: " + str(fm.at("review_date", default: "")))
           }

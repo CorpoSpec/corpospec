@@ -20,6 +20,22 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum CliCommand {
+    /// Compare all pillars with governance/model.yaml and the declared manifest
+    Pillars {
+        #[arg(default_value = ".")]
+        root: PathBuf,
+        #[arg(long, default_value = ".corpospec")]
+        corpospec_dir: String,
+        /// Require a valid operating model and all specified minima
+        #[arg(long)]
+        check: bool,
+        #[arg(long)]
+        json: bool,
+        /// Write a new, value-free offline review
+        #[arg(long)]
+        html: Option<PathBuf>,
+    },
+
     /// Generate a PDF report from a .corpospec directory
     Generate {
         /// Path to the repository root containing .corpospec/
@@ -97,6 +113,29 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     let result = match cli.command {
+        Some(CliCommand::Pillars {
+            root,
+            corpospec_dir,
+            check,
+            html,
+            json,
+        }) => {
+            corpospec_report::pillars::Assessment::load(&root, &corpospec_dir).and_then(|audit| {
+                if let Some(path) = html {
+                    audit.write_html(&path)?;
+                }
+                if json {
+                    serde_json::to_writer_pretty(std::io::stdout().lock(), &audit)?;
+                    println!();
+                } else {
+                    print!("{}", audit.text());
+                }
+                if check {
+                    audit.enforce()?;
+                }
+                Ok(())
+            })
+        }
         Some(CliCommand::Generate {
             root,
             output,
@@ -182,7 +221,7 @@ fn main() -> ExitCode {
             coverage::run_coverage_report(&root.join("schemas")).map_err(anyhow::Error::from)
         }
         None => {
-            eprintln!("Usage: corpospec-report <generate|coverage|fields> [options]");
+            eprintln!("Usage: corpospec-report <generate|coverage|fields|pillars> [options]");
             eprintln!("Run with --help for details.");
             return ExitCode::from(2);
         }

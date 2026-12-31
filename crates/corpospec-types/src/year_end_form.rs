@@ -94,7 +94,7 @@ pub struct YearEndForm {
     pub document_ref: Option<PathRef>,
     /// PathRefs to underlying payroll-run records.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["payslip"])))]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["payslip", "payroll-batch"])))]
     pub payroll_runs: Vec<PathRef>,
     pub status: YearEndFormStatus,
     pub issued_on: IsoDate,

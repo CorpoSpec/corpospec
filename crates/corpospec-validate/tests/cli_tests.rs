@@ -271,7 +271,7 @@ fn cli_generate_schemas_creates_files() {
         })
         .count();
     // (pillar promotions).
-    assert_eq!(count, 165);
+    assert_eq!(count, 191);
 }
 
 #[test]

@@ -67,7 +67,17 @@ pub(crate) fn layer3_with_schemas(
     // Keep the first declaring path for both duplicate diagnostics and
     // target type checks. An id may be an alias for a different file.
     let mut known_ids = HashMap::new();
+    // Direct paths also work for records whose id differs from their file name.
+    let mut local_paths = HashMap::new();
     for (file, value) in parsed {
+        let relative = file.strip_prefix(root).unwrap_or(file);
+        local_paths.insert(
+            relative
+                .with_extension("")
+                .to_string_lossy()
+                .replace('\\', "/"),
+            relative,
+        );
         if let Some(id) = value.get("id").and_then(Value::as_str) {
             let path = file.strip_prefix(root).unwrap_or(file);
             match known_ids.entry(id) {
@@ -103,6 +113,9 @@ pub(crate) fn layer3_with_schemas(
         let mut ctx = WalkCtx {
             root,
             known_ids: &known_ids,
+            local_paths: &local_paths,
+            require_typed_local: corpospec_types::root_by_slug(slug)
+                .is_some_and(|s| s.is_operating_record()),
             relative: &relative,
             schema,
             errors: &mut errors,
@@ -118,6 +131,8 @@ struct WalkCtx<'a> {
     root: &'a Path,
     known_ids: &'a HashMap<&'a str, &'a Path>,
     relative: &'a str,
+    local_paths: &'a HashMap<String, &'a Path>,
+    require_typed_local: bool,
     /// The file's root schema — the resolution scope for `#/$defs/*` `$ref`s.
     schema: &'a Value,
     errors: &'a mut Vec<String>,
@@ -252,6 +267,35 @@ impl WalkCtx<'_> {
                 "Layer 3: {}.{} '{}' is not a valid PathRef ({}).",
                 self.relative, path, ref_value, shape_err
             ));
+            return;
+        }
+
+        // Local controls can only be evaluated against parsed, registered
+        // records. Neither a directory, alias, shadowed path nor a company
+        // extension can substitute for the declared target type. Markdown
+        // decisions are validated separately in Layer 5.
+        if self.require_typed_local {
+            let by_id = self.known_ids.get(ref_value);
+            let by_path = self.local_paths.get(ref_value);
+            let target = by_id
+                .or(by_path)
+                .and_then(|p| schema_for_path(&p.to_string_lossy().replace('\\', "/")));
+            let decision = by_id.is_none()
+                && by_path.is_none()
+                && !is_cross_repo_ref(ref_value)
+                && targets.iter().any(|t| t == "bdr")
+                && schema_for_path(&format!("{ref_value}.md")) == Some("bdr")
+                && self.root.join(format!("{ref_value}.md")).is_file();
+            if !decision
+                && (is_cross_repo_ref(ref_value)
+                    || by_id.zip(by_path).is_some_and(|(a, b)| a != b)
+                    || !target.is_some_and(|slug| targets.iter().any(|t| t == slug)))
+            {
+                self.errors.push(format!(
+                    "Layer 3: {}.{} requires an unambiguous local record of type {:?}.",
+                    self.relative, path, targets
+                ));
+            }
             return;
         }
 

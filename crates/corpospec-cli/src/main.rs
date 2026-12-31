@@ -243,6 +243,20 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum ReportCommand {
+    /// Compare all pillars with governance/model.yaml and the declared manifest
+    Pillars {
+        #[arg(default_value = ".")]
+        root: PathBuf,
+        #[arg(long, default_value = ".corpospec")]
+        corpospec_dir: String,
+        /// Require a valid operating model and all specified minima
+        #[arg(long)]
+        check: bool,
+        /// Write a new, value-free offline review
+        #[arg(long)]
+        html: Option<PathBuf>,
+    },
+
     /// Generate a PDF report
     Generate {
         /// Path to the repository root
@@ -361,6 +375,12 @@ fn main() -> ExitCode {
                 ),
                 format,
             ),
+            ReportCommand::Pillars {
+                root,
+                corpospec_dir,
+                check,
+                html,
+            } => cmd::report::pillars(&root, &corpospec_dir, check, html.as_deref(), format),
             ReportCommand::Fields {
                 root,
                 corpospec_dir,

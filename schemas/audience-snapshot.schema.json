@@ -562,7 +562,7 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.18.2/audience-snapshot.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.19.0/audience-snapshot.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Daily aggregate of audience activity for one channel on one date.\n\nPath-shape: `creator/audience-snapshots/YYYY-MM-DD-{channel-slug}.yaml`.\nCore activity row is fetched daily; demographic / geographic /\ntraffic-source breakdowns are fetched on a weekly cadence (the\nconnector decides — empty `*_breakdown` vectors are valid for a day\nwhere only the core row was synced).",

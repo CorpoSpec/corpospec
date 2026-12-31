@@ -73,6 +73,7 @@ pub enum OpIncidentStatus {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct IncidentTimeline {
+    #[cfg_attr(feature = "schema", schemars(with = "crate::common::EventTime"))]
     pub at: IsoDate,
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["person"])))]
     pub actor: PathRef,
@@ -113,12 +114,25 @@ pub struct Incident {
     pub status: OpIncidentStatus,
     pub title: String,
     pub summary: String,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::common::EventTime"))]
     pub detected_at: IsoDate,
     /// When users first felt impact (may pre-date detection).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<crate::common::EventTime>")
+    )]
     pub impact_started_at: Option<IsoDate>,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<crate::common::EventTime>")
+    )]
     pub mitigated_at: Option<IsoDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "Option<crate::common::EventTime>")
+    )]
     pub resolved_at: Option<IsoDate>,
     /// PathRefs to affected services.
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["service-catalog-entry", "product"])))]

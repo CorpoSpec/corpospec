@@ -119,6 +119,19 @@ follows an account from signup to settlement, data return and shutdown.
 See the [CLI](crates/corpospec-cli/README.md), [terminal browser](crates/corpospec-tui/README.md)
 and [PDF profiles](crates/corpospec-report/README.md) for other views.
 
+## Review the company model
+
+[Review all fifteen pillars](PILLARS.md) and choose which records your company
+needs. Follow the [Forge model](examples/forge/governance/model.yaml) from a
+purchased blank through production, inspection, shipment and invoicing.
+Change the minimum number of trade orders from two to three and repeat
+the check to see the missing order.
+
+```sh
+corpospec report pillars . --corpospec-dir examples/forge --check --html review.html
+corpospec report pillars . --corpospec-dir examples/acme --format json
+```
+
 ## Find a record's schema
 
 Read [schema-paths.json](schema-paths.json) or run `corpospec schema paths --format json`.

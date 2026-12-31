@@ -15,6 +15,9 @@ use corpospec_types::{
 
 use crate::error::{ReportError, ReportResult as Result};
 
+mod operating;
+pub(crate) use operating::operating_records;
+
 fn bail<T>(message: impl Into<String>) -> Result<T> {
     Err(ReportError::Message(message.into()))
 }
