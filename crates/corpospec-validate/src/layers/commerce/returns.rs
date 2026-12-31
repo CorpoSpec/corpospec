@@ -104,8 +104,8 @@ pub(super) fn postings<'a>(
         let responsible = |key: &Value, date: &str| {
             let person = index.get(key);
             index.slug(key) == "person"
-                && (person["employer"].is_null()
-                    || (index.id(&person["employer"]) == entity && active_person(person, date)))
+                && active_person(person, date)
+                && (person["employer"].is_null() || index.id(&person["employer"]) == entity)
         };
         check.require(
             responsible(&v["owner"], opened),
@@ -232,8 +232,14 @@ pub(super) fn postings<'a>(
 }
 
 fn active_person(person: &Value, date: &str) -> bool {
-    person["start_date"].as_str().is_none_or(|day| day <= date)
-        && person["end_date"].as_str().is_none_or(|day| date <= day)
+    matches!(text(&person["status"]), "active" | "on_leave" | "departed")
+        && (person["status"] != "departed" || !person["end_date"].is_null())
+        && person["start_date"]
+            .as_str()
+            .is_some_and(|day| calendar_day(day) && day <= date)
+        && person["end_date"]
+            .as_str()
+            .is_none_or(|day| calendar_day(day) && date <= day)
 }
 
 // Compare price coefficients directly. At the maximum exact coefficient,

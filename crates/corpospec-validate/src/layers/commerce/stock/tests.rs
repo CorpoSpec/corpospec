@@ -387,6 +387,35 @@ fn case_scope_must_match_a_real_sale_shipment_and_owner() {
 }
 
 #[test]
+fn return_responsibility_always_respects_known_service_dates() {
+    let path = "people/team/leena-alderwick.yaml";
+    for employer in [Value::Null, json!("entity/company")] {
+        let mut f = examples("forge");
+        f.get_mut(path).unwrap()["employer"] = employer;
+        for (status, start, end, valid) in [
+            ("active", json!("2026-06-08"), Value::Null, true),
+            ("planned", json!("2026-06-08"), Value::Null, false),
+            ("departed", json!("2026-06-08"), Value::Null, false),
+            ("departed", json!("2026-06-08"), json!("2026-06-10"), false),
+            ("departed", json!("2026-06-08"), json!("2026-06-12"), true),
+            ("active", json!("2026-06-09"), Value::Null, false),
+            ("active", Value::Null, Value::Null, false),
+        ] {
+            let v = f.get_mut(path).unwrap();
+            v["status"] = json!(status);
+            v["start_date"] = start;
+            v["end_date"] = end;
+            assert_eq!(
+                replay(&f, "2026-06-12").is_ok(),
+                valid,
+                "{status} {:?}",
+                f[path]
+            );
+        }
+    }
+}
+
+#[test]
 fn invalid_return_dates_quantities_and_claims_block_even_earlier_replay() {
     let files = examples("forge");
     for (key, value) in [

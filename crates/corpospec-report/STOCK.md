@@ -30,6 +30,12 @@ in the dispatch bin. Count **all physical units**, including those on hold.
 | June 11 | Four released | 41 | 1 | 40 |
 | June 12 | One written off | 40 | 0 | 40 |
 
+The case owner and each operator need a recorded service start on or
+before their action. Planned appointments cannot support a handoff.
+Departed operators need a dated end covering the action. These bounds
+also apply when no employer is listed. An explicit employer must match
+the entity. Service dates alone cannot prove attendance or authority.
+
 ```sh
 corpospec-report stock . --corpospec-dir examples/forge --as-of 2026-06-10 --counts examples/flows/inventory/dispatch-hold.json --check --json
 corpospec report stock . --corpospec-dir examples/forge --as-of 2026-06-12 --counts examples/flows/inventory/dispatch-inspected.json --check --html inspection.html
