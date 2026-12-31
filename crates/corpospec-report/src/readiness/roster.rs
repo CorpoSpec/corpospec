@@ -23,8 +23,17 @@ impl<'a> Roster<'a> {
         entity: Option<&str>,
         reference: &Value,
     ) -> Option<NaiveDate> {
+        let entity = entity?;
         let target = catalog.resolve(reference)?;
-        self.0.get(&(entity?, target.path)).copied()
+        // A current holder alone cannot establish that the role is available
+        // to an entity other than its explicitly recorded employer.
+        if target.schema == "role" {
+            let employer = &target.v["custom"]["employment_entity"];
+            if !employer.is_null() && catalog.key(employer, "entity") != Some(entity) {
+                return None;
+            }
+        }
+        self.0.get(&(entity, target.path)).copied()
     }
 
     pub(super) fn build(c: &Catalog<'a>, today: NaiveDate) -> Result<Self> {
@@ -100,7 +109,10 @@ impl<'a> Roster<'a> {
                 .filter(|n| n.schema == "employment-contract" && n.v["status"] != "draft")
                 .map(|n| day(n.v, "start_date"))
                 .transpose()?;
+            // A backdated start does not make a future signature available
+            // today. Keep the contract in the history to prevent fallback.
             if first > today
+                || day(v, "signed_date")? > today
                 || optional(v, "end_date")?.is_some_and(|last| last < today)
                 || departures.get(doc.path).is_some_and(|last| *last < today)
                 || next.is_some_and(|replacement| replacement <= today)

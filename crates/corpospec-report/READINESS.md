@@ -95,12 +95,21 @@ or opaque documents. Confirm shared procedures across entities separately.
   chosen day. The latest day wins. A failure on that day takes precedence
   over a pass. A pass with observations remains distinguishable. A runbook
   execution never resets a drill date.
-- Each document needs an owner recorded in service for the entity. The
-  report checks process lanes and stated responsible and accountable roles.
-  A step needs at least one such assignment and at most one accountable
-  assignment. A role record or planned headcount alone cannot staff a step.
+- Each document needs an owner recorded in service for the entity. When a
+  role names an employer, that employer must match the reviewed entity.
+  A role record or planned headcount alone cannot staff a step.
+- Each process node must identify one declared lane. Each lane needs a
+  distinct visible identifier and a staffed role. Each SOP step needs a
+  responsible or accountable assignment and at most one accountable role.
+  The report checks staffing for each of those assignments.
+- SOPs and runbooks need strictly increasing integer step numbers, visible
+  instructions and a visible check for each step. A knowledge artefact
+  needs a body reference without empty or dot path segments. The report
+  checks the reference without reading the body.
 - Dated service uses contracts, termination dates and work assignments.
-  A successor takes over on its start day. Stated last days are inclusive.
+  A contract needs both a start date and a signature on or before the review
+  day. The prior contract stops covering a role when its successor starts,
+  even if a later signature leaves a gap. Stated last days are inclusive.
   Assignment history takes priority over contract role labels. Where neither
   exists, the review uses a dated team entry and its role. A missing employer
   can resolve only in a single-entity checkout. Leave and planned status do

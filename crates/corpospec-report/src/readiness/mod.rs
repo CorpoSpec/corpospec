@@ -161,7 +161,7 @@ impl Report {
 fn date(raw: &str) -> Result<NaiveDate> {
     raw.parse::<NaiveDate>()
         .ok()
-        .filter(|d| raw.len() == 10 && d.to_string() == raw)
+        .filter(|d| raw.len() == 10 && !raw.starts_with("0000") && d.to_string() == raw)
         .context("Use calendar dates in YYYY-MM-DD format for readiness.")
 }
 

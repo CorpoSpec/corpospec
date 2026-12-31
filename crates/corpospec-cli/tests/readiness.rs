@@ -214,6 +214,102 @@ fn unchanged_text_does_not_staff_a_role_and_incident_work_does_not_renew_a_drill
 }
 
 #[test]
+fn each_task_needs_one_declared_lane_and_its_role_must_cover_the_service_entity() {
+    const PROCESS: &str = "operations/processes/sleeve-lot";
+    const PLAN: &str = "operations/bcp/inspection-outage";
+    const ROLE: &str = "people/roles/materials-planner";
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    copy(&example("forge"), root);
+    let scope = |pass| gated(review(root, "2026-05-13").args(["--from", PLAN]), pass);
+    let finding = |code: &str| {
+        let report = scope(false);
+        assert!(
+            row(&report, PROCESS)["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f["code"] == code),
+            "{report}"
+        );
+    };
+    mutate(root, PROCESS, |v| {
+        v["nodes"][1]["lane"] = "do-not-share".into()
+    });
+    finding("node_lane");
+    mutate(root, PROCESS, |v| {
+        let lane = v["lanes"][0].clone();
+        v["nodes"][1]["lane"] = lane["id"].clone();
+        v["lanes"].as_array_mut().unwrap().push(lane);
+    });
+    finding("lane_id");
+    mutate(root, PROCESS, |v| {
+        v["lanes"].as_array_mut().unwrap().pop();
+    });
+
+    fs::copy(
+        root.join("entity/company.yaml"),
+        root.join("entity/partner.yaml"),
+    )
+    .unwrap();
+    mutate(root, "entity/partner", |v| {
+        v["id"] = "entity/partner".into();
+        v["legal_name"] = "Independent example".into();
+    });
+    mutate(root, ROLE, |v| {
+        v["custom"] = serde_json::json!({"employment_entity":"entity/partner"});
+    });
+    finding("lane");
+    mutate(root, ROLE, |v| {
+        v["custom"]["employment_entity"] = "entity/company".into()
+    });
+    scope(true);
+}
+
+#[test]
+fn evidence_needs_visible_instructions_and_a_usable_body_reference() {
+    const SOP: &str = "operations/sops/dispatch";
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    copy(&example("forge"), root);
+    let scope = |pass| gated(review(root, "2026-05-13").args(["--from", SOP]), pass);
+    mutate(root, SOP, |v| {
+        v["steps"][0]["acceptance_criterion"] = "\u{200b}\n\u{2800}".into();
+    });
+    assert_eq!(
+        row(&scope(false), SOP)["findings"][0]["code"],
+        "instructions"
+    );
+    mutate(root, SOP, |v| {
+        v["steps"][0]["acceptance_criterion"] = "Inspect the count.\nConfirm the lot.".into();
+    });
+    scope(true);
+
+    let acme = root.join("copy");
+    copy(&example("acme"), &acme);
+    mutate(&acme, ARTICLE, |v| v["body_ref"] = "evidence/..".into());
+    let report = gated(review(&acme, "2026-05-13").args(["--from", ARTICLE]), false);
+    assert_eq!(row(&report, ARTICLE)["findings"][0]["code"], "body");
+}
+
+#[test]
+fn step_order_uses_typed_ordinals_and_rejects_ambiguous_numbers() {
+    const SOP: &str = "operations/sops/dispatch";
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    copy(&example("forge"), root);
+    for (index, ordinal) in [(0, Value::from(2.0)), (2, Value::from(i64::MAX))] {
+        mutate(root, SOP, |v| v["steps"][index]["ordinal"] = ordinal);
+        let report = gated(review(root, "2026-05-13").args(["--from", SOP]), false);
+        assert_eq!(row(&report, SOP)["findings"][0]["code"], "steps");
+        mutate(root, SOP, |v| {
+            v["steps"][index]["ordinal"] = (index + 1).into()
+        });
+    }
+    gated(review(root, "2026-05-13").args(["--from", SOP]), true);
+}
+
+#[test]
 fn failed_tests_cannot_hide_behind_order_or_future_and_pre_revision_tests() {
     const PLAN: &str = "operations/bcp/inspection-outage";
     let tmp = tempfile::tempdir().unwrap();
@@ -299,6 +395,7 @@ fn aliases_privacy_and_fail_closed_guards() {
         rejected(review(&root, "2026-06-15").args(["--from", key]));
     }
     rejected(&mut review(&root, "2026-02-29"));
+    rejected(&mut review(&root, "0000-01-01"));
     fs::create_dir(root.join("notes")).unwrap();
     fs::write(root.join("notes/local.yaml"), format!("id: {RUN}\n")).unwrap();
     rejected(&mut review(&root, "2026-06-15"));

@@ -4,6 +4,7 @@ use super::{
 };
 use anyhow::{Context, Result, ensure};
 use chrono::NaiveDate;
+use corpospec_validate::layers::stock::visible_label;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +25,22 @@ fn live(doc: Doc<'_>) -> bool {
         }
         _ => false,
     }
+}
+
+// JSON Schema permits integral decimals such as 2.0. Comparing an undecodable
+// ordinal as None would make it sort before every valid step, hiding duplicates.
+fn ordered_steps(steps: &[Value]) -> bool {
+    let mut previous = None;
+    for step in steps {
+        let Some(n) = step["ordinal"].as_i64().and_then(|n| i32::try_from(n).ok()) else {
+            return false;
+        };
+        if previous.is_some_and(|last| last >= n) {
+            return false;
+        }
+        previous = Some(n);
+    }
+    previous.is_some()
 }
 
 // Latest eligible date wins. With day-only records the order of conflicting
@@ -193,7 +210,7 @@ impl<'a> Review<'a, '_> {
                 "Review at most 4,096 records. Select a smaller scope with --from."
             );
             ensure!(
-                doc.path.len() <= 512 && corpospec_validate::layers::stock::visible_label(doc.path),
+                doc.path.len() <= 512 && visible_label(doc.path),
                 "Use bounded, printable procedure filenames."
             );
             self.pending.insert(doc.path, doc);
@@ -269,13 +286,48 @@ impl<'a> Review<'a, '_> {
     fn check_work(&self, doc: Doc<'a>, entity: Option<&str>, row: &mut Record) {
         let staffed = |target: &Value| self.roster.coverage(self.c, entity, target).is_some();
         let v = doc.v;
+        if doc.schema == ARTICLE
+            && v["body_ref"].as_str().is_none_or(|key| {
+                // An opaque document may include a filename extension. Do not
+                // read the body or interpret dot segments as evidence.
+                !visible_label(key)
+                    || !key.contains('/')
+                    || key.split('/').any(|s| matches!(s, "" | "." | ".."))
+            })
+        {
+            row.issue(
+                "body",
+                "body_ref",
+                "Identify the document with a valid body reference.",
+            );
+        }
         if doc.schema == PROCESS {
+            let mut lanes = BTreeSet::new();
             for (i, lane) in rows(&v["lanes"]).iter().enumerate() {
+                if !lane["id"]
+                    .as_str()
+                    .is_some_and(|id| id == id.trim() && visible_label(id) && lanes.insert(id))
+                {
+                    row.issue(
+                        "lane_id",
+                        format!("lanes[{i}].id"),
+                        "Give each process lane a distinct, visible identifier.",
+                    );
+                }
                 if !staffed(&lane["role"]) {
                     row.issue(
                         "lane",
                         format!("lanes[{i}].role"),
                         "Confirm a person for this process lane.",
+                    );
+                }
+            }
+            for (i, node) in rows(&v["nodes"]).iter().enumerate() {
+                if !node["lane"].as_str().is_some_and(|id| lanes.contains(id)) {
+                    row.issue(
+                        "node_lane",
+                        format!("nodes[{i}].lane"),
+                        "Link this node to a declared process lane to check staffing.",
                     );
                 }
             }
@@ -291,12 +343,12 @@ impl<'a> Review<'a, '_> {
             return;
         }
         let steps = rows(&v["steps"]);
-        if steps.is_empty()
-            || steps
-                .windows(2)
-                .any(|s| s[0]["ordinal"].as_i64() >= s[1]["ordinal"].as_i64())
-        {
-            row.issue("steps", "steps", "Supply an ordered sequence of steps.");
+        if !ordered_steps(steps) {
+            row.issue(
+                "steps",
+                "steps",
+                "Use strictly increasing 32-bit integer step numbers.",
+            );
         }
         for (i, step) in steps.iter().enumerate() {
             let criterion = if doc.schema == "sop" {
@@ -304,10 +356,13 @@ impl<'a> Review<'a, '_> {
             } else {
                 "expected_observable"
             };
-            if ["action", criterion]
-                .iter()
-                .any(|k| step[*k].as_str().is_none_or(|s| s.trim().is_empty()))
-            {
+            // Instructions can span lines. Check for at least one visible
+            // character without printing commands or other private text.
+            if ["action", criterion].iter().any(|k| {
+                step[*k]
+                    .as_str()
+                    .is_none_or(|s| !s.chars().any(|c| visible_label(c.encode_utf8(&mut [0; 4]))))
+            }) {
                 row.issue(
                     "instructions",
                     format!("steps[{i}]"),

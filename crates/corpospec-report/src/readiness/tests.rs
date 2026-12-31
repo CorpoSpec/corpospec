@@ -33,7 +33,7 @@ fn records() -> Fixture {
             "knowledge/artefacts/guide",
             "knowledge-artefact",
             json!({
-                "status":"published","owner":"people/team/a","references":["operations/runbooks/open"],
+                "status":"published","owner":"people/team/a","references":["operations/runbooks/open"],"body_ref":"evidence/guide.md",
                 "entity":"entity/co","created_at":"2026-03-02","last_reviewed":"2026-03-05","next_review_due":"2026-06-30"
             }),
         ),
@@ -83,10 +83,10 @@ fn assignments_and_contract_successors_do_not_revive_a_stale_primary_role() {
     let mut f = records();
     f.push(("people/contracts/desk","employment-contract",json!({
         "entity":"entity/co","person":"people/team/a","role":"people/roles/desk","start_date":"2025-01-01",
-        "status":"superseded","superseded_by":"people/contracts/new"
+        "status":"superseded","signed_date":"2025-01-01","superseded_by":"people/contracts/new"
     })));
     f.push(("people/contracts/new","employment-contract",json!({
-        "entity":"entity/co","person":"people/team/a","role":"people/roles/other","start_date":"2026-04-15","status":"active"
+        "entity":"entity/co","person":"people/team/a","role":"people/roles/other","start_date":"2026-04-15","signed_date":"2026-04-15","status":"active"
     })));
     f.push(("people/roles/other", "role", json!({})));
     review(&f, "2026-04-14").enforce().unwrap();
@@ -109,9 +109,51 @@ fn assignments_and_contract_successors_do_not_revive_a_stale_primary_role() {
     assert!(review(&f, "2026-04-25").passed);
     assert!(!review(&f, "2026-04-26").passed);
     f.push(("people/contracts/return","employment-contract",json!({
-        "entity":"entity/co","person":"people/team/a","role":"people/roles/desk","start_date":"2026-04-27","status":"active"
+        "entity":"entity/co","person":"people/team/a","role":"people/roles/desk","start_date":"2026-04-27","signed_date":"2026-04-25","status":"active"
     })));
     assert!(review(&f, "2026-04-27").passed);
+}
+
+#[test]
+fn a_later_signature_cannot_cover_an_earlier_date_or_revive_the_directory_entry() {
+    let mut f = records();
+    f.push((
+        "people/contracts/desk",
+        "employment-contract",
+        json!({
+            "entity":"entity/co","person":"people/team/a","role":"people/roles/desk",
+            "start_date":"2026-03-01","signed_date":"2026-04-15","status":"active"
+        }),
+    ));
+    let early = review(&f, "2026-04-14");
+    assert!(!early.passed);
+    assert!(
+        early
+            .records
+            .iter()
+            .all(|r| matches!(r.owner, Owner::Unconfirmed))
+    );
+    assert!(review(&f, "2026-04-15").passed);
+    f.push((
+        "people/assignments/desk",
+        "work-assignment",
+        json!({"entity":"entity/co","person":"people/team/a","role":"people/roles/desk",
+            "effective_from":"2026-03-01"}),
+    ));
+    assert!(!review(&f, "2026-04-14").passed);
+    assert!(review(&f, "2026-04-15").passed);
+    f[3].2["custom"] = json!({"employment_entity":"entity/partner"});
+    let after = review(&f, "2026-04-15");
+    assert!(!after.passed);
+    // The person remains in service. The designated role belongs elsewhere.
+    assert_eq!(
+        after
+            .records
+            .iter()
+            .filter(|r| matches!(r.owner, Owner::Unconfirmed))
+            .count(),
+        1
+    );
 }
 
 #[test]
