@@ -1,11 +1,91 @@
 //! Use current holdings only for comparison. Eligibility is reviewed against
 //! basic units in a snapshot taken on the record date itself.
 use super::{
-    Amount, BTreeMap, Comparison, Declaration, Index, Ownership, Record, Result, Value, day, field,
-    rows,
+    Amount, BTreeMap, BTreeSet, Comparison, Declaration, Index, Ownership, Record, Result, Value,
+    day, field, rows, visible_label,
 };
+use corpospec_types::equity_transaction::EquityTxType;
+use serde::Deserialize;
+
+// A backdated transaction can make an otherwise valid cap table stale.
+// Track the latest decision for each effective date prefix, so reviewing
+// many distributions does not rescan the issuer's entire transaction log.
+type Timeline<'a> = Vec<(&'a str, &'a str)>;
+
+#[derive(Default)]
+pub(super) struct LateChanges<'a> {
+    all: Timeline<'a>,
+    cross_class: Timeline<'a>,
+    classes: BTreeMap<&'a str, Timeline<'a>>,
+}
+
+impl LateChanges<'_> {
+    fn latest(&self, record: &str, class: Option<&str>) -> Option<&str> {
+        fn through<'a>(dates: &Timeline<'a>, record: &str) -> Option<&'a str> {
+            let end = dates.partition_point(|(effective, _)| *effective <= record);
+            dates[..end].last().map(|(_, decision)| *decision)
+        }
+        match class {
+            None => through(&self.all, record),
+            Some(key) => through(&self.cross_class, record).max(
+                self.classes
+                    .get(key)
+                    .and_then(|dates| through(dates, record)),
+            ),
+        }
+    }
+}
 
 impl<'a> Index<'a> {
+    pub(super) fn index_late_changes(
+        &mut self,
+        records: &[Record<'a>],
+        cutoff: &str,
+    ) -> Result<()> {
+        for r in records
+            .iter()
+            .filter(|r| r.slug == "equity-transaction" && r.value["status"] != "draft")
+        {
+            let v = r.value;
+            let decision = day(field(v, "tx_date")?)?;
+            let effective = day(field(v, "effective_date")?)?;
+            if decision > cutoff || decision <= effective {
+                continue;
+            }
+            let kind = EquityTxType::deserialize(&v["tx_type"])
+                .map_err(|_| "check the equity event type")?;
+            if !kind.affects_share_registry() {
+                continue;
+            }
+            let entity = self.owner(v)?;
+            let class = match kind {
+                EquityTxType::StockReclassification | EquityTxType::StockClassConversion => None,
+                _ => self.class(&v["stock_class_ref"], entity).ok(),
+            };
+            let revisions = self.changes.entry(entity).or_default();
+            revisions.all.push((effective, decision));
+            let dates = match class {
+                Some(key) => revisions.classes.entry(key).or_default(),
+                None => &mut revisions.cross_class,
+            };
+            dates.push((effective, decision));
+        }
+        for revisions in self.changes.values_mut() {
+            for dates in [&mut revisions.all, &mut revisions.cross_class]
+                .into_iter()
+                .chain(revisions.classes.values_mut())
+            {
+                dates.sort_unstable();
+                let mut latest = "";
+                for (_, decision) in dates {
+                    latest = latest.max(*decision);
+                    *decision = latest;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn class(&self, key: &Value, entity: &str) -> Result<&'a str> {
         let key = key.as_str().unwrap_or_default();
         let c = self.get(key, &["stock-class"])?.value;
@@ -37,10 +117,21 @@ impl<'a> Index<'a> {
         Some(total > Amount::read(&Value::from(available))?)
     }
 
-    fn holder(&self, v: &'a Value, entity: &str, record: &str) -> Result<&'a str> {
+    fn holder(&self, v: &'a Value, entity: &str) -> Result<&'a str> {
         if self.owner(v)? != entity {
             return Err("use a shareholder of the distribution issuer");
         }
+        self.party(&v["party"])
+    }
+
+    // Both a direct reference and a stakeholder on a snapshot can point
+    // at a party with a separate shareholder record for this issuer.
+    fn dated_party(&self, party: &'a str, entity: &str, record: &str) -> Result<&'a str> {
+        let Some(holder) = self.holders.get(&(entity, party)) else {
+            return Ok(party);
+        };
+        let v = holder.ok_or("identify one shareholder record per party and issuer")?;
+        self.get(field(v, "id")?, &["shareholder"])?;
         if day(field(v, "onboarded_at")?)? > record
             || v["exited_at"]
                 .as_str()
@@ -50,17 +141,21 @@ impl<'a> Index<'a> {
         {
             return Err("the shareholder dates exclude the distribution record date");
         }
-        self.party(&v["party"])
+        Ok(party)
     }
 
     pub(super) fn recipient(&self, line: &Value, entity: &str, record: &str) -> Result<&'a str> {
         let key = field(line, "recipient")?;
         let target = self.get(key, &["shareholder", "person", "entity"])?;
-        if target.slug == "shareholder" {
-            self.holder(target.value, entity, record)
+        let party = if target.slug == "shareholder" {
+            self.holder(target.value, entity)?
         } else {
-            field(target.value, "id")
+            field(target.value, "id")?
+        };
+        if party == entity {
+            return Err("exclude issuer-held treasury units from distribution recipients");
         }
+        self.dated_party(party, entity, record)
     }
 
     pub(super) fn current(
@@ -99,13 +194,30 @@ impl<'a> Index<'a> {
             &["shareholder", "stakeholder"],
         )?;
         let v = target.value;
-        if target.slug == "shareholder" {
-            return self.holder(v, entity, date);
-        }
-        match (v["person"].is_string(), v["organization"].is_string()) {
-            (true, false) => self.party(&v["person"]),
-            (false, true) => self.party(&v["organization"]),
+        let party = match (
+            target.slug,
+            v["person"].is_string(),
+            v["organization"].is_string(),
+        ) {
+            ("shareholder", _, _) => self.holder(v, entity),
+            (_, true, false) => self.party(&v["person"]),
+            (_, false, true) => self.party(&v["organization"]),
             _ => Err("a display name alone cannot identify a shareholder"),
+        }?;
+        self.dated_party(party, entity, date)
+    }
+
+    // Layer 4 validates reversal pairs. For a historical register the
+    // original is still effective until both correction dates are visible.
+    fn effective(&self, tx: &Value, record: &str, cutoff: &str) -> Result<bool> {
+        if !tx["reversal_of"].is_null() || day(field(tx, "tx_date")?)? > cutoff {
+            return Ok(false);
+        }
+        match (field(tx, "status")?, self.corrections.get(field(tx, "id")?)) {
+            ("posted", None) => Ok(true),
+            ("reversed", Some(Some(undo))) => Ok(day(field(undo, "effective_date")?)? > record
+                || day(field(undo, "tx_date")?)? > cutoff),
+            _ => Ok(false),
         }
     }
 
@@ -116,27 +228,36 @@ impl<'a> Index<'a> {
         line: &Value,
         entity: &str,
         date: &str,
+        cutoff: &str,
         party: &str,
         class: &str,
     ) -> Result<()> {
         let tx = self
             .get(field(line, "acquired_via")?, &["equity-transaction"])?
             .value;
-        if day(field(line, "acquired_date")?)? > date
-            || day(field(tx, "effective_date")?)? > date
+        let acquired = day(field(line, "acquired_date")?)?;
+        let position = Amount::read(&line["quantity"]).ok_or("invalid register quantity")?;
+        let serials = rows(&line["serial_numbers"]);
+        if acquired > date
+            || day(field(tx, "effective_date")?)? != acquired
             || self.owner(tx)? != entity
-            || tx["status"] != "posted"
-            || !tx["reversal_of"].is_null()
-            || !tx["stock_class_ref"].is_null()
-                && self.class(&tx["stock_class_ref"], entity)? != class
+            || !self.effective(tx, date, cutoff)?
+            || self.class(&tx["stock_class_ref"], entity)? != class
+            || Amount::read(&tx["quantity"]).is_none_or(|n| n < position)
+            || (!serials.is_empty()
+                && !tx["certificate_no"].is_null()
+                && !serials.contains(&tx["certificate_no"]))
         {
             return Err("unresolved register acquisition");
         }
         let holder = match field(tx, "tx_type")? {
             "stock_transfer" => &tx["to_stakeholder"],
-            "stock_issuance" => &tx["stakeholder_ref"],
-            // Conversion and exercise records may describe other parties.
-            _ => return Ok(()),
+            "stock_issuance"
+            | "option_exercise"
+            | "warrant_exercise"
+            | "convertible_conversion"
+            | "stock_class_conversion" => &tx["stakeholder_ref"],
+            _ => return Err("a register acquisition must convey units"),
         };
         if self.snapshot_party(holder, entity, date)? != party {
             return Err("register acquisition refers to another party");
@@ -149,6 +270,7 @@ impl<'a> Index<'a> {
         doc: Record<'a>,
         entity: &str,
         date: &str,
+        cutoff: &str,
         class: Option<&str>,
     ) -> Result<BTreeMap<(&'a str, &'a str), Amount>> {
         let (list, target, amount) = if doc.slug == "cap-table" {
@@ -164,6 +286,7 @@ impl<'a> Index<'a> {
             ("entries", "holder", "quantity")
         };
         let mut positions = BTreeMap::new();
+        let mut serials = BTreeSet::new();
         for line in rows(&doc.value[list]) {
             let unit = self.class(&line["stock_class"], entity)?;
             if class.is_some_and(|key| key != unit) {
@@ -175,7 +298,15 @@ impl<'a> Index<'a> {
             }
             let party = self.snapshot_party(&line[target], entity, date)?;
             if doc.slug == "share-register" {
-                self.acquisition(line, entity, date, party, unit)?;
+                for serial in rows(&line["serial_numbers"]) {
+                    if !serial
+                        .as_str()
+                        .is_some_and(|s| visible_label(s) && serials.insert(s))
+                    {
+                        return Err("use distinct visible register certificate numbers");
+                    }
+                }
+                self.acquisition(line, entity, date, cutoff, party, unit)?;
             }
             if positions.insert((party, unit), n).is_some() {
                 return Err("duplicate party and class in the same snapshot");
@@ -195,6 +326,11 @@ impl<'a> Index<'a> {
             return Holdings::unknown(Ownership::BeforeRecordDate);
         }
         let mut cap = false;
+        let latest_change = self
+            .changes
+            .get(entity)
+            .and_then(|v| v.latest(record, class));
+        let mut stale = false;
         let mut agreed = None;
         for &doc in self.snapshots.get(&(entity, record)).into_iter().flatten() {
             if doc.slug == "cap-table" {
@@ -204,9 +340,13 @@ impl<'a> Index<'a> {
                 if generated > cutoff {
                     continue;
                 }
+                if latest_change.is_some_and(|date| generated < date) {
+                    stale = true;
+                    continue;
+                }
                 cap = true;
             }
-            let Ok(actual) = self.positions(doc, entity, record, class) else {
+            let Ok(actual) = self.positions(doc, entity, record, cutoff, class) else {
                 return Holdings::unknown(Ownership::Unresolved);
             };
             // Compare each issuer, class and party before grouping. Otherwise
@@ -216,11 +356,19 @@ impl<'a> Index<'a> {
             }
             agreed = Some(actual);
         }
+        if stale && !cap {
+            return Holdings::unknown(Ownership::Unresolved);
+        }
         let Some(agreed) = agreed else {
             return Holdings::unknown(Ownership::NoSnapshot);
         };
         let mut units = BTreeMap::new();
         for ((party, _), amount) in agreed {
+            // Treasury counts in the issuer snapshots above but is excluded
+            // from outstanding units. A parent company is a different party.
+            if party == entity {
+                continue;
+            }
             let n = units.entry(party).or_insert(Amount::default());
             let Some(sum) = n.checked_add(amount) else {
                 return Holdings::unknown(Ownership::Unresolved);

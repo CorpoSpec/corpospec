@@ -47,7 +47,7 @@ summary{cursor:pointer;font-weight:650}
 <section aria-label="Distribution records" id="rows"></section>
 <details><summary>How to read this review</summary>
 <p>The decision, record date and payment answer different questions. One approved agenda item records a vote. Check the original resolution for its scope. Independent approval requires signed statements covering the exact allocation.</p>
-<p>The ownership comparison uses basic units in a cap table on the record date. A current holder record, an option pool or an earlier snapshot cannot establish that position. A same-day register can flag disagreement.</p>
+<p>The ownership comparison uses outstanding basic units on the record date. Treasury units are excluded. A backdated change requires a refreshed cap table. A same-day register can flag disagreement with the table or its acquisition records.</p>
 <p>Dated net includes payment claims visible through the cutoff. Confirmed net counts only positive receipts supported by independent signed statements. An unknown date or an unsupported payment stays open for review. Numbers identify rows in this report only.</p>
 </details><noscript>Enable JavaScript locally to view this offline report.</noscript>
 </main>
@@ -99,8 +99,9 @@ for(const d of report.distributions){
   const dates=add(box,'div','','dates');
   milestone(dates,'Declaration',d.declared_on,label(d.vote)+(d.vote_date?' · '+d.vote_date:''));
   milestone(dates,'Record date',d.record_date,label(d.ownership));
-  const dated=d.recipients.filter(r=>r.paid_on).length;
-  milestone(dates,'Payment scheduled',d.payment_date,dated+' of '+d.recipients.length+' dated payments');
+  const active=d.recipients.filter(r=>r.timing!=='outside_scope');
+  const dated=active.filter(r=>r.paid_on).length;
+  milestone(dates,'Payment scheduled',d.payment_date,active.length?dated+' of '+active.length+' dated payments':'Outside payment review');
   add(box,'p','Independent approval · '+label(d.approval_confirmation)+' · '+label(d.filing));
   if(d.unlisted_holders)add(box,'p','Basic holders absent from allocation · '+d.unlisted_holders,'hint warn');
   if(d.above_current_limit)add(box,'p','Current authorization less reserves is below the declared units. Check the historical basis.','hint warn');

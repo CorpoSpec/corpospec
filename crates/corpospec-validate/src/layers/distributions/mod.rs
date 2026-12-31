@@ -109,6 +109,8 @@ struct Index<'a> {
     entities: usize,
     snapshots: BTreeMap<(&'a str, &'a str), Vec<Record<'a>>>,
     holders: BTreeMap<(&'a str, &'a str), Option<&'a Value>>,
+    corrections: BTreeMap<&'a str, Option<&'a Value>>,
+    changes: BTreeMap<&'a str, holdings::LateChanges<'a>>,
 }
 
 impl<'a> Index<'a> {
@@ -119,27 +121,45 @@ impl<'a> Index<'a> {
             entities: records.iter().filter(|r| r.slug == "entity").count(),
             snapshots: BTreeMap::new(),
             holders: BTreeMap::new(),
+            corrections: BTreeMap::new(),
+            changes: BTreeMap::new(),
         };
-        if result.purpose == Purpose::Validate {
-            return result;
-        }
-        for r in records
-            .iter()
-            .filter(|r| matches!(r.slug, "shareholder" | "cap-table" | "share-register"))
-        {
-            let Ok(owner) = result.owner(r.value) else {
-                continue;
-            };
-            if r.slug == "shareholder" {
-                if let Ok(party) = result.party(&r.value["party"]) {
-                    result
-                        .holders
-                        .entry((owner, party))
-                        .and_modify(|v| *v = None)
-                        .or_insert(Some(r.value));
+        for r in records {
+            match r.slug {
+                // A recipient alias must observe the same holder dates even
+                // in ordinary Layer 4 validation without a dated review.
+                "shareholder" => {
+                    if let (Ok(owner), Ok(party)) =
+                        (result.owner(r.value), result.party(&r.value["party"]))
+                    {
+                        result
+                            .holders
+                            .entry((owner, party))
+                            .and_modify(|v| *v = None)
+                            .or_insert(Some(r.value));
+                    }
                 }
-            } else if let Some(date) = r.value["as_of"].as_str() {
-                result.snapshots.entry((owner, date)).or_default().push(*r);
+                "cap-table" | "share-register" if result.purpose == Purpose::Review => {
+                    if let (Ok(owner), Some(date)) =
+                        (result.owner(r.value), r.value["as_of"].as_str())
+                    {
+                        result.snapshots.entry((owner, date)).or_default().push(*r);
+                    }
+                }
+                "equity-transaction"
+                    if result.purpose == Purpose::Review && r.value["status"] == "posted" =>
+                {
+                    if let Some(key) = r.value["reversal_of"].as_str()
+                        && let Ok(original) = result.canonical(key, &["equity-transaction"])
+                    {
+                        result
+                            .corrections
+                            .entry(original)
+                            .and_modify(|v| *v = None)
+                            .or_insert(Some(r.value));
+                    }
+                }
+                _ => {}
             }
         }
         result
@@ -382,7 +402,8 @@ pub fn review<'a>(
             slug: schema_for_path(path).ok_or("use registered company records")?,
         });
     }
-    let index = Index::new(&docs, Purpose::Review);
+    let mut index = Index::new(&docs, Purpose::Review);
+    index.index_late_changes(&docs, cutoff)?;
     if index.entities == 0 || !docs.iter().any(|r| r.slug == "manifest") {
         return Err("supply a company manifest and legal entity");
     }

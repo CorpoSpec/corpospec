@@ -20,6 +20,8 @@ const HOLDER: &str = "entity/shareholders/nia-coveley";
 const CLASS: &str = "entity/equity/stock-classes/member-units";
 const VOTE: &str = "governance/resolutions/001-interim-distribution";
 const TABLE: &str = "entity/equity/cap-tables/record";
+const ISSUE: &str = "entity/equity/transactions/initial";
+const REGISTER: &str = "entity/equity/share-registers/october";
 const REVIEW: &str = "2026-11-01";
 
 fn checkout() -> TempDir {
@@ -55,6 +57,11 @@ fn save(path: &Path, v: &Value) {
 }
 fn put(root: &Path, id: &str, v: &Value) {
     save(&root.join(format!(".corpospec/{id}.yaml")), v);
+}
+
+fn snapshot(root: &Path, mut record: Value) {
+    record["content_hash"] = json!(content_hash(&record).unwrap());
+    put(root, record["id"].as_str().unwrap(), &record);
 }
 
 fn command(root: &Path, day: &str) -> Command {
@@ -498,31 +505,257 @@ fn match_the_party_across_record_types_and_report_unlisted_or_unresolved_holders
 }
 
 #[test]
+fn all_aliases_respect_the_direct_holders_record_date() {
+    let dir = checkout();
+    let root = dir.path();
+    record_date_table(root);
+    let stake = "entity/equity/stakeholders/investor";
+    put(
+        root,
+        stake,
+        &json!({"id":stake, "person":PERSON,"type":"investor","relationship_status":"active"}),
+    );
+    let mut table = read(root, TABLE);
+    table["stakeholder_positions"][0]["stakeholder"] = json!(stake);
+    snapshot(root, table);
+    let mut distribution = read(root, PAYOUT);
+    distribution["lines"][0]["recipient"] = json!(PERSON);
+    put(root, PAYOUT, &distribution);
+    assert_eq!(review(root, REVIEW)["ownership"], "matched_basic");
+    invalid(
+        root,
+        HOLDER,
+        "/onboarded_at",
+        json!("2026-10-14"),
+        "shareholder dates",
+    );
+    let mut direct = read(root, HOLDER);
+    direct["exited_at"] = json!("2026-10-13");
+    put(root, HOLDER, &direct);
+    assert_eq!(review(root, REVIEW)["ownership"], "matched_basic");
+    invalid(
+        root,
+        HOLDER,
+        "/exited_at",
+        json!("2026-10-12"),
+        "shareholder dates",
+    );
+}
+
+#[test]
+fn treasury_is_neither_a_recipient_nor_an_unlisted_outstanding_holder() {
+    let dir = checkout();
+    let root = dir.path();
+    record_date_table(root);
+    let treasury = "entity/shareholders/treasury";
+    let mut direct = read(root, HOLDER);
+    for (who, units) in [(HOLDER, 90), (treasury, 10)] {
+        direct["id"] = json!(who);
+        for field in ["units", "voting_units"] {
+            direct["holdings"][0][field] = json!(units);
+        }
+        if who == treasury {
+            direct["kind"] = json!("treasury");
+            direct["party"] = json!(COMPANY);
+        }
+        put(root, who, &direct);
+    }
+    let mut table = read(root, TABLE);
+    table["stakeholder_positions"] = json!([
+        {"stakeholder":HOLDER,"stock_class":CLASS,"shares_basic":90,"shares_fd":90,"pct_basic":90,"pct_fd":72},
+        {"stakeholder":treasury,"stock_class":CLASS,"shares_basic":10,"shares_fd":10,"pct_basic":10,"pct_fd":8}
+    ]);
+    snapshot(root, table);
+    let mut declaration = read(root, PAYOUT);
+    declaration["lines"][0]["units_held"] = json!(90);
+    for field in ["gross", "net"] {
+        declaration[format!("total_{field}")] = json!(1800);
+        declaration["lines"][0][format!("{field}_amount")] = json!(1800);
+    }
+    put(root, PAYOUT, &declaration);
+    let r = review(root, REVIEW);
+    assert_eq!(r["ownership"], "matched_basic");
+    assert_eq!(r["unlisted_holders"], 0);
+    for recipient in [treasury, COMPANY] {
+        invalid(
+            root,
+            PAYOUT,
+            "/lines/0/recipient",
+            json!(recipient),
+            "treasury",
+        );
+    }
+    // A different legal entity remains an eligible party.
+    let other = second_issuer(root);
+    direct["kind"] = json!("holding_company");
+    direct["party"] = json!(other);
+    put(root, treasury, &direct);
+    assert_eq!(review(root, REVIEW)["unlisted_holders"], 1);
+}
+
+fn recorded_register(root: &Path) {
+    snapshot(
+        root,
+        json!({"id":ISSUE,"entity":COMPANY,"tx_type":"stock_issuance","tx_date":"2020-07-14",
+        "effective_date":"2020-07-14","stakeholder_ref":HOLDER,"stock_class_ref":CLASS,
+        "quantity":100,"posted_by":PERSON,"status":"posted"}),
+    );
+    put(
+        root,
+        REGISTER,
+        &json!({"id":REGISTER,"entity":COMPANY,"as_of":"2026-10-13","entries":[
+            {"holder":HOLDER,"stock_class":CLASS,"quantity":100,"acquired_date":"2020-07-14","acquired_via":ISSUE}
+        ]}),
+    );
+}
+
+#[test]
 fn register_alone_and_conflicting_record_date_positions_require_review() {
     let dir = checkout();
     let root = dir.path();
-    let issue = "entity/equity/transactions/initial";
-    let register = "entity/equity/share-registers/october";
-    let mut tx = json!({"id":issue,"entity":COMPANY,"tx_type":"stock_issuance","tx_date":"2020-07-14",
-        "effective_date":"2020-07-14","stakeholder_ref":HOLDER,"stock_class_ref":CLASS,
-        "quantity":100,"posted_by":PERSON,"status":"posted"});
-    tx["content_hash"] = json!(content_hash(&tx).unwrap());
-    put(root, issue, &tx);
-    let mut reg = json!({"id":register,"entity":COMPANY,"as_of":"2026-10-13","entries":[
-        {"holder":HOLDER,"stock_class":CLASS,"quantity":100,"acquired_date":"2020-07-14","acquired_via":issue}
-    ]});
-    put(root, register, &reg);
+    recorded_register(root);
+    let mut reg = read(root, REGISTER);
     let r = review(root, REVIEW);
     assert_eq!(r["ownership"], "register_only");
     assert!(r["recipients"][0]["basic_units"].is_null());
     record_date_table(root);
     assert_eq!(review(root, REVIEW)["ownership"], "matched_basic");
     reg["entries"][0]["quantity"] = json!(99);
-    put(root, register, &reg);
+    put(root, REGISTER, &reg);
     assert_eq!(review(root, REVIEW)["ownership"], "conflict");
     reg["entries"][0]["quantity"] = json!(100);
     reg["entries"][0]["acquired_date"] = json!("2026-10-14");
-    put(root, register, &reg);
+    put(root, REGISTER, &reg);
+    assert_eq!(review(root, REVIEW)["ownership"], "unresolved");
+}
+
+#[test]
+fn matching_balances_cannot_hide_a_contradictory_register_source() {
+    let dir = checkout();
+    let root = dir.path();
+    recorded_register(root);
+    record_date_table(root);
+    let original = read(root, ISSUE);
+    for (field, value) in [
+        ("quantity", json!(10)),
+        ("tx_type", json!("stock_cancellation")),
+        ("effective_date", json!("2020-07-15")),
+        ("tx_date", json!("2026-11-02")),
+    ] {
+        let mut tx = original.clone();
+        tx[field] = value;
+        snapshot(root, tx);
+        assert_eq!(review(root, REVIEW)["ownership"], "unresolved", "{field}");
+    }
+    // The late decision also requires a fresh record-date table.
+    assert_eq!(review(root, "2026-11-02")["ownership"], "unresolved");
+    let mut table = read(root, TABLE);
+    table["generated_at"] = json!("2026-11-02");
+    snapshot(root, table);
+    assert_eq!(review(root, "2026-11-02")["ownership"], "matched_basic");
+    record_date_table(root);
+    let mut tx = original;
+    tx["certificate_no"] = json!("cert-1");
+    snapshot(root, tx);
+    let mut reg = read(root, REGISTER);
+    for (serials, expected) in [
+        (json!(["cert-2"]), "unresolved"),
+        (json!(["cert-1", "cert-1"]), "unresolved"),
+        (json!(["cert-1"]), "matched_basic"),
+    ] {
+        reg["entries"][0]["serial_numbers"] = serials;
+        put(root, REGISTER, &reg);
+        assert_eq!(review(root, REVIEW)["ownership"], expected);
+    }
+}
+
+#[test]
+fn corrections_are_cut_off_by_both_record_date_and_decision_date() {
+    let dir = checkout();
+    let root = dir.path();
+    recorded_register(root);
+    record_date_table(root);
+    let mut tx = read(root, ISSUE);
+    tx["status"] = json!("reversed");
+    snapshot(root, tx.clone());
+    tx["id"] = json!("entity/equity/transactions/correction");
+    tx["status"] = json!("posted");
+    tx["reversal_of"] = json!(ISSUE);
+    tx["tx_type"] = json!("stock_cancellation");
+    tx["tx_date"] = json!("2026-10-22");
+    tx["effective_date"] = json!("2026-10-14");
+    snapshot(root, tx.clone());
+    assert_eq!(review(root, REVIEW)["ownership"], "matched_basic");
+    tx["effective_date"] = json!("2026-10-13");
+    snapshot(root, tx);
+    assert_eq!(review(root, "2026-10-21")["ownership"], "matched_basic");
+    assert_eq!(review(root, "2026-10-22")["ownership"], "unresolved");
+    let mut table = read(root, TABLE);
+    table["generated_at"] = json!("2026-10-22");
+    snapshot(root, table);
+    // Even a new cap table cannot make a reversed source a valid acquisition.
+    assert_eq!(review(root, "2026-10-22")["ownership"], "unresolved");
+}
+
+#[test]
+fn a_backdated_transfer_requires_a_new_snapshot_once_the_decision_is_visible() {
+    let dir = checkout();
+    let root = dir.path();
+    record_date_table(root);
+    let other = "entity/equity/stakeholders/investor";
+    put(
+        root,
+        other,
+        &json!({"id":other,"person":"people/team/ada-wrenlow","type":"investor","relationship_status":"active"}),
+    );
+    snapshot(
+        root,
+        json!({"id":ISSUE,"entity":COMPANY,"tx_type":"stock_transfer","tx_date":"2026-10-22",
+        "effective_date":"2026-10-13","from_stakeholder":HOLDER,"to_stakeholder":other,"stock_class_ref":CLASS,
+        "quantity":10,"posted_by":PERSON,"status":"posted"}),
+    );
+    assert_eq!(review(root, "2026-10-21")["ownership"], "matched_basic");
+    assert_eq!(review(root, "2026-10-22")["ownership"], "unresolved");
+    let mut updated = read(root, TABLE);
+    updated["id"] = json!("entity/equity/cap-tables/current");
+    updated["generated_at"] = json!("2026-10-23");
+    updated["stakeholder_positions"] = json!([
+        {"stakeholder":HOLDER,"stock_class":CLASS,"shares_basic":90,"shares_fd":90,"pct_basic":90,"pct_fd":72},
+        {"stakeholder":other,"stock_class":CLASS,"shares_basic":10,"shares_fd":10,"pct_basic":10,"pct_fd":8}
+    ]);
+    snapshot(root, updated);
+    assert_eq!(review(root, "2026-10-22")["ownership"], "unresolved");
+    let visible = review(root, "2026-10-23");
+    assert_eq!(visible["ownership"], "conflict");
+    assert_eq!(visible["unlisted_holders"], 1);
+    assert_eq!(visible["recipients"][0]["basic_units"], "90");
+}
+
+#[test]
+fn a_backdated_issuance_in_another_class_only_invalidates_the_broader_review() {
+    let dir = checkout();
+    let root = dir.path();
+    record_date_table(root);
+    let other = "entity/equity/stock-classes/second";
+    put(
+        root,
+        other,
+        &json!({
+            "id":other,"entity":COMPANY,"name":"Other class","type":"common",
+            "authorized_shares":10,"votes_per_share":1,"status":"active"
+        }),
+    );
+    snapshot(
+        root,
+        json!({"id":ISSUE,"entity":COMPANY,"tx_type":"stock_issuance","tx_date":"2026-10-22",
+        "effective_date":"2026-10-13","stakeholder_ref":HOLDER,"stock_class_ref":other,
+        "quantity":10,"posted_by":PERSON,"status":"posted"}),
+    );
+    assert_eq!(review(root, REVIEW)["ownership"], "matched_basic");
+    let mut distribution = read(root, PAYOUT);
+    distribution.as_object_mut().unwrap().remove("share_class");
+    put(root, PAYOUT, &distribution);
+    assert_eq!(review(root, "2026-10-21")["ownership"], "matched_basic");
     assert_eq!(review(root, REVIEW)["ownership"], "unresolved");
 }
 
