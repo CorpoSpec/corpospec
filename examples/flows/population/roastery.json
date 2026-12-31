@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "company_id": "harbor-roast",
+  "populations": [
+    {
+      "schema": "stock-movement",
+      "keys": ["$/entity", "$/date", "$/sequence"],
+      "values": ["$/kind", "$/item", "$/lot", "$/quantity/units", "$/quantity/scale", "$/quantity/unit"],
+      "expected": [
+        ["entity/company", "2026-09-02", 1, "ship", "product/revisions/pier-kilo", "PB-0901", 60, 0, "count"],
+        ["entity/company", "2026-09-09", 1, "ship", "product/revisions/pier-kilo", "PB-0908", 60, 0, "count"],
+        ["entity/company", "2026-09-16", 1, "ship", "product/revisions/pier-kilo", "PB-0915", 60, 0, "count"],
+        ["entity/company", "2026-09-23", 1, "ship", "product/revisions/pier-kilo", "PB-0922", 60, 0, "count"],
+        ["entity/company", "2026-09-01", 2, "consume", "product/revisions/green", "CL-0901", 180, 0, "kg"],
+        ["entity/company", "2026-09-08", 1, "consume", "product/revisions/green", "CL-0901", 180, 0, "kg"],
+        ["entity/company", "2026-09-15", 1, "consume", "product/revisions/green", "CL-0901", 180, 0, "kg"],
+        ["entity/company", "2026-09-22", 1, "consume", "product/revisions/green", "CL-0901", 180, 0, "kg"],
+        ["entity/company", "2026-09-01", 4, "consume", "product/revisions/roasted", "PB-0901", 60, 0, "kg"],
+        ["entity/company", "2026-09-08", 3, "consume", "product/revisions/roasted", "PB-0908", 60, 0, "kg"],
+        ["entity/company", "2026-09-15", 3, "consume", "product/revisions/roasted", "PB-0915", 60, 0, "kg"],
+        ["entity/company", "2026-09-22", 3, "consume", "product/revisions/roasted", "PB-0922", 60, 0, "kg"],
+        ["entity/company", "2026-09-01", 7, "consume", "product/revisions/roasted", "PB-0901", 93, 0, "kg"],
+        ["entity/company", "2026-09-08", 6, "consume", "product/revisions/roasted", "PB-0908", 93, 0, "kg"],
+        ["entity/company", "2026-09-15", 6, "consume", "product/revisions/roasted", "PB-0915", 93, 0, "kg"],
+        ["entity/company", "2026-09-22", 6, "consume", "product/revisions/roasted", "PB-0922", 93, 0, "kg"],
+        ["entity/company", "2026-09-01", 1, "receive", "product/revisions/green", "CL-0901", 900, 0, "kg"],
+        ["entity/company", "2026-09-01", 5, "produce", "product/revisions/pier-kilo", "PB-0901", 60, 0, "count"],
+        ["entity/company", "2026-09-08", 4, "produce", "product/revisions/pier-kilo", "PB-0908", 60, 0, "count"],
+        ["entity/company", "2026-09-15", 4, "produce", "product/revisions/pier-kilo", "PB-0915", 60, 0, "count"],
+        ["entity/company", "2026-09-22", 4, "produce", "product/revisions/pier-kilo", "PB-0922", 60, 0, "count"],
+        ["entity/company", "2026-09-01", 8, "produce", "product/revisions/pier-bag", "PB-0901", 310, 0, "count"],
+        ["entity/company", "2026-09-08", 7, "produce", "product/revisions/pier-bag", "PB-0908", 310, 0, "count"],
+        ["entity/company", "2026-09-15", 7, "produce", "product/revisions/pier-bag", "PB-0915", 310, 0, "count"],
+        ["entity/company", "2026-09-22", 7, "produce", "product/revisions/pier-bag", "PB-0922", 310, 0, "count"],
+        ["entity/company", "2026-09-01", 3, "produce", "product/revisions/roasted", "PB-0901", 153, 0, "kg"],
+        ["entity/company", "2026-09-08", 2, "produce", "product/revisions/roasted", "PB-0908", 153, 0, "kg"],
+        ["entity/company", "2026-09-15", 2, "produce", "product/revisions/roasted", "PB-0915", 153, 0, "kg"],
+        ["entity/company", "2026-09-22", 2, "produce", "product/revisions/roasted", "PB-0922", 153, 0, "kg"],
+        ["entity/company", "2026-09-07", 1, "ship", "product/revisions/pier-bag", "PB-0901", 310, 0, "count"],
+        ["entity/company", "2026-09-14", 1, "ship", "product/revisions/pier-bag", "PB-0908", 310, 0, "count"],
+        ["entity/company", "2026-09-21", 1, "ship", "product/revisions/pier-bag", "PB-0915", 310, 0, "count"],
+        ["entity/company", "2026-09-30", 1, "ship", "product/revisions/pier-bag", "PB-0922", 270, 0, "count"],
+        ["entity/company", "2026-09-01", 6, "transfer", "product/revisions/pier-kilo", "PB-0901", 60, 0, "count"],
+        ["entity/company", "2026-09-08", 5, "transfer", "product/revisions/pier-kilo", "PB-0908", 60, 0, "count"],
+        ["entity/company", "2026-09-15", 5, "transfer", "product/revisions/pier-kilo", "PB-0915", 60, 0, "count"],
+        ["entity/company", "2026-09-22", 5, "transfer", "product/revisions/pier-kilo", "PB-0922", 60, 0, "count"],
+        ["entity/company", "2026-09-01", 9, "transfer", "product/revisions/pier-bag", "PB-0901", 310, 0, "count"],
+        ["entity/company", "2026-09-08", 8, "transfer", "product/revisions/pier-bag", "PB-0908", 310, 0, "count"],
+        ["entity/company", "2026-09-15", 8, "transfer", "product/revisions/pier-bag", "PB-0915", 310, 0, "count"],
+        ["entity/company", "2026-09-22", 8, "transfer", "product/revisions/pier-bag", "PB-0922", 310, 0, "count"]
+      ]
+    },
+    {
+      "schema": "dividend-distribution",
+      "rows": "/lines",
+      "keys": ["$/id", "@/recipient"],
+      "values": ["$/currency", "@/units_held", "@/gross_amount", "@/withholding_tax", "@/net_amount", "@/paid"],
+      "expected": [
+        ["entity/equity/dividends/2026-10-interim", "entity/shareholders/nia-coveley", "USD", 100, 2000, 0, 2000, false]
+      ]
+    },
+    {
+      "schema": "emissions-inventory",
+      "rows": "/lines",
+      "keys": ["$/entity", "$/reporting_period_end", "@/scope", "@/activity"],
+      "values": ["@/activity_quantity", "@/activity_unit"],
+      "expected": [
+        ["entity/company", "2026-09-30", "scope1", "Roaster fuel", 95, "therm"],
+        ["entity/company", "2026-09-30", "scope2", "Ventilation, grinders and retail counter", 1250, "kWh"],
+        ["entity/company", "2026-09-30", "scope3", "Pier Blend green coffee received", 900, "kg"]
+      ]
+    }
+  ]
+}

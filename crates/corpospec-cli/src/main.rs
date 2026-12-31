@@ -242,6 +242,8 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum ReportCommand {
+    /// Compare complete sets of records and lines with an independent list (private)
+    Population(corpospec_report::population::Options),
     /// Compare import attempts with an expected set of source rows (private)
     Imports(corpospec_report::imports::Options),
     /// Compare local measurements with trusted signed observations (private)
@@ -416,6 +418,7 @@ fn main() -> ExitCode {
                 format,
             ),
             ReportCommand::TrialBalance(options) => cmd::report::trial_balance(&options, format),
+            ReportCommand::Population(options) => cmd::report::population(&options, format),
             ReportCommand::Imports(options) => cmd::report::imports(&options, format),
             ReportCommand::Confirmations(options) => cmd::report::confirmations(&options, format),
             ReportCommand::Collections(options) => cmd::report::collections(&options, format),

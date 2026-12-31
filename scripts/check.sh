@@ -48,6 +48,7 @@ python3 scripts/check_retention.py
 python3 scripts/check_subscriptions.py
 python3 scripts/check_confirmations.py
 python3 scripts/check_imports.py
+python3 scripts/check_population.py
 python3 scripts/check_relay.py
 python3 scripts/check_measures.py
 python3 scripts/test_release.py

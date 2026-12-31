@@ -21,6 +21,7 @@ See [how to read the counts](../../PILLARS.md#which-connections-survive-a-change
 corpospec validate <root>                    # full 7-layer validation
 corpospec report generate <root> [-o out.pdf]
 corpospec report coverage <root>
+corpospec report population [root] --plan <plan.json> [--check] [--require-schema <type>] [--require-all] [--require-mapped] [--html <new.html>]
 corpospec report register [root] [--schema <type> | --pillar <name>] [--include-unused] [--fields] [--check] [--html <new.html>]
 corpospec report pillars [root] [--corpospec-dir <dir>] [--check] [--html <new.html>]
 corpospec report links [root] [--from <record>] [--to <record>] [--check] [--require-connected] [--html <new.html>]

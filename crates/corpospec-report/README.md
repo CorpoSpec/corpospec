@@ -1,5 +1,10 @@
 # corpospec-report
 
+Use [population comparisons](../../examples/flows/population/) to check exact keys, values
+and per-group counts across all registered types. Run `corpospec-report population --schema`
+for the plan format or call `population::review` with a private plan and required scope.
+Use `report.enforce()?` for a blocking check.
+
 The optional `close` feature adds an offline [group close](../corpospec-ontology/CONSOLIDATION.md)
 report. Use `corpospec close --html <new.html>` with the linked programs, book,
 policy, evidence and reference date, or pass an evaluated report to `close::html`.

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Population review · CorpoSpec</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --surface:#fff;--page:#f4f6f7;--ink:#142936;--muted:#415968;--rule:#c8d4db;
+  --good:#08624c;--mint:#d8f6e8;--warn:#923811;--sand:#ffedd7;--focus:#3156ce;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --surface:#14252f;--page:#0d1920;--ink:#ecf4f9;--muted:#bdd0db;--rule:#385262;
+    --good:#90e1bf;--mint:#133e35;--warn:#ffcd98;--sand:#512e1a;--focus:#aecaff;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  font:1rem/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  margin:auto;max-width:70rem;background:var(--page);color:var(--ink);
+  padding:1.5rem clamp(1rem,4vw,3rem) 3rem;overflow-wrap:anywhere;
+}
+header,.row,.tools,label{display:flex;align-items:center;gap:.6rem 1rem;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{border-bottom:1px solid var(--rule);padding-bottom:1rem;margin-bottom:1.8rem}
+header b,small,.badge{font-size:.77rem;letter-spacing:.045em;font-weight:650;text-transform:uppercase}
+h1,h2,p,ul{margin:0}
+h1{font-size:clamp(2rem,4.4vw,2.9rem);line-height:1.12;letter-spacing:-.04em}
+h2{font-size:1.1rem;letter-spacing:-.01em}
+button,select{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--muted);
+  border-radius:.45rem;min-height:44px;padding:.4rem .8rem;cursor:pointer;max-width:100%}
+button:hover,select:hover{border-color:var(--good);color:var(--good)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#overview{font-size:1.15rem;margin:.9rem 0 .45rem}
+footer,small,.tools,#shown,#scope,article p{color:var(--muted)}
+.tools{margin:1.65rem 0 .7rem;border-top:1px solid var(--rule);padding-top:1rem}
+label{gap:.4rem}
+#scope,#shown,footer,article p{font-size:.93rem}
+#scope{max-width:75ch}
+#blocking{margin:1rem 0;padding:.85rem 1rem;border-radius:.35rem}
+.badge{border-radius:.32rem;padding:.25rem .6rem;color:var(--good);background:var(--mint)}
+.issue,article .issue{color:var(--warn)}
+.badge.issue,#blocking{background:var(--sand)}
+article{border-radius:.6rem;border:1px solid var(--rule);background:var(--surface);padding:1rem 1.15rem;margin-top:.7rem}
+.compare{display:grid;grid-template-columns:1fr minmax(13rem,1fr) auto;gap:.85rem;align-items:center}
+.track{height:.55rem;border-radius:.3rem;overflow:hidden;background:var(--rule);margin-top:.45rem}
+.fill{background:var(--good);height:100%}
+article p{margin-top:.55rem}
+ul{padding-left:1.15rem;font-size:.95rem;margin-top:.5rem}
+li+li{margin-top:.25rem}
+footer{padding-top:1rem;border-top:1px solid var(--rule);margin-top:1.75rem}
+@media screen and (max-width:42rem){
+ .compare{grid-template-columns:1fr auto}
+ .result{grid-column:1/-1;grid-row:2}
+ .tools{align-items:flex-start}label{flex:1 1 11rem}select{width:100%}
+}
+@media screen and (max-width:24rem){
+ .compare{display:flex;flex-direction:column;align-items:flex-start}.result{width:100%}
+ article{padding:.85rem}
+}
+@media print{
+ :root{color-scheme:light;--surface:white;--page:white;--ink:black;--muted:#222;--rule:#aaa;--good:#164;--warn:#721}
+ body{padding:0;font-size:10pt}header{margin-bottom:1rem}
+ button,.tools,#shown,.track{display:none!important}
+ article,article[hidden]{display:block!important;break-inside:avoid}
+ .badge.issue,.badge,#blocking{background:none}
+}
+</style>
+</head>
+<body>
+<header><b>CorpoSpec · Private review</b><button type="button" id="print" hidden>Print full review</button></header>
+<main>
+<h1>Population review</h1>
+<noscript>Enable JavaScript locally to view the comparisons.</noscript>
+<p id="error" role="alert" hidden>Could not display the comparisons. Generate the report again.</p>
+<div id="report" hidden>
+  <div id="overview"></div>
+  <p id="scope"></p>
+  <p id="blocking" class="issue" hidden></p>
+  <div class="tools">
+    <label>Pillar <select id="pillar"><option value="">All pillars in plan</option></select></label>
+    <label>Result <select id="status"><option value="">All comparisons</option>
+      <option value="hold">Needs review</option><option value="match">Matched</option>
+    </select></label>
+    <button id="reset" type="button">Clear filters</button>
+  </div>
+  <p id="shown" role="status" aria-live="polite"></p>
+  <div id="cards"></div>
+  <footer>
+    <p>Only the selected columns are compared. Verify the source list and its date separately.
+      A document and its lines can appear in separate comparisons.</p>
+    <p>Numbers start at one. Find the expected row in the plan and the document in the sorted file paths
+      of its type. Columns follow keys, then values. Up to 16 differences are shown per comparison.</p>
+  </footer>
+</div>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+'use strict';
+const get=id=>document.getElementById(id);
+function add(parent,tag,text='',style=''){
+  const node=document.createElement(tag);
+  node.textContent=text;
+  if(style) node.className=style;
+  parent.append(node);
+  return node;
+}
+function count(n){ return n.toLocaleString('en-US'); }
+function label(name){ return name.charAt(0).toUpperCase()+name.slice(1); }
+function card(c,i){
+  const node=add(get('cards'),'article');
+  const grid=add(node,'div','','compare');
+  const heading=add(grid,'div');
+  add(heading,'small',(i+1)+' · '+label(c.pillar)+' · '+(c.lines?'Lines':'Documents'));
+  const title=add(heading,'h2',c.schema);
+  title.id='comparison-'+i;
+  node.setAttribute('aria-labelledby',title.id);
+  const result=add(grid,'div','','result');
+  add(result,'b',count(c.matched)+' of '+count(c.expected)+' expected rows matched');
+  const track=add(result,'div','','track');
+  track.setAttribute('aria-hidden','true');
+  add(track,'div','','fill').style.width=100*c.matched/c.expected+'%';
+  const differences=['missing','unexpected','changed','duplicates','incomplete']
+    .filter(k=>c[k]).map(k=>count(c[k])+' '+k);
+  if(differences.length) add(node,'p',differences.join(' · '),'issue');
+  if(c.empty_expected) add(node,'p',count(c.empty_confirmed)+' of '+count(c.empty_expected)+
+    ' expected empty collections confirmed',c.empty_confirmed===c.empty_expected?'':'issue');
+  const t=c.control;
+  if(t){
+    const details=['short','excess','unassigned','invalid'].filter(k=>t[k]).map(k=>count(t[k])+' '+k);
+    add(node,'p','Counted against '+t.schema+' · '+count(t.groups)+' groups'+
+      (details.length?' · '+details.join(' · '):''),details.length||!t.groups?'issue':'');
+  }
+  const ok=c.passed;
+  add(grid,'span',ok?'Match':'Review',ok?'badge':'badge issue');
+  if(c.samples.length){
+    const items=add(node,'ul');
+    for(const s of c.samples){
+      const parts=['expected','document','line','column'].filter(k=>s[k]).map(k=>k+' '+count(s[k]));
+      add(items,'li',[s.issue,...parts].join(' · '));
+    }
+  }
+  return {node,pillar:c.pillar,status:ok?'match':'hold'};
+}
+try{
+  const report=JSON.parse(get('data').textContent);
+  const cards=report.comparisons.map(card);
+  const matches=cards.filter(c=>c.status==='match').length;
+  const overview=get('overview');
+  overview.className='row';
+  add(overview,'b',count(matches)+' of '+count(cards.length)+' comparisons matched');
+  add(overview,'span',report.passed?'Match':'Hold',report.passed?'badge':'badge issue');
+  get('scope').textContent=count(report.compared)+' of '+count(report.registered)+
+    ' registered documents have a whole-document key comparison. '+count(report.local)+' local files outside scope.';
+  const reasons=[];
+  if(report.local_blocking) reasons.push('Review unregistered files with report fields --sources.');
+  if(report.missing_schemas.length) reasons.push('Add document comparisons for '+report.missing_schemas.join(', ')+'.');
+  if(reasons.length){
+    get('blocking').textContent=reasons.join(' ');
+    get('blocking').hidden=false;
+  }
+  const pillar=get('pillar'),status=get('status');
+  for(const name of Array.from(new Set(cards.map(c=>c.pillar))).sort()){
+    add(pillar,'option',label(name)).value=name;
+  }
+  function filter(){
+    let shown=0;
+    for(const c of cards){
+      c.node.hidden=Boolean((pillar.value&&pillar.value!==c.pillar)||(status.value&&status.value!==c.status));
+      if(!c.node.hidden) shown++;
+    }
+    get('shown').textContent=shown?'Showing '+count(shown)+' of '+count(cards.length)+' comparisons.':
+      'No comparisons match these filters. Clear filters to see all results.';
+  }
+  pillar.addEventListener('change',filter);
+  status.addEventListener('change',filter);
+  get('reset').addEventListener('click',()=>{pillar.value=status.value='';filter();});
+  get('print').addEventListener('click',()=>window.print());
+  filter();
+  get('report').hidden=get('print').hidden=false;
+}catch{
+  get('error').hidden=false;
+}
+</script>
+</body>
+</html>

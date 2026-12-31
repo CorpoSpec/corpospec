@@ -238,6 +238,27 @@ pub fn stock(options: &corpospec_report::stock::Options, format: OutputFormat) -
     Ok(())
 }
 
+pub fn population(
+    options: &corpospec_report::population::Options,
+    format: OutputFormat,
+) -> Result<()> {
+    if options.schema {
+        return crate::output::render(
+            &corpospec_report::population::Plan::schema(),
+            OutputFormat::Json,
+        );
+    }
+    let report = options.run()?;
+    match format {
+        OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
+        _ => crate::output::render(&report, format)?,
+    }
+    if options.check {
+        report.enforce()?;
+    }
+    Ok(())
+}
+
 pub fn imports(options: &corpospec_report::imports::Options, format: OutputFormat) -> Result<()> {
     if options.schema {
         return crate::output::render(

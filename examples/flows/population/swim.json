@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "company_id": "swim",
+  "populations": [
+    {
+      "schema": "service-series",
+      "keys": ["$/id"],
+      "values": ["$/product", "$/location", "$/capacity", "$/sessions_per_place"],
+      "expected": [
+        ["operations/service-series/spring-adult", "product/overview", "operations/locations/pool", 6, 6],
+        ["operations/service-series/spring-junior", "product/overview", "operations/locations/pool", 6, 6]
+      ]
+    },
+    {
+      "schema": "service-series",
+      "rows": "/bookings",
+      "keys": ["$/id", "@/customer"],
+      "values": ["@/invoice", "@/line"],
+      "expected": [
+        ["operations/service-series/spring-adult", "commercial/customers/quay-trust", "financials/subledger/invoices-issued/spring-quay-trust", 1],
+        ["operations/service-series/spring-junior", "commercial/customers/guardian-17", "financials/subledger/invoices-issued/spring-guardian-17", 1],
+        ["operations/service-series/spring-junior", "commercial/customers/learning-club", "financials/subledger/invoices-issued/spring-learning-club", 1]
+      ]
+    },
+    {
+      "schema": "service-series",
+      "rows": "/sessions",
+      "keys": ["$/id", "@/key"],
+      "values": ["@/starts_at", "@/ends_at", "@/operator"],
+      "expected": [
+        ["operations/service-series/spring-adult", 1, "2026-04-04T10:00:00+01:00", "2026-04-04T10:40:00+01:00", "people/team/dev-lark"],
+        ["operations/service-series/spring-adult", 2, "2026-04-11T10:00:00+01:00", "2026-04-11T10:40:00+01:00", "people/team/dev-lark"],
+        ["operations/service-series/spring-adult", 3, "2026-04-18T10:00:00+01:00", "2026-04-18T10:40:00+01:00", "people/team/dev-lark"],
+        ["operations/service-series/spring-adult", 4, "2026-04-25T10:00:00+01:00", "2026-04-25T10:40:00+01:00", "people/team/dev-lark"],
+        ["operations/service-series/spring-adult", 5, "2026-05-02T10:00:00+01:00", "2026-05-02T10:40:00+01:00", "people/team/dev-lark"],
+        ["operations/service-series/spring-adult", 6, "2026-05-09T10:00:00+01:00", "2026-05-09T10:40:00+01:00", "people/team/dev-lark"],
+        ["operations/service-series/spring-junior", 1, "2026-04-04T09:00:00+01:00", "2026-04-04T09:40:00+01:00", "people/team/mara-bay"],
+        ["operations/service-series/spring-junior", 2, "2026-04-11T09:00:00+01:00", "2026-04-11T09:40:00+01:00", "people/team/mara-bay"],
+        ["operations/service-series/spring-junior", 3, "2026-04-18T09:00:00+01:00", "2026-04-18T09:40:00+01:00", "people/team/mara-bay"],
+        ["operations/service-series/spring-junior", 4, "2026-04-25T09:00:00+01:00", "2026-04-25T09:40:00+01:00", "people/team/mara-bay"],
+        ["operations/service-series/spring-junior", 5, "2026-05-02T09:00:00+01:00", "2026-05-02T09:40:00+01:00", "people/team/mara-bay"],
+        ["operations/service-series/spring-junior", 6, "2026-05-09T09:00:00+01:00", "2026-05-09T09:40:00+01:00", "people/team/mara-bay"],
+        ["operations/service-series/spring-junior", 7, "2026-05-16T09:00:00+01:00", "2026-05-16T09:40:00+01:00", "people/team/mara-bay"]
+      ]
+    },
+    {
+      "schema": "dpa",
+      "keys": ["$/id"],
+      "values": ["$/controller", "$/processor_jurisdiction", "$/effective_from", "$/status"],
+      "expected": [
+        ["privacy/dpas/class-register", "entity/company", "IE", "2025-03-01", "active"],
+        ["privacy/dpas/register-recovery", "entity/company", "IE", "2025-03-01", "active"]
+      ]
+    },
+    {
+      "schema": "subprocessor",
+      "keys": ["$/parent_dpa", "$/flow_down_dpa_ref"],
+      "values": ["$/jurisdiction", "$/authorised_on", "$/controller_objected", "$/status"],
+      "expected": [
+        ["privacy/dpas/class-register", "privacy/dpas/register-recovery", "IE", "2025-02-25", false, "active"]
+      ]
+    },
+    {
+      "schema": "gdpr-subject-request",
+      "keys": ["$/id"],
+      "values": ["$/kind", "$/received_at", "$/deadline", "$/status", "$/outcome/responded_on"],
+      "expected": [
+        ["privacy/subject-requests/erase-progress-copy", "art_17_erasure", "2026-04-10", "2026-05-10", "fulfilled", "2026-04-10"]
+      ]
+    },
+    {
+      "schema": "retention-action",
+      "keys": ["$/asset", "$/batch"],
+      "values": ["$/schedule", "$/processing_record", "$/consent", "$/triggered_on", "$/due_on"],
+      "expected": [
+        ["legal/security/assets/permission-ledger", "receipt-042", "privacy/retention/withdrawal-evidence", "privacy/processing-records/progress-notes", "privacy/consents/guardian-17", "2026-04-10", "2027-04-10"]
+      ]
+    }
+  ]
+}

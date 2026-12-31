@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "company_id": "fallow-forge",
+  "populations": [
+    {
+      "schema": "item-revision",
+      "keys": ["$/entity", "$/sku", "$/revision"],
+      "values": ["$/kind", "$/unit", "$/effective_from"],
+      "expected": [
+        ["entity/company", "BLANK", "A", "material", "piece", "2026-01-01"],
+        ["entity/company", "M42", "A", "good", "piece", "2026-01-01"],
+        ["entity/company", "WR80", "A", "good", "piece", "2026-01-01"]
+      ]
+    },
+    {
+      "schema": "product-identifier",
+      "keys": ["$/kind", "$/value"],
+      "values": ["$/product", "$/issued_by", "$/valid_from"],
+      "expected": [
+        ["sku", "M42", "product/m42-sleeve", "Production planning", "2026-01-01"],
+        ["sku", "WR80", "product/wr80-ring", "Production planning", "2026-01-01"]
+      ]
+    },
+    {
+      "schema": "customer-return",
+      "keys": ["$/order", "$/shipment", "$/lot"],
+      "values": ["$/customer", "$/item", "$/quantity/units", "$/quantity/scale", "$/quantity/unit", "$/claim/kind", "$/claim/amount/minor", "$/claim/amount/scale", "$/claim/amount/currency"],
+      "expected": [
+        ["market/orders/cedar-bend", "operations/stock-movements/sleeves", "FF-0507", "commercial/customers/cedar-bend", "product/revisions/m42", 5, 0, "piece", "credit", 6800, 2, "USD"]
+      ]
+    },
+    {
+      "schema": "customer-return",
+      "rows": "/events",
+      "keys": ["$/id", "@/date", "@/sequence"],
+      "values": ["@/kind", "@/operator", "@/quantity/units", "@/quantity/scale", "@/quantity/unit"],
+      "expected": [
+        ["operations/returns/cedar-bend", "2026-06-10", 1, "receive", "people/team/cal-mossby", 5, 0, "piece"],
+        ["operations/returns/cedar-bend", "2026-06-11", 1, "release", "people/team/leena-alderwick", 4, 0, "piece"],
+        ["operations/returns/cedar-bend", "2026-06-12", 1, "write_off", "people/team/leena-alderwick", 1, 0, "piece"]
+      ]
+    }
+  ]
+}

@@ -35,6 +35,7 @@ python3 scripts/check_retention.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_subscriptions.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_confirmations.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_imports.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
+python3 scripts/check_population.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_relay.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_measures.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 cargo test --locked -p corpospec-tui --test terminal

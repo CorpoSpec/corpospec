@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "company_id": "studio",
+  "populations": [
+    {
+      "schema": "opportunity",
+      "keys": ["$/id"],
+      "values": ["$/owner", "$/stage", "$/close_date", "$/currency", "$/amount"],
+      "expected": [
+        ["commercial/opportunities/mill-house", "people/team/ellen", "closed_won", "2025-12-18", "USD", 96000],
+        ["commercial/opportunities/print-hall", "people/team/ellen", "discovery", "2026-05-29", "USD", 24000],
+        ["commercial/opportunities/sample-room", "people/team/ellen", "proposal", "2026-05-15", "USD", 48000]
+      ]
+    },
+    {
+      "schema": "contract",
+      "keys": ["$/id"],
+      "values": ["$/status", "$/effective_date", "$/expiration_date", "$/value/amount", "$/value/currency"],
+      "expected": [
+        ["legal/contracts/mill-house", "active", "2025-12-18", "2026-06-30", 96000, "USD"],
+        ["legal/contracts/sightline", "active", "2026-01-01", "2026-06-30", 7200, "USD"]
+      ]
+    },
+    {
+      "schema": "invoice-issued",
+      "keys": ["$/entity", "$/invoice_number"],
+      "values": ["$/customer", "$/issued_at", "$/due_at", "$/status", "$/currency", "$/total_net", "$/total_gross"],
+      "expected": [
+        ["entity/studio", "LS-2602", "commercial/customers/granite-loom", "2026-03-24", "2026-04-23", "issued", "USD", 38400, 38400],
+        ["entity/studio", "LS-2601", "commercial/customers/granite-loom", "2026-01-30", "2026-03-01", "paid", "USD", 24000, 24000]
+      ]
+    },
+    {
+      "schema": "meeting-record",
+      "rows": "/action_items",
+      "keys": ["$/id", "@/id"],
+      "values": ["@/owner", "@/due_date", "@/completed"],
+      "expected": [
+        ["knowledge/meetings/2026-04-practice-review", "A1", "people/team/sol", "2026-04-17", false],
+        ["knowledge/meetings/2026-04-practice-review", "A2", "people/team/nia", "2026-04-21", false],
+        ["knowledge/meetings/2026-04-practice-review", "A3", "people/team/ellen", "2026-05-08", false]
+      ]
+    }
+  ]
+}

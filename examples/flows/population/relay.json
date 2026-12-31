@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "company_id": "relay",
+  "populations": [
+    {
+      "schema": "partnership-agreement",
+      "keys": ["$/contract_ref"],
+      "values": ["$/revenue_share_pct", "$/currency", "$/effective_from", "$/status"],
+      "expected": [
+        ["legal/contracts/agreements/copper-yard", 85, "USD", "2026-03-01", "active"],
+        ["legal/contracts/agreements/reed-quay", 85, "USD", "2026-03-01", "active"]
+      ]
+    },
+    {
+      "schema": "offer",
+      "keys": ["$/item", "$/side", "$/channel", "$/valid_from"],
+      "values": ["$/unit_price/minor", "$/unit_price/scale", "$/unit_price/currency", "$/plan"],
+      "expected": [
+        ["product/revisions/day-hire", "sell", "marketplace", "2026-03-01", 1500, 2, "USD", "commercial/plans/day-hire"]
+      ]
+    },
+    {
+      "schema": "trade-order",
+      "keys": ["$/party", "$/invoice"],
+      "values": ["$/status", "$/ordered_on", "$/due_on", "$/net/minor", "$/net/scale", "$/net/currency"],
+      "expected": [
+        ["commercial/customers/copper-yard", "financials/subledger/invoices-issued/may-copper-yard", "fulfilled", "2026-03-01", "2026-05-31", 114000, 2, "USD"],
+        ["commercial/customers/reed-quay", "financials/subledger/invoices-issued/may-reed-quay", "fulfilled", "2026-03-01", "2026-05-31", 57000, 2, "USD"]
+      ]
+    },
+    {
+      "schema": "trade-order",
+      "rows": "/lines",
+      "keys": ["$/id", "@/line"],
+      "values": ["@/offer", "@/quantity/units", "@/quantity/scale", "@/quantity/unit", "@/net/minor", "@/net/scale", "@/net/currency"],
+      "expected": [
+        ["market/orders/may-copper-yard", "settled", "market/offers/day-hire", 76, 0, "hire", 114000, 2, "USD"],
+        ["market/orders/may-reed-quay", "settled", "market/offers/day-hire", 38, 0, "hire", 57000, 2, "USD"]
+      ]
+    },
+    {
+      "schema": "execution",
+      "keys": ["$/order", "$/line"],
+      "values": ["$/item", "$/operator", "$/completed_on", "$/accepted/units", "$/accepted/scale", "$/accepted/unit"],
+      "expected": [
+        ["market/orders/may-copper-yard", "settled", "product/revisions/day-hire", "people/team/teo-rill", "2026-05-31", 76, 0, "hire"],
+        ["market/orders/may-reed-quay", "settled", "product/revisions/day-hire", "people/team/teo-rill", "2026-05-31", 38, 0, "hire"]
+      ]
+    }
+  ]
+}
