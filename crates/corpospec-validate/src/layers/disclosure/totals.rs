@@ -1,11 +1,14 @@
-use super::{Assurance, Check, EmissionsInventory, SustainabilityDisclosure, day, visible_label};
+use super::{
+    Assurance, Check, EmissionsInventory, SustainabilityDisclosure, artefact, day, has_text,
+    visible_label,
+};
 use crate::layers::{commerce::decimal, stock::SCALE};
 use chrono::NaiveDate;
 use corpospec_types::emissions_inventory::{EmissionScope, OrganisationalBoundary, Scope2Method};
 use corpospec_types::sustainability_disclosure::DisclosureStatus;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 #[derive(Debug, Serialize)]
 pub struct Sheet {
@@ -102,7 +105,11 @@ impl Coverage {
     }
 }
 
-fn inventory(value: &Value, coverage: &mut [Coverage; 4]) -> Check<Inventory> {
+fn inventory(
+    value: &Value,
+    coverage: &mut [Coverage; 4],
+    findings: &mut Vec<&'static str>,
+) -> Check<Inventory> {
     let i =
         EmissionsInventory::deserialize(value).map_err(|_| "Cannot read emissions inventory.")?;
     let (start, end) = (
@@ -110,6 +117,8 @@ fn inventory(value: &Value, coverage: &mut [Coverage; 4]) -> Check<Inventory> {
         day(&i.reporting_period_end.0)?,
     );
     let mut parts = [None; 4];
+    let mut activities = HashSet::new();
+    let mut repeated = [false; 4];
     for (n, line) in i.lines.iter().enumerate() {
         let bucket = match (line.scope, line.scope2_method, line.scope3_category) {
             (EmissionScope::Scope1, None, None) => 0,
@@ -120,10 +129,25 @@ fn inventory(value: &Value, coverage: &mut [Coverage; 4]) -> Check<Inventory> {
         };
         let row = &value["lines"][n];
         if !visible_label(&line.activity_unit)
-            || line.factor_source.trim().is_empty()
-            || line.activity.trim().is_empty()
+            || !has_text(&line.factor_source)
+            || !has_text(&line.activity)
         {
             return Err("Supply activity, unit and factor source for each inventory line.");
+        }
+        // These legacy lines have no transaction ID. Compare the declared
+        // inputs within this inventory only, not the derived (rounded) tonnes.
+        // Identical quantities for different activities or methods are valid.
+        let bits = |n: f64| if n == 0.0 { 0 } else { n.to_bits() };
+        if !activities.insert((
+            bucket,
+            line.scope3_category,
+            line.activity.trim(),
+            bits(line.activity_quantity),
+            line.activity_unit.trim(),
+            bits(line.emission_factor_kg_co2e),
+            line.factor_source.trim(),
+        )) {
+            repeated[bucket] = true;
         }
         if line.scope == EmissionScope::Scope2 {
             let item = coverage[bucket]
@@ -136,6 +160,17 @@ fn inventory(value: &Value, coverage: &mut [Coverage; 4]) -> Check<Inventory> {
             parts[bucket].unwrap_or_default(),
             number(&row["tco2e"])?,
         )?);
+    }
+    if repeated.contains(&true) {
+        const REPEATED: &str = "Review repeated activity inputs within an inventory. Distinguish separate sources or purposes before adding them.";
+        if !findings.contains(&REPEATED) {
+            findings.push(REPEATED);
+        }
+        for (total, ambiguous) in parts.iter_mut().zip(repeated) {
+            if ambiguous {
+                *total = None;
+            }
+        }
     }
     for (scope, value) in coverage.iter_mut().zip(parts) {
         if let Some(value) = value {
@@ -175,7 +210,7 @@ pub(super) fn sheet(
             .ok_or("Missing inventory creation date.")?)?
             <= date
         {
-            inventories.push(inventory(source, &mut coverage)?);
+            inventories.push(inventory(source, &mut coverage, &mut findings)?);
         }
     }
     inventories.sort_by(|a, b| (a.start, &a.id).cmp(&(b.start, &b.id)));
@@ -227,19 +262,27 @@ pub(super) fn sheet(
         }
         _ => (None, None),
     };
+    if d.assurance_opinion_ref
+        .as_ref()
+        .is_some_and(|p| !artefact(&p.0))
+    {
+        return Err("Use a well-formed opaque reference for the assurance opinion.");
+    }
     let assurance = Assurance {
         level: d.assurance_level,
         provider_named: d.assurance_provider.as_deref().is_some_and(visible_label),
-        opinion_referenced: Some(
-            d.assurance_opinion_ref
-                .as_ref()
-                .is_some_and(|p| visible_label(&p.0)),
-        ),
+        opinion_referenced: Some(d.assurance_opinion_ref.is_some()),
     };
     if !assurance.complete() || inventories.iter().any(|i| !i.assurance.complete()) {
         findings.push("Review assurance level, provider and disclosure opinion metadata.");
     }
     let filed = d.filed_at.map(|f| day(&f.0)).transpose()?;
+    if d.status == DisclosureStatus::Filed && filed.is_none() {
+        findings.push("Record a filing date for a disclosure marked filed.");
+    }
+    if d.status == DisclosureStatus::Draft && filed.is_some_and(|day| day <= date) {
+        findings.push("Reconcile the draft status with the recorded filing date.");
+    }
     Ok(Sheet {
         id: d.id.0,
         entity: owner.into(),

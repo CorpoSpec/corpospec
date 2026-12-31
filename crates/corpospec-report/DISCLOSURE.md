@@ -56,7 +56,12 @@ must fall wholly inside the observation window. Their periods cannot overlap.
 They need distinct opaque evidence keys, the same indicator, method, owner
 entity, boundary and unit. Days without a recorded shift add no hours.
 The comparison cannot establish that every shift was logged or that two
-keys represent different physical sources.
+keys represent different physical sources. Evidence keys may name documents
+such as `evidence/shifts/march-07.pdf`. Empty or dot path segments are invalid.
+The indicator, boundary and method each need visible text. The check rejects
+known rate or score labels such as `%` and `bps` even with the generic
+`units` family. Confirm that custom units and signed corrections make sense
+for the selected quantity before adding them.
 
 The six planted acres have separate [measurement and cost checks](MEASURES.md).
 A field shift total cannot verify map acceptance, parcel boundaries or plant survival.
@@ -67,6 +72,8 @@ A field shift total cannot verify map acceptance, parcel boundaries or plant sur
   owned by the reporting entity. Each inventory period must fit within
   the disclosure period. A filing date must follow or equal the end of the
   reporting period and the creation dates of the disclosure and its inventories.
+  A filed status without a filing date, or a draft with a filing date already
+  reached, requires review. The arithmetic remains available in either case.
 - `--as-of` includes completed periods and records created by the end of the
   given day. A draft can acquire a later inventory. The report withholds
   combined totals until all referenced inventories are available. Undated
@@ -79,6 +86,12 @@ A field shift total cannot verify map acceptance, parcel boundaries or plant sur
   Scope 2 method. At least one line per Scope 1, 2 and 3 is required for this
   check. A zero value is distinct from a missing line. A narrower inventory
   can still be reviewed individually.
+- Within one inventory, repeated inputs for the same scope, method or category,
+  activity, quantity, unit, factor and factor source need review. The report
+  withholds the affected subtotal and combined estimates. Two vans can use
+  equal amounts of fuel. Distinguish the vehicles in the activity descriptions
+  or record their combined activity once. The check cannot detect the same
+  purchase recorded under different descriptions or prove separate purchases.
 - Scope 2 location and market estimates are alternatives. When both are
   present, energy totals must match by period and activity unit. Different
   periods need reconciliation before combining the estimates. Each result
@@ -90,7 +103,7 @@ A field shift total cannot verify map acceptance, parcel boundaries or plant sur
   using checked arithmetic at up to nine decimal places. JSON uses decimal
   strings and `null` for unavailable amounts.
 - A declared assurance level above none requires a named provider for this
-  check. A disclosure also needs an opinion reference. An opinion reference
+  check. A disclosure also needs a valid opinion reference. An opinion reference
   with level none prompts review. The CLI reads no opinion or evidence files.
   Passing establishes arithmetic and coverage checks only. It cannot establish
   regulatory compliance, filing acceptance or independent confirmation.

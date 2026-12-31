@@ -307,6 +307,107 @@ fn shift_math_uses_scaled_quantities_and_rejects_mixed_boundaries_and_duplicate_
 }
 
 #[test]
+fn repeat_activity_needs_review_but_independent_purchases_can_have_equal_quantities() {
+    let dir = fieldwork();
+    let root = dir.path();
+    let mut i = read(root, INVENTORY);
+    let mut second = i["lines"][0].clone();
+    second["activity_quantity"] = json!(300.0);
+    i["lines"].as_array_mut().unwrap().push(second);
+    write(root, INVENTORY, &i);
+    let flagged = checked(&mut review(root, "2026-04-07"), false);
+    let sheet = &flagged["disclosures"][0];
+    assert!(sheet["location_total"].is_null());
+    assert!(sheet["inventories"][0]["totals"]["scope1"].is_null());
+    assert_eq!(sheet["inventories"][0]["totals"]["scope3"], "0.24");
+    assert!(sheet["findings"].to_string().contains("repeated"));
+
+    i["lines"][3]["activity"] = json!("Fuel for the other field van");
+    write(root, INVENTORY, &i);
+    let accepted = checked(&mut review(root, "2026-04-07"), true);
+    assert_eq!(accepted["disclosures"][0]["location_total"], "1.92");
+    // Equal quantities in two different classifications need not be duplicates.
+    let mut shipping = i["lines"][2].clone();
+    shipping["scope3_category"] = json!("downstream_transport");
+    i["lines"].as_array_mut().unwrap().push(shipping);
+    write(root, INVENTORY, &i);
+    let accepted = checked(&mut review(root, "2026-04-07"), true);
+    assert_eq!(accepted["disclosures"][0]["location_total"], "2.16");
+}
+
+#[test]
+fn filing_claims_need_dates_and_opinions_can_cite_an_opaque_document() {
+    let dir = fieldwork();
+    let root = dir.path();
+    let mut d = read(root, REPORT);
+    d["status"] = json!("filed");
+    write(root, REPORT, &d);
+    let sheet = &checked(&mut review(root, "2026-04-09"), false)["disclosures"][0];
+    assert_eq!(sheet["location_total"], "1.2");
+    assert!(sheet["findings"].to_string().contains("filing date"));
+    d["status"] = json!("draft");
+    d["filed_at"] = json!("2026-04-09");
+    write(root, REPORT, &d);
+    checked(&mut review(root, "2026-04-09"), false);
+    d["status"] = json!("filed");
+    d["assurance_level"] = json!("limited");
+    d["assurance_provider"] = json!("Provider");
+    d["assurance_opinion_ref"] = json!("evidence/..");
+    write(root, REPORT, &d);
+    invalid(root, "2026-04-09", &[]);
+    d["assurance_opinion_ref"] = json!("evidence/opinion.pdf");
+    write(root, REPORT, &d);
+    let valid = checked(&mut review(root, "2026-04-09"), true);
+    assert!(!valid.to_string().contains("opinion.pdf"));
+}
+
+#[test]
+fn activity_and_impact_descriptions_need_visible_text_and_quantities_need_additive_units() {
+    let dir = fieldwork();
+    let root = dir.path();
+    let mut i = read(root, INVENTORY);
+    for field in ["activity", "factor_source"] {
+        i["lines"][0][field] = json!("\u{200b}\n\u{2800}");
+        write(root, INVENTORY, &i);
+        invalid(root, "2026-04-09", &[]);
+        i["lines"][0][field] = json!("Field van\nFuel");
+    }
+    write(root, INVENTORY, &i);
+    let shifts = [
+        SHIFT,
+        "sustainability/observations/volunteer-hours-14",
+        "sustainability/observations/volunteer-hours-21",
+        "sustainability/observations/volunteer-hours-28",
+    ];
+    let set = |unit: &str, description: &str| {
+        for key in shifts {
+            let mut s = read(root, key);
+            s["value"]["unit"] = json!(unit);
+            s["boundary"] = json!(description);
+            s["evidence"] = json!(format!("evidence/{}.pdf", key));
+            write(root, key, &s);
+        }
+        let mut m = read(root, HOURS);
+        m["value"]["unit"] = json!(unit);
+        write(root, HOURS, &m);
+    };
+    const DEFINITION: &str = "metrics/definitions/volunteer-hours";
+    let mut def = read(root, DEFINITION);
+    def["unit"] = json!("units");
+    write(root, DEFINITION, &def);
+    for (unit, scope) in [("hours", "\u{200b}"), ("%", "Field"), ("BPS", "Field")] {
+        set(unit, scope);
+        invalid(root, "2026-04-09", &["--sum-impact", HOURS]);
+    }
+    set("crew-hours", "Field\nShifts");
+    let valid = checked(
+        review(root, "2026-04-09").args(["--sum-impact", HOURS]),
+        true,
+    );
+    assert_eq!(valid["impact"]["sum"], "288");
+}
+
+#[test]
 fn invalid_calendar_days_unsupported_sources_and_unregistered_shadow_files_fail_closed() {
     let dir = fieldwork();
     let root = dir.path();

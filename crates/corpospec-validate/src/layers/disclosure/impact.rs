@@ -1,7 +1,9 @@
 //! An operator explicitly chooses an additive metric. Never infer that
 //! neighbouring readings or target values can be added.
-use super::{Check, DISCLOSURE, Record, Register, Sheet, day, totals::display, visible_label};
-use crate::refs::validate_path_ref_shape;
+use super::{
+    Check, DISCLOSURE, Record, Register, Sheet, artefact, day, has_text, totals::display,
+    visible_label,
+};
 use chrono::NaiveDate;
 use corpospec_types::{
     commerce::MetricObservation, foundation::Quantity, stewardship::ImpactObservation,
@@ -74,6 +76,18 @@ pub(super) fn compare(
     if !matches!(
         definition["unit"].as_str(),
         Some("count" | "days" | "months" | "hours" | "weight" | "volume" | "area" | "units")
+    ) || matches!(
+        m.value.unit.trim().to_ascii_lowercase().as_str(),
+        "%" | "‰"
+            | "percent"
+            | "percentage"
+            | "pct"
+            | "ratio"
+            | "nps"
+            | "bps"
+            | "basis points"
+            | "score"
+            | "currency"
     ) {
         return Err("Choose an additive metric family. Do not sum rates, scores or percentages.");
     }
@@ -112,9 +126,9 @@ pub(super) fn compare(
         }
         if o.product.is_some()
             || o.supplier.is_some()
-            || o.indicator.trim().is_empty()
-            || o.boundary.trim().is_empty()
-            || o.method.trim().is_empty()
+            || !has_text(&o.indicator)
+            || !has_text(&o.boundary)
+            || !has_text(&o.method)
         {
             return Err("Use unsegmented observations with an indicator, boundary and method.");
         }
@@ -123,7 +137,7 @@ pub(super) fn compare(
             return Err("Keep a single impact indicator, boundary and method.");
         }
         scope = Some(identity);
-        if validate_path_ref_shape(&o.evidence.0).is_err() || !evidence.insert(o.evidence.0) {
+        if !artefact(&o.evidence.0) || !evidence.insert(o.evidence.0) {
             return Err("Supply a distinct opaque evidence key per impact period.");
         }
         let amount = number(&o.value)?;

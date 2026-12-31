@@ -19,6 +19,22 @@ type Check<T> = Result<T, &'static str>;
 const DISCLOSURE: &str = "sustainability-disclosure";
 const INVENTORY: &str = "emissions-inventory";
 
+// Unlike labels, descriptions can contain line breaks and joining characters.
+// Require at least one visible character without disclosing any of the text.
+fn has_text(s: &str) -> bool {
+    s.chars().any(|c| visible_label(c.encode_utf8(&mut [0; 4])))
+}
+
+// The PathRef schema permits document extensions. These are opaque keys, not
+// local record IDs. Never treat a dot segment as evidence or open a file.
+fn artefact(s: &str) -> bool {
+    visible_label(s)
+        && s.contains('/')
+        && !s.contains(char::is_whitespace)
+        && s.split('/')
+            .all(|segment| !matches!(segment, "" | "." | ".."))
+}
+
 fn day(s: &str) -> Check<NaiveDate> {
     s.parse::<NaiveDate>()
         .ok()
