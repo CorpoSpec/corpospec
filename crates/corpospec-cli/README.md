@@ -12,9 +12,9 @@ corpospec report coverage <root>
 corpospec report pillars [root] [--corpospec-dir <dir>] [--check] [--html <new.html>]
 corpospec report links [root] [--from <record>] [--to <record>] [--check] [--require-connected] [--html <new.html>]
 corpospec report trial-balance [root] [--entity <id>] [--as-of <date>] [--check] [--html <new.html>]
-corpospec report sessions [root] --as-of <date> [--entity <id>] [--check]
+corpospec report sessions [root] --as-of <date> [--entity <id>] [--check] [--html <new-file>]
 corpospec report stock [root] --as-of <date> [--counts <sheet.json>] [--check] [--html <new.html>]
-corpospec report workforce [root] --as-of <date> [--entity <id>] [--check]
+corpospec report workforce [root] --as-of <date> [--entity <id>] [--check] [--html <new-file>]
 corpospec report measures [root] --plan <plan.json> [--check] [--html <new.html>]
 corpospec report measures --schema
 corpospec report subscriptions [root] --from <date> --as-of <date> [--known-on <date>] [--entity <id>] [--check] [--html <new.html>]

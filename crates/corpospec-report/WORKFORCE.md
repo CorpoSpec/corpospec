@@ -129,3 +129,16 @@ With a period filter, only hires starting in that period contribute and
 only completions through period end count. Without a filter it includes
 all recorded starts and completions. Other data-room sections can include
 individual assignment details. Restrict access to all these reports.
+
+## Review offline
+
+Add `--html review.html` to either command. Use a fresh file in a private
+directory. A valid snapshot is written even when `--check` reports a gap.
+The file contains the same private identifiers and dates as the JSON review.
+
+Use **Open requirements** for active appointments with outstanding tasks
+or missing requirements. **Late tasks** also includes tasks completed after
+their due date. The exact task key identifies the row in the onboarding plan.
+
+The counters always cover the selected scope. Filters only change the
+visible cards. Printing includes the whole review. No network is needed.

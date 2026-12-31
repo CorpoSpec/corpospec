@@ -21,6 +21,9 @@ pub struct Options {
     /// Require current assignments, all mandatory tasks done and no uncovered appointments
     #[arg(long)]
     pub check: bool,
+    /// Save a new private offline review, including when a coverage check fails
+    #[arg(long)]
+    html: Option<PathBuf>,
 }
 
 impl Options {
@@ -38,11 +41,15 @@ impl Options {
                 ("people/payroll/payslips/", "payslip"),
             ],
         )?;
-        Ok(Report(workforce_entry::review(
+        let report = Report(workforce_entry::review(
             snapshot.records(),
             &self.as_of,
             self.entity.as_deref(),
-        )?))
+        )?);
+        if let Some(path) = &self.html {
+            crate::private_html::write(include_str!("delivery.html"), &report, path)?;
+        }
+        Ok(report)
     }
 }
 

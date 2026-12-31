@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Private review · CorpoSpec</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --paper:#f6f5f0; --panel:#fff; --text:#192e2a; --muted:#4e605b; --line:#c7cfca;
+  --ok:#0c6656; --okbg:#d8eee4; --warn:#93400d; --warnbg:#ffead6; --ink:#142e2a;
+  --rule:#f3be74; --rail:#dce1dc; --future:#385c86; --focus:#1160ac;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#101a19; --panel:#192623; --text:#f4f4ec; --muted:#b5c5c0; --line:#455c55;
+    --ok:#8ce4c7; --okbg:#153d35; --warn:#ffd69c; --warnbg:#533520; --rail:#354744;
+    --future:#abcdfa; --focus:#9bcfff;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);background:var(--paper);font:1rem/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+main{width:min(72rem,94%);margin:0 auto 3rem}
+button{color:inherit;font:inherit;font-size:.9rem;font-weight:650;cursor:pointer;background:var(--panel);padding:.6rem 1rem;border:1px solid var(--line);border-radius:.5rem;min-height:44px}
+button[aria-pressed=true]{color:var(--panel);background:var(--text);border-color:var(--text)}
+button:focus-visible,button:hover{outline:3px solid var(--focus);outline-offset:3px}
+h1,h2,h3,p{margin:0}
+h1{font:normal clamp(2.2rem,4vw,3.8rem)/1.07 Georgia,serif;letter-spacing:-.03em}
+h2{font-size:1.16rem;line-height:1.36;letter-spacing:-.01em}
+header,.bar,.heading,.pair{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+header{margin:1.3rem 0}
+.logo{font-size:1.18rem;letter-spacing:-.04em}
+.logo:before{content:"";display:inline-block;width:.92em;height:.92em;margin-right:.5em;vertical-align:-.08em;background:linear-gradient(90deg,currentColor 0 29%,transparent 29% 42%,currentColor 42% 60%,transparent 60% 72%,currentColor 72%);transform:skew(-12deg)}
+.meta{color:var(--muted);font-size:.875rem}
+.hero{padding:clamp(1rem,3vw,2.4rem);background:var(--ink);color:#fffdf6;border-radius:1rem;display:grid;grid-template-columns:1.1fr 1fr;gap:2rem;align-items:center}
+.kicker{letter-spacing:.13em;text-transform:uppercase;font-size:.75rem;font-weight:750;color:var(--rule);margin-bottom:.75rem}
+#scope{margin-top:1rem;max-width:37ch;color:#dbebe4}
+#metric{display:block;font-size:clamp(2rem,4vw,3.1rem);letter-spacing:-.055em;font-weight:650;line-height:1.13}
+#basis{font-size:.92rem;color:#dbebe4}
+.progress{background:#56706b;display:flex;gap:0;overflow:hidden;height:.8rem;border-radius:.2rem;margin:1.1rem 0 .6rem}
+.progress span{background:#85dac2}
+.progress span+span{background:var(--rule)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:1.3rem 0;gap:1px;border-radius:.75rem;border:1px solid var(--line);background:var(--line);overflow:hidden}
+.stats div{background:var(--panel);padding:1rem 1.25rem}
+.stats strong{display:block;font-size:1.65rem;line-height:1.2}
+.stats span{font-size:.9rem;color:var(--muted)}
+#notice{border-left:4px solid var(--warn);padding:.7rem 1rem;background:var(--warnbg);color:var(--warn);margin-bottom:1.2rem}
+.bar{margin:1.5rem 0 .8rem}
+#filters{display:flex;gap:.6rem;flex-wrap:wrap}
+#cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
+article{min-width:0;background:var(--panel);border-radius:.75rem;border:1px solid var(--line);padding:1.25rem}
+article:only-child{grid-column:1/-1}
+.heading{align-items:start;margin-bottom:.6rem}
+.pill{display:inline-block;border-radius:1rem;font-weight:650;background:var(--paper);padding:.2rem .7rem;font-size:.82rem}
+.ok{color:var(--ok);background:var(--okbg)}
+.warn{color:var(--warn);background:var(--warnbg)}
+.next{color:var(--future)}
+.steps{display:flex;flex-wrap:wrap;gap:.2rem 1rem}
+.steps span{white-space:nowrap}
+.points{margin:.8rem 0 .5rem;font-size:.93rem}
+ol{list-style:none;padding:0;margin:0}
+li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.82fr);align-items:center;gap:.5rem;border-top:1px solid var(--line);padding:.77rem 0}
+li:last-child{padding-bottom:.1rem}
+li>div+div{text-align:right}
+.item{font-size:.96rem;font-weight:650}
+li small{font-size:.81rem;color:var(--muted);display:block}
+li .extra{color:var(--future);font-weight:600}
+footer{padding-top:1.2rem;margin-top:1.5rem;border-top:1px solid var(--line);font-size:.9rem;color:var(--muted);max-width:82ch}
+footer p+p{margin-top:.65rem}
+[hidden]{display:none!important}
+@media(max-width:850px){.hero,#cards{grid-template-columns:1fr}.hero{gap:1.3rem}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:530px){main{width:93%}article,.stats div{padding:.85rem}li{grid-template-columns:1fr}li>div+div{text-align:left}.pill{padding:.18rem .5rem}header .meta{width:100%;order:2}.hero{padding:1.2rem}}
+@media print{
+  @page{size:A4;margin:13mm}
+  :root{color-scheme:light;--text:#111;--muted:#333;--panel:white;--paper:white;--line:#aaa;--ok:#111;--warn:#111;--future:#111;--okbg:white;--warnbg:white}
+  body{font-size:9pt}main{width:100%;margin:0}
+  .bar,button,.progress{display:none}
+  .hero{color:black;background:white;border:1px solid #444;padding:10pt;grid-template-columns:1.1fr 1fr}
+  .kicker,#scope,#basis{color:#222}h1{font-size:24pt}#metric{font-size:20pt}
+  .stats{grid-template-columns:repeat(4,1fr);margin:.7rem 0}
+  .stats div{padding:.5rem}.stats strong{font-size:14pt}
+  #cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8pt}
+  article{padding:.6rem;break-inside:avoid}
+  article[hidden]{display:block!important}
+  li{padding:.45rem 0;grid-template-columns:1fr;gap:2pt;break-inside:avoid}
+  li>div+div{text-align:left}.pill,li small,.meta,.points,.stats span,footer{font-size:8pt}
+  li small{display:inline}.item,h2{font-size:10pt}.pill{padding:0 .4em 0 0}
+  header,footer{margin:.5rem 0}footer{padding-top:.6rem}
+}
+</style>
+</head>
+<body>
+<main>
+<header><strong class="logo">CorpoSpec</strong><span class="meta">Private · Offline review</span><button type="button" id="print">Print full review</button></header>
+<section class="hero" aria-labelledby="title">
+  <div><p class="kicker" id="day"></p><h1 id="title">Delivery review</h1><p id="scope"></p></div>
+  <div><strong id="metric"></strong><p id="basis"></p><div class="progress" aria-hidden="true"><span></span><span></span></div><p id="result"></p></div>
+</section>
+<noscript>Enable local JavaScript to read this snapshot or run the same report in the terminal.</noscript>
+<section class="stats" aria-label="All selected records" id="stats"></section>
+<p id="notice" hidden></p>
+<div class="bar"><div id="filters" role="group" aria-label="Show records"></div><span class="meta" role="status" id="count"></span></div>
+<section id="cards" aria-label="Record details"></section>
+<footer><p id="limit"></p><p>Keep this snapshot private. Dates and identifiers can identify a person or organization. Printed copies include every record in the selected scope.</p></footer>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+'use strict';
+const get=id=>document.getElementById(id);
+const report=JSON.parse(get('data').textContent);
+const visits=Array.isArray(report.series), rows=visits?report.series:report.entries;
+const name=visits?'Service delivery':'Workforce entry';
+document.title=name+' · '+report.as_of+' · CorpoSpec';
+const write=(id,value)=>{get(id).textContent=value};
+const add=(parent,tag,label,style)=>{
+  const el=document.createElement(tag);
+  if(label!=null) el.textContent=label;
+  if(style) el.className=style;
+  parent.append(el);
+  return el;
+};
+const human=value=>value.split('/').pop().replace(/[-_]/g,' ').replace(/^\w/,c=>c.toUpperCase()).replace(/\bDevops\b/i,'DevOps');
+const label={
+  scheduled:'Scheduled',cancelled:'Cancelled',delivered:'Delivered',awaiting_evidence:'Register missing',
+  no_requirements:'No mandatory tasks',pending:'Pending',due:'Due today',overdue:'Overdue',ready:'Ready',
+  ended:'Ended',upcoming:'Upcoming',completed:'Completed',completed_late:'Completed late',
+  incomplete_at_end:'Incomplete at end'
+};
+const style=key=>['completed','delivered','ready'].includes(key)?'ok':
+  ['cancelled','overdue','awaiting_evidence','due','completed_late','incomplete_at_end','no_requirements'].includes(key)?'warn':
+  ['scheduled','upcoming','pending'].includes(key)?'next':'';
+const stats=(pairs)=>{for(const [v,k] of pairs){
+  const cell=add(get('stats'),'div');
+  add(cell,'strong',v); add(cell,'span',k);
+}};
+const detail=(list,main,secondary,state,explanation,extra)=>{
+  const row=add(list,'li'),left=add(row,'div'),right=add(row,'div');
+  add(left,'span',main,'item'); add(left,'small',secondary);
+  if(extra) add(left,'small',extra,'extra');
+  add(right,'span',label[state], 'pill '+style(state));
+  if(explanation) add(right,'small',explanation);
+};
+const notice=message=>{write('notice',message);get('notice').hidden=false};
+const total=visits?report.totals.booked_visits:report.active;
+const done=visits?report.totals.delivered_visits:report.ready;
+write('title',name);
+write('day',report.as_of+(visits?' · UTC close':' · End of day'));
+write('scope',report.entity || (visits?'All entities':'All employers'));
+write('metric',total?done+' of '+total:'No active scope');
+write('basis',visits?'Booked visits delivered':'Active appointments ready');
+write('result',report.passed?(visits?'All booked visits delivered':'Requirements met'):'Review required');
+const [filled,open]=document.querySelectorAll('.progress span');
+filled.style.width=(total?100*done/total:0)+'%';
+open.style.width=(total?100*(total-done)/total:0)+'%';
+document.querySelector('.progress').hidden=!total;
+if(visits){
+  const t=report.totals;
+  stats([[t.booked_places,'Places booked'],[t.attended,'Visits attended'],[t.absent,'Recorded absences'],[t.outstanding_visits,'Visits outstanding']]);
+  write('limit','A delivered session counts once per booked place. An absence does not create another visit. Only a delivered replacement clears a cancelled session. Times use the recorded offset. Attendance, payment and staff credentials are not independently verified.');
+  if(!rows.length) notice('No series booked for this scope and date. Delivery cannot be assessed.');
+}else{
+  stats([[report.active,'Active appointments'],[report.ready,'Ready'],[report.due,'Tasks due today'],[report.overdue,'Tasks overdue']]);
+  write('limit','Only active appointments contribute to readiness and task totals. Approval and signature dates are shown for context. A completed task reflects the entry register. This review cannot confirm access, work performed or wages paid.');
+  const gaps=[];
+  if(!report.active) gaps.push('No active appointments at this date.');
+  if(report.unlinked_contracts) gaps.push('Active contracts without entries · '+report.unlinked_contracts);
+  if(report.unmatched_seats) gaps.push('Filled positions without entries · '+report.unmatched_seats);
+  if(gaps.length) notice(gaps.join('   '));
+}
+const cards=rows.map(row=>{
+  const card=add(get('cards'),'article');
+  const head=add(card,'div',null,'heading');
+  add(head,'h2',human(visits?row.id:row.role));
+  const pending=visits?row.totals.outstanding_visits>0:!['ended','scheduled','ready'].includes(row.state);
+  if(visits) add(head,'span',pending?row.totals.outstanding_visits+' outstanding':'Delivered','pill '+(pending?'warn':'ok'));
+  else add(head,'span',label[row.state],'pill '+style(row.state));
+  add(card,'p',row.entity,'meta');
+  if(visits){
+    const t=row.totals;
+    add(card,'p',t.booked_places+' places · '+t.delivered_visits+' of '+t.booked_visits+' visits delivered · '+t.attended+' attended','points');
+    const replacements=new Map(row.sessions.filter(s=>s.replaces!=null).map(s=>[s.replaces,s]));
+    const list=add(card,'ol');
+    for(const slot of row.sessions){
+      const cover=replacements.get(slot.key);
+      const note=slot.replaces!=null?'Replaces #'+slot.replaces:
+        cover?(cover.state==='delivered'?'Replaced by #':'Replacement slot #')+cover.key:null;
+      const clock=value=>value.slice(11).replace(/:00(?=[Z+-])/,'').replace(/([Z+-])/,' $1');
+      const day=slot.starts_at.slice(0,10),end=slot.ends_at.slice(0,10);
+      const range=clock(slot.starts_at)+' – '+(day===end?'':end+' ')+clock(slot.ends_at);
+      detail(list,'#'+slot.key+' · '+day,range,slot.state,
+        slot.attended==null?null:slot.attended+' of '+t.booked_places+' attended',note);
+    }
+    add(card,'p',row.id,'meta points');
+  }else{
+    add(card,'p',(row.requisition?'Requisition · seat '+row.seat:'Direct appointment')+' · '+row.completed+' of '+row.tasks.length+' mandatory tasks complete','points');
+    const steps=add(card,'p',null,'meta points steps');
+    for(const [name,value] of [['Approved',row.approved_on],['Signed',row.signed_on],['Start',row.starts_on]]){
+      add(steps,'span',name+' '+value);
+    }
+    const list=add(card,'ol');
+    for(const task of row.tasks){
+      const late=task.days_late>0?task.days_late+(task.days_late===1?' day late':' days late'):null;
+      detail(list,task.key,'Due '+task.due_on,task.timing,[task.completed_on,late].filter(Boolean).join(' · '));
+    }
+    add(card,'p',row.id,'meta points');
+  }
+  return {card,row,pending};
+});
+const filters=[['All',()=>true],[visits?'Visits owed':'Open requirements',c=>c.pending],
+  visits?['Cancellations',c=>c.row.totals.cancelled_sessions>0]:
+         ['Late tasks',c=>c.row.tasks.some(t=>t.days_late>0)]];
+function choose(index){
+  [...get('filters').children].forEach((el,i)=>el.setAttribute('aria-pressed',String(i===index)));
+  let n=0;
+  for(const item of cards){
+    item.card.hidden=!filters[index][1](item);
+    if(!item.card.hidden) n++;
+  }
+  write('count',n+' of '+cards.length+(visits?' series':' appointments')+' · Totals include all');
+}
+filters.forEach(([text],i)=>{
+  const button=add(get('filters'),'button',text);
+  button.type='button';
+  button.addEventListener('click',()=>choose(i));
+});
+choose(0);
+get('print').addEventListener('click',()=>window.print());
+</script>
+</body>
+</html>

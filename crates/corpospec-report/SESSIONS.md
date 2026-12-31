@@ -91,3 +91,16 @@ staff credentials or establish whether a credit is owed. Check the scope
 separately with `report pillars --check`. The current model covers a fixed,
 invoiced group. Changing enrolment, split invoices for one place, concurrent
 operators on the same slot and cash adjustments need separate evidence.
+
+## Review offline
+
+Add `--html review.html` to either command. Use a fresh file in a private
+directory. A valid snapshot is written even when `--check` reports a gap.
+The file contains the same private identifiers and dates as the JSON review.
+
+Use **Visits owed** to find series that still need service. **Cancellations**
+keeps replaced sessions visible so the original slot, replacement and attendance
+can be reviewed together. Times retain each session's recorded offset.
+
+The counters always cover the selected scope. Filters only change the
+visible cards. Printing includes the whole review. No network is needed.
