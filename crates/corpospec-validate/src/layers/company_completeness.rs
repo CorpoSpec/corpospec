@@ -17,7 +17,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::runner::{Insight, InsightCategory, InsightFilter, InsightSeverity};
-use crate::schemas::schema_for_path;
 
 /// Static registry of expected files per pillar.
 struct ExpectedFile {
@@ -446,6 +445,7 @@ pub fn layer7_company_completeness(
     }
 
     // Scope 3: Field presence — check expected fields in parsed YAML files.
+    let layout = crate::schemas::InputLayout::for_company(parsed, data_root);
     for (file, value) in parsed {
         let relative = file
             .strip_prefix(data_root)
@@ -453,7 +453,7 @@ pub fn layer7_company_completeness(
             .to_string_lossy()
             .to_string();
 
-        let slug = match schema_for_path(&relative) {
+        let slug = match layout.schema(&relative, value) {
             Some(s) => s,
             None => continue,
         };

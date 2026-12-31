@@ -38,7 +38,7 @@
 //!   [`validate_path_ref_shape`], symmetrically for single and array refs.
 
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::refs::{ref_exists_on_disk, validate_path_ref_shape};
@@ -64,11 +64,16 @@ pub(crate) fn layer3_with_schemas(
 
     // Keep the first declaring path for both duplicate diagnostics and
     // target type checks. An id may be an alias for a different file.
+    let layout = crate::schemas::InputLayout::for_company(parsed, root);
+    let mut descriptors = HashSet::new();
     let mut known_ids = HashMap::new();
     // Direct paths also work for records whose id differs from their file name.
     let mut local_paths = HashMap::new();
     for (file, value) in parsed {
         let relative = file.strip_prefix(root).unwrap_or(file);
+        if layout.is_local_server(&relative.to_string_lossy().replace('\\', "/"), value) {
+            descriptors.insert(relative);
+        }
         local_paths.insert(
             relative
                 .with_extension("")
@@ -95,7 +100,11 @@ pub(crate) fn layer3_with_schemas(
     }
 
     for (file, value) in parsed {
-        let relative = file.strip_prefix(root).unwrap_or(file).to_string_lossy();
+        let relative = file.strip_prefix(root).unwrap_or(file);
+        if descriptors.contains(relative) {
+            continue;
+        }
+        let relative = relative.to_string_lossy().replace('\\', "/");
 
         // Files with no schema mapping (e.g. journal entries) carry no typed
         // references — there is nothing to resolve. This is more precise than
@@ -111,6 +120,7 @@ pub(crate) fn layer3_with_schemas(
         let mut ctx = Resolver {
             root,
             known_ids: &known_ids,
+            descriptors: &descriptors,
             local_paths: &local_paths,
             require_typed_local: corpospec_types::root_by_slug(slug)
                 .is_some_and(|s| s.is_operating_record()),
@@ -129,6 +139,7 @@ pub(crate) fn layer3_with_schemas(
 /// Resolve the declarations in a single document against this company.
 struct Resolver<'a> {
     root: &'a Path,
+    descriptors: &'a HashSet<&'a Path>,
     known_ids: &'a HashMap<&'a str, &'a Path>,
     slug: &'a str,
     relative: &'a str,
@@ -157,6 +168,25 @@ impl Resolver<'_> {
                 "Layer 3: {}.{} '{}' is not a valid PathRef ({}).",
                 self.relative, path, ref_value, shape_err
             ));
+            return;
+        }
+
+        // Preserve the old opaque tool pointer. The local descriptor and
+        // all of its aliases can never satisfy a required entity type.
+        if self.descriptors.contains(Path::new(ref_value))
+            || self
+                .known_ids
+                .get(ref_value)
+                .into_iter()
+                .chain(self.local_paths.get(ref_value))
+                .any(|target| self.descriptors.contains(target))
+        {
+            if !targets.contains(&SCHEMA_REF_ARTEFACT) {
+                self.errors.push(format!(
+                    "Layer 3: {}.{} requires a registered record of type {:?}.",
+                    self.relative, path, targets
+                ));
+            }
             return;
         }
 

@@ -27,6 +27,12 @@ For a complete field inventory and an interactive HTML view, see
 for documented fields and `corpospec-report fields . --sources --json`
 for a private list of local keys and files.
 
+Use the [private field register](REGISTER.md) to review exactly what is
+summarized, counted or withheld. For example, `corpospec-report register .
+--corpospec-dir examples/acme --schema incident --html incident.html` separates
+one incident from two corrective actions and omits the names of the owners.
+Choose the separate `field-register` PDF section for a minimized template input.
+
 ### Select a period and sections
 
 From the workspace root, generate a January investor update with three sections.
@@ -39,8 +45,10 @@ corpospec-report generate examples --corpospec-dir acme --profile monthly-update
 
 The profiles are `founder-briefing`, `monthly-update`, `board-pack` and
 `data-room`. Use `--section-order` to move selected sections to the front.
-Each ID must be unique. Covers retain the primary entity's identity. Custom
-templates receive the reporting aggregate, so review their contents before sharing.
+Each ID must be unique. Ordinary reports retain the primary entity's
+identity. Their custom templates receive a reporting aggregate. Review
+their contents before sharing. The separate field register has no cover
+and only receives its reduced projection.
 
 - `YYYY`, `YYYY-QN` and `YYYY-MM` select inclusive calendar windows.
   Financial statements and sustainability periods must fit entirely inside.

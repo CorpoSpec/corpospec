@@ -329,12 +329,7 @@ impl Plan {
                 let mut selected = 0;
                 let mut matched = 0;
                 let mut failed_fields = BTreeSet::new();
-                for record in snapshot
-                    .documents
-                    .get(schema.as_str())
-                    .into_iter()
-                    .flatten()
-                {
+                for record in snapshot.evidence(schema) {
                     if !check
                         .select
                         .iter()

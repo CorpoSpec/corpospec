@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Private field register · CorpoSpec</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f6f7;--paper:#fff;--ink:#172e3c;--muted:#455c6a;--line:#c9d6db;--teal:#006658;--pale:#e0f3ec;--blue:#255787;--sky:#e5effb;--gray:#566778;--mist:#edf1f4;--focus:#995108}
+@media(prefers-color-scheme:dark){:root{--bg:#10191f;--paper:#192732;--ink:#f3f8fa;--muted:#bad0d8;--line:#445968;--teal:#85ebcd;--pale:#134d44;--blue:#a1cfff;--sky:#203e5c;--gray:#b4c3ce;--mist:#313e49;--focus:#ffc481}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1260px;background:var(--bg);color:var(--ink);font:16px/1.53 system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:24px clamp(14px,4vw,48px) 48px;overflow-wrap:anywhere}
+h1,h2,p{margin:0}
+header,.meta,.stats,.tools,.result,.row,.choices,summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.result,.meta{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:32px}
+header strong{letter-spacing:-.03em;font-size:1.13rem}
+.tag,.eyebrow{letter-spacing:.07em;text-transform:uppercase;font-size:.75rem;font-weight:700}
+.eyebrow{color:var(--teal)}
+.tag{background:var(--mist);padding:5px 9px;border-radius:4px}
+h1{font-size:clamp(2rem,4vw,3rem);line-height:1.1;letter-spacing:-.045em;margin:8px 0 14px}
+.lead{max-width:78ch;color:var(--muted)}
+.overview,details{border:1px solid var(--line);border-radius:11px;background:var(--paper)}
+.overview{padding:clamp(14px,2.4vw,24px);margin-top:24px}
+.stats{align-items:flex-start;gap:16px}
+.stats div{flex:1 1 124px}
+.stats strong{font-size:1.7rem;display:block;font-weight:620;letter-spacing:-.035em}
+.stats span,label,.note,footer,.count,.result p{font-size:.875rem;color:var(--muted)}
+.track{display:flex;width:100%;height:10px;overflow:hidden;border-radius:5px;margin:17px 0}
+.track span{background:var(--teal)}
+.track span + span{background:var(--blue)}
+.track span + span + span{background:repeating-linear-gradient(45deg,var(--gray) 0 3px,var(--paper) 3px 4px)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.86rem}
+.legend b::before{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;content:"";background:currentColor}
+.summary{color:var(--teal)}
+.presence{color:var(--blue)}
+.withhold{color:var(--gray)}
+.tools{margin:25px 0 14px;align-items:end}
+label{flex:1 1 148px;font-weight:600;min-width:0}
+label:first-child{flex:2 1 260px}
+input,select,button{background:var(--paper);border:1px solid var(--muted);border-radius:6px;font:inherit;color:var(--ink);padding:9px 11px;min-height:44px}
+input,select{width:100%;display:block;margin-top:5px;font-weight:400;font-size:1rem}
+button{cursor:pointer;font-size:.9rem;font-weight:600}
+button:hover,summary:hover{background:var(--mist)}
+input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.result{margin-bottom:16px;gap:9px}
+.result button{background:transparent;border-color:transparent;color:var(--teal);padding-inline:3px;text-decoration:underline;text-underline-offset:4px}
+h2{font-size:1.1rem;letter-spacing:-.015em;margin:24px 0 10px}
+details{margin:7px 0}
+summary{cursor:pointer;padding:14px 18px;border-radius:10px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:before{content:"";border:solid var(--teal);border-width:0 2px 2px 0;width:8px;height:8px;transform:rotate(-45deg);margin:0 4px}
+details[open] summary:before{transform:rotate(45deg)}
+summary strong{flex:1 1 13rem;font-size:1.02rem}
+.count{font-size:.84rem}
+.meta{border-top:1px solid var(--line);padding:14px 16px;font-size:.88rem;color:var(--muted);background:var(--bg)}
+.row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1.3fr) minmax(0,.62fr);padding:11px 16px;border-top:1px solid var(--line);font-size:.91rem}
+.row .name{font: .84rem/1.55 ui-monospace,monospace}
+.row .badge{justify-self:end;text-align:center;padding:3px 9px;border-radius:5px;font-size:.8rem;font-weight:620}
+.row .summary{background:var(--pale)}
+.row .presence{background:var(--sky)}
+.row .withhold{background:var(--mist)}
+.row small{display:block;color:var(--muted);font-size:.78rem}
+footer{border-top:1px solid var(--line);margin-top:28px;padding-top:18px}
+.note{margin-top:10px;max-width:88ch}
+#empty{padding:24px 0}
+@media(max-width:680px){
+ .stats div{flex:1 1 40%}
+ .tools{align-items:stretch}
+ .tools>*{flex-basis:100%}
+ .row{grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:12px}
+ .row .name{grid-column:1/-1}
+ summary{padding:13px 10px;gap:6px}
+ summary strong{flex-basis:calc(100% - 32px)}
+ summary .count{margin-left:24px}
+ .choices{gap:20px}
+}
+@media print{
+ :root{color-scheme:light;--bg:white;--paper:white;--ink:#101d24;--line:#bbc3c7;--muted:#374954;--teal:#005949;--blue:#225384;--gray:#475663}
+ body{padding:0;font-size:10pt}
+ .tools,.choices{display:none}
+ .row,.overview,summary,.meta{break-inside:avoid}
+ details{border:none}
+ h2,summary,.meta{break-after:avoid}
+ h1{font-size:20pt}
+ .row{padding:5px;font-size:9pt;grid-template-columns:1.25fr 1.2fr .6fr}
+ .row .name{grid-column:auto;font-size:8pt}
+ .row .badge{font-size:8pt}
+ header{margin-bottom:12pt}
+}
+</style>
+</head>
+<body>
+<header><strong>CorpoSpec</strong><span class="tag">Private · current checkout</span></header>
+<main>
+<p class="eyebrow">Data room</p>
+<h1>Field register</h1>
+<p class="lead">See what the records declare and what this view keeps private. The overview covers the full selection exported from the checkout. Use the filters to inspect individual field rules.</p>
+<section class="overview" aria-label="Exported scope">
+<div class="stats" id="stats"></div>
+<div class="track" aria-hidden="true" id="track"></div>
+<div class="legend" id="legend"></div>
+<p class="note">Summary rules show approved categories, local dates, flags or numeric ranges. Presence counts documents without showing the value. Withheld fields have no individual value or presence count. Type totals and related fields can reveal sensitive activity.</p>
+</section>
+<div class="tools" role="search" aria-label="Filter record types and fields">
+<label>Find a type, field or summary<input id="search" type="search" autocomplete="off" placeholder="Try status or due_at"></label>
+<label>Pillar<select id="pillar"><option value="">All pillars</option></select></label>
+<label>Field rule<select id="treatment"><option value="">All rules</option><option value="summary">Summary</option><option value="presence">Presence only</option><option value="withhold">Withheld</option></select></label>
+<button type="button" id="reset">Reset</button>
+</div>
+<div class="result"><p id="result" role="status"></p><div class="choices"><button type="button" id="expand">Expand results</button><button type="button" id="collapse">Collapse all</button></div></div>
+<div id="list"></div>
+<noscript>Open this offline file with JavaScript enabled, or use the register command in a terminal.</noscript>
+</main>
+<footer>Counts cover registered documents. Repeated items contribute separate observations. Empty optional fields are allowed. The register spans all dates and entities in the selected checkout. A declared status does not establish an outcome. Use the dated reports to check operational evidence.</footer>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+"use strict";
+const byId=id=>document.getElementById(id);
+const report=JSON.parse(byId("data").textContent);
+const element=(tag,text,className)=>{
+  const e=document.createElement(tag);
+  if(text!==undefined)e.textContent=text;
+  if(className)e.className=className;
+  return e;
+};
+const fmt=n=>n.toLocaleString("en-US");
+const count=(n,label)=>fmt(n)+" "+label+(n===1?"":"s");
+const category=field=>["presence","withhold"].includes(field.treatment)?field.treatment:"summary";
+const labels={choices:"Labels",flags:"Flags",days:"Dates",range:"Range",presence:"Presence",withhold:"Withheld"};
+for(const [label,n] of [["Documents",report.records],["Types in use",report.populated_types],["Types included",report.entries.length],["Field rules",report.field_paths]]){
+  const cell=element("div");
+  cell.append(element("span",label),element("strong",fmt(n)));
+  byId("stats").append(cell);
+}
+for(const [label,key,n] of [["Summary","summary",report.summarized],["Presence only","presence",report.presence],["Withheld","withhold",report.withheld]]){
+  const part=element("span");
+  part.style.width=(100*n/Math.max(1,report.field_paths))+"%";
+  byId("track").append(part);
+  byId("legend").append(element("b",label+"  "+fmt(n),key));
+}
+const title=s=>s[0].toUpperCase()+s.slice(1);
+for(const value of new Set(report.entries.map(e=>e.pillar))){
+  byId("pillar").add(new Option(title(value),value));
+}
+function populate(box,entry,fields){
+  if(box.children.length>1)return;
+  box.append(element("div",entry.description,"meta"));
+  const body=document.createDocumentFragment();
+  for(const field of fields){
+    const row=element("div",undefined,"row");
+    const show=field.summary??(field.records===null?"Details withheld":field.records===0?"No recorded value":count(field.records,"document"));
+    const value=element("div",show);
+    if(field.summary)value.append(element("small",count(field.samples,"observation")+" in "+count(field.records,"document")));
+    row.append(element("span",field.path,"name"),value,element("span",labels[field.treatment],"badge "+category(field)));
+    body.append(row);
+  }
+  box.append(body);
+}
+let current=[];
+function render(){
+  const query=byId("search").value.trim().toLowerCase();
+  const pillar=byId("pillar").value;
+  const treatment=byId("treatment").value;
+  const list=byId("list");
+  list.replaceChildren();
+  current=[];
+  let previous="",total=0;
+  for(const entry of report.entries){
+    if(pillar && entry.pillar!==pillar)continue;
+    const match=entry.schema.includes(query);
+    const fields=entry.fields.filter(f=>(!treatment||category(f)===treatment)
+      &&(match||f.path.toLowerCase().includes(query)||(f.summary||"").toLowerCase().includes(query)));
+    if(fields.length===0)continue;
+    if(previous!==entry.pillar)list.append(element("h2",title(entry.pillar)));
+    previous=entry.pillar;
+    const box=element("details"),summary=element("summary");
+    summary.append(element("strong",entry.schema),element("span",count(entry.records,"document")+" · "+count(fields.length,"field"),"count"));
+    box.append(summary);
+    const open=()=>{populate(box,entry,fields);box.open=true};
+    box.addEventListener("toggle",()=>{if(box.open)populate(box,entry,fields)});
+    if((query&&total<60)||report.entries.length===1)open();
+    current.push({box,open});
+    total+=fields.length;
+    list.append(box);
+  }
+  if(!total){
+    const empty=element("p",report.entries.length?"No matching fields. Clear a filter or try a shorter term.":"No registered documents in this selection.");
+    empty.id="empty";
+    list.append(empty);
+  }
+  byId("result").textContent=count(current.length,"type")+" · "+count(total,"matching field");
+}
+byId("search").addEventListener("input",render);
+for(const id of ["pillar","treatment"])byId(id).addEventListener("change",render);
+byId("reset").onclick=()=>{for(const id of ["search","pillar","treatment"])byId(id).value="";render();byId("search").focus()};
+byId("expand").onclick=()=>current.forEach(({open})=>open());
+byId("collapse").onclick=()=>current.forEach(({box})=>box.open=false);
+let closed=[];
+window.addEventListener("beforeprint",()=>{closed=current.filter(({box})=>!box.open);closed.forEach(({open})=>open())});
+window.addEventListener("afterprint",()=>closed.forEach(({box})=>box.open=false));
+render();
+</script>
+</body>
+</html>

@@ -199,6 +199,11 @@ corpospec report disclosure . --corpospec-dir examples/fieldwork --as-of 2026-04
 
 ## Find a disconnected record
 
+Open the [field register](crates/corpospec-report/REGISTER.md) to see which
+values are summarized and which are withheld. Run
+`corpospec report register . --corpospec-dir examples/acme --schema incident --html incident.html`
+to compare one incident with its two corrective actions.
+
 Run `corpospec report links . --corpospec-dir examples/acme --require-connected --html connections.html`
 to find documents that have no typed link to another record. Follow the
 [partner extension decision](examples/acme/governance/decisions/0033-partner-extension-review.md)

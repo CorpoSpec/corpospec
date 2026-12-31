@@ -35,6 +35,13 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Inspect field summaries, presence and withheld data by record type (private)
+    Register {
+        #[command(flatten)]
+        options: corpospec_report::register::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Replay dated entity changes and review outstanding handoffs (private)
     Transition {
         #[command(flatten)]
@@ -205,6 +212,18 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Some(CliCommand::Disclosure { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Register { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
                 println!();

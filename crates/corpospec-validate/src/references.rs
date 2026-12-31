@@ -39,7 +39,7 @@ pub fn visit_references(schema: &Value, value: &Value, mut visit: impl FnMut(&st
         }
         path.truncate(*prefix);
         step.append(&mut path);
-        let nodes = expand(schema, nodes, data);
+        let nodes = expand(schema, nodes, Some(data));
         for node in &nodes {
             if let Some(declared) = node[SCHEMA_REF_KEYWORD].as_array() {
                 for slug in declared.iter().filter_map(Value::as_str) {
@@ -130,7 +130,11 @@ fn local<'a>(root: &'a Value, node: &Value) -> Option<&'a Value> {
 
 // Follow each schema node just once at a given data location. This terminates
 // even for cyclical definitions while allowing the same type at a deeper field.
-fn expand<'a>(root: &'a Value, mut pending: Vec<&'a Value>, data: &Value) -> Vec<&'a Value> {
+fn expand<'a>(
+    root: &'a Value,
+    mut pending: Vec<&'a Value>,
+    data: Option<&Value>,
+) -> Vec<&'a Value> {
     let mut seen = HashSet::new();
     let mut result = Vec::new();
     while let Some(node) = pending.pop() {
@@ -143,9 +147,18 @@ fn expand<'a>(root: &'a Value, mut pending: Vec<&'a Value>, data: &Value) -> Vec
             pending.extend(rules.iter().rev());
         }
         if let Some(rules) = node["anyOf"].as_array() {
-            pending.extend(rules.iter().rev().filter(|s| matches(root, s, data)));
+            pending.extend(
+                rules
+                    .iter()
+                    .rev()
+                    .filter(|s| data.is_none_or(|value| matches(root, s, value))),
+            );
         }
         if let Some(rules) = node["oneOf"].as_array() {
+            let Some(data) = data else {
+                pending.extend(rules.iter().rev());
+                continue;
+            };
             let mut active = rules.iter().filter(|s| matches(root, s, data));
             if let Some(only) = active.next()
                 && active.next().is_none()
@@ -155,6 +168,54 @@ fn expand<'a>(root: &'a Value, mut pending: Vec<&'a Value>, data: &Value) -> Vec
         }
     }
     result
+}
+
+/// Remove properties declared only by inactive alternatives from a *copy*
+/// used for counting evidence. Returns whether the copy changed. This does
+/// not validate documents or sanitize general extensions. Retain the original
+/// record for source inspection, content hashing and signed comparisons.
+/// Pass the generated schema and a previously validated, depth-bounded value.
+pub fn omit_inactive_fields(schema: &Value, copy: &mut Value) -> bool {
+    fn walk<'a>(root: &'a Value, nodes: Vec<&'a Value>, v: &mut Value) -> bool {
+        if nodes.is_empty() || !(v.is_object() || v.is_array()) {
+            return false;
+        }
+        let active = expand(root, nodes, Some(v));
+        let mut changed = false;
+        if let Some(items) = v.as_array_mut() {
+            let schemas: Vec<_> = active.iter().filter_map(|s| s.get("items")).collect();
+            if !schemas.is_empty() {
+                for item in items {
+                    changed |= walk(root, schemas.clone(), item);
+                }
+            }
+        } else if let Some(map) = v.as_object_mut() {
+            let variants = active
+                .iter()
+                .any(|s| s.get("oneOf").is_some() || s.get("anyOf").is_some());
+            let possible = if variants {
+                expand(root, active.clone(), None)
+            } else {
+                Vec::new()
+            };
+            map.retain(|key, value| {
+                let children: Vec<_> = active
+                    .iter()
+                    .filter_map(|s| s["properties"].get(key))
+                    .collect();
+                if children.is_empty()
+                    && possible.iter().any(|s| s["properties"].get(key).is_some())
+                {
+                    changed = true;
+                    return false;
+                }
+                changed |= walk(root, children, value);
+                true
+            });
+        }
+        changed
+    }
+    walk(schema, vec![schema], copy)
 }
 
 // Generated unions use a scalar type, a required field, or a const/enum tag.

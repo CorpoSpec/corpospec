@@ -92,12 +92,8 @@ fn legacy_tools(records: &[Record<'_>]) -> bool {
             .iter()
             .find(|r| r.slug == "manifest")
             .is_some_and(|r| {
-                text(r.value, "corpospec_version")
-                    .trim_start_matches('v')
-                    .strip_prefix("0.")
-                    .and_then(|s| s.split_once('.'))
-                    .and_then(|(minor, _)| minor.parse::<u32>().ok())
-                    .is_some_and(|minor| minor < 20)
+                r.path == "manifest.yaml"
+                    && crate::schemas::InputLayout::from_manifest(r.value).allows_opaque_servers()
             })
 }
 
@@ -706,7 +702,8 @@ mod tests {
         rows[1] = (
             "manifest",
             "manifest.yaml",
-            json!({"corpospec_version":"0.19.0"}),
+            json!({"corpospec_version":"0.19.0","schema_version":"0.19.0","company_id":"sample",
+                  "created":"2025-01-01","pillars":["integrations"]}),
         );
         assert!(errors(&rows[1..]).is_empty());
         rows[1].2["corpospec_version"] = json!("0.20.0");

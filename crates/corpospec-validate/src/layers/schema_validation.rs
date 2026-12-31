@@ -24,12 +24,11 @@ pub fn layer2_schema_validation(
     embedded_schemas: &HashMap<String, Value>,
     data_root: &Path,
 ) -> (Vec<String>, Vec<String>) {
-    (
-        evaluate(parsed, embedded_schemas, data_root, true)
-            .err()
-            .unwrap_or_default(),
-        vec![],
-    )
+    let mut warnings = Vec::new();
+    let errors = evaluate(parsed, embedded_schemas, data_root, Some(&mut warnings))
+        .err()
+        .unwrap_or_default();
+    (errors, warnings)
 }
 
 /// Return invalid mapped record positions without formatting private values.
@@ -39,15 +38,17 @@ pub fn invalid_records(
     embedded_schemas: &HashMap<String, Value>,
     data_root: &Path,
 ) -> Result<Vec<usize>, Vec<String>> {
-    evaluate(parsed, embedded_schemas, data_root, false)
+    evaluate(parsed, embedded_schemas, data_root, None)
 }
 
 fn evaluate(
     parsed: &[(PathBuf, Value)],
     embedded_schemas: &HashMap<String, Value>,
     data_root: &Path,
-    diagnostics: bool,
+    mut warnings: Option<&mut Vec<String>>,
 ) -> Result<Vec<usize>, Vec<String>> {
+    let layout = crate::schemas::InputLayout::for_company(parsed, data_root);
+    let diagnostics = warnings.is_some();
     let mut errors: Vec<String> = Vec::new();
 
     // Build a registry from all embedded schemas so $ref across schemas works.
@@ -83,6 +84,16 @@ fn evaluate(
         #[cfg(windows)]
         let relative = relative.replace('\\', "/");
 
+        if layout.is_local_server(&relative, value) {
+            if let Some(messages) = &mut warnings {
+                messages.push(format!("Layer 2: {relative} is an unregistered local MCP server. Migrate to the mcp-server schema before upgrading the manifest to 0.20."));
+            } else {
+                // A caller asking for usable mapped records must also exclude
+                // local inputs, just as for other paths without a schema.
+                invalid.push(index);
+            }
+            continue;
+        }
         let Some(slug) = schema_for_path(&relative) else {
             if !diagnostics {
                 invalid.push(index);

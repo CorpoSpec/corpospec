@@ -73,15 +73,19 @@ pub fn run_generate(
         );
     }
 
-    let mut data = loader::load_company_data(&corpospec_dir)?;
-
-    // Apply period filter if specified
-    if let Some(period) = &config.period {
-        if !quiet {
-            println!("{} Filtering data for period {}", ">>".cyan(), period);
+    let register_only = config.sections == [SectionId::FieldRegister];
+    let mut company = if register_only {
+        None
+    } else {
+        let mut data = loader::load_company_data(&corpospec_dir)?;
+        if let Some(period) = &config.period {
+            if !quiet {
+                println!("{} Filtering data for period {}", ">>".cyan(), period);
+            }
+            data = loader::filter_by_period(data, period)?;
         }
-        data = loader::filter_by_period(data, period)?;
-    }
+        Some(data)
+    };
 
     // Determine template directory
     let template_path = template_dir
@@ -118,11 +122,24 @@ pub fn run_generate(
     }
 
     // Serialize company data and inject report_config
-    separate_operating_links(&mut data);
-    let mut data_value = serde_json::to_value(&data)?;
-    let config_value = serde_json::to_value(config)?;
-    if let Some(obj) = data_value.as_object_mut() {
-        obj.insert("report_config".to_string(), config_value);
+    let mut data_value = if let Some(data) = company.as_mut() {
+        separate_operating_links(data);
+        loader::template_data(data, &corpospec_dir, config)?
+    } else {
+        // Only the minimized register reaches the template. Even a custom
+        // main.typ gets no names, company payloads or brand metadata.
+        let register = crate::register::Report::load(&corpospec_dir, None, None, false)
+            .map_err(|e| ReportError::Message(format!("{e:#}")))?;
+        serde_json::json!({
+            "field_register": register,
+            "manifest":{"corpospec_version":env!("CARGO_PKG_VERSION")},
+            "generated_at":chrono::Utc::now().to_rfc3339(),
+        })
+    };
+    data_value["report_config"] = serde_json::to_value(config)?;
+    if let Some(data) = company.as_ref()
+        && let Some(obj) = data_value.as_object_mut()
+    {
         if include_operating {
             let operating = loader::operating_records(&corpospec_dir, config.period.as_deref())?;
             obj.insert("operating_records".into(), serde_json::to_value(operating)?);
@@ -133,7 +150,7 @@ pub fn run_generate(
                 .iter()
                 .any(|id| matches!(id, SectionId::FinancialHighlights | SectionId::Financials))
         {
-            let postings = loader::postings(&corpospec_dir, &data, config.period.as_deref())?;
+            let postings = loader::postings(&corpospec_dir, data, config.period.as_deref())?;
             obj.insert("postings".into(), serde_json::to_value(postings)?);
         }
         if config
@@ -171,7 +188,7 @@ pub fn run_generate(
         "main.typ".to_string(),
         "output.pdf".to_string(),
     ];
-    if resolved_font_path.exists() {
+    if (!register_only || font_path.is_some()) && resolved_font_path.exists() {
         if !quiet {
             println!(
                 "{} Using fonts from {}",
@@ -217,7 +234,9 @@ pub fn run_generate(
 
     // Resolve only the declared families, without copying a machine's font
     // catalogue into the template data. Preserve the brand records verbatim.
-    if let Some(brand) = &data.brand.typography
+    if let Some(brand) = company
+        .as_ref()
+        .and_then(|data| data.brand.typography.as_ref())
         && let Ok(fonts) = Command::new("typst")
             .arg("fonts")
             .args(&typst_args[3..])
@@ -268,8 +287,20 @@ pub fn run_generate(
 
     // Copy output
     let generated = tmp_path.join("output.pdf");
-    std::fs::copy(&generated, output)
-        .map_err(|source| ReportError::io("copying PDF to", output, source))?;
+    if register_only {
+        let parent = output
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut private = tempfile::NamedTempFile::new_in(parent)?;
+        std::io::copy(&mut std::fs::File::open(&generated)?, private.as_file_mut())?;
+        private
+            .persist_noclobber(output)
+            .map_err(|_| ReportError::msg("Choose a new file for the private register PDF."))?;
+    } else {
+        std::fs::copy(&generated, output)
+            .map_err(|source| ReportError::io("copying PDF to", output, source))?;
+    }
 
     let size = std::fs::metadata(output)
         .map_err(|source| ReportError::io("stat", output, source))?
@@ -305,6 +336,7 @@ fn unpack_templates(root: &Path) -> Result<()> {
         "sections/decisions-made.typ",
         "sections/entity.typ",
         "sections/executive-summary.typ",
+        "sections/field-register.typ",
         "sections/financial-highlights.typ",
         "sections/financials.typ",
         "sections/fundraising.typ",

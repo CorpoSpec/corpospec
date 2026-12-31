@@ -19,6 +19,7 @@ readme = "README.md"
 include = [
     "src/**/*.rs",
     "src/**/*.html",
+    "src/register/fields.tsv",
     "template/**",
     "fonts/**",
     "Cargo.toml",

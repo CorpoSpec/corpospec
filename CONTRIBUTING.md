@@ -7,6 +7,7 @@ details from code, fixtures, logs and screenshots before opening a pull request.
 ## Development
 
 Use rustup with the checked-in toolchain, Python 3.11 or later, and Typst 0.15.1.
+Report checks require Poppler's `pdftotext` (`poppler-utils` on Ubuntu).
 The PDF tests need the Typst packages referenced by the templates. Typst can
 download them on first use. For offline use, populate its package cache first.
 
@@ -93,6 +94,9 @@ the company’s recorded results.
 
 Edit the Rust models in `crates/corpospec-types/src/`. Register new roots in
 `roots/registry.rs`. Add tests for validation, round trips and field coverage.
+Review the [register rules](crates/corpospec-report/REGISTER.md) for every
+new path, including every alternative in tagged records. Keep private
+values out of the report before passing data to a template.
 Choose an unpublished version before changing a published schema. Synchronize
 the workspace version and exact internal dependency pins in `Cargo.toml`, then
 refresh `Cargo.lock` with Cargo. Regenerate and review the resulting diff.

@@ -116,10 +116,8 @@ impl Assessment {
                 }
                 for goal in &p.requirements {
                     let qualifying = snap
-                        .documents
-                        .get(goal.schema.as_str())
-                        .into_iter()
-                        .flatten()
+                        .evidence(&goal.schema)
+                        .iter()
                         .filter(|d| {
                             let key = if goal.schema == "entity" {
                                 "id"

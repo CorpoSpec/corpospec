@@ -70,6 +70,9 @@ pub struct Snapshot {
     paths: Vec<(String, &'static str, usize)>,
     pub(crate) inventory: Inventory,
     pub(crate) documents: BTreeMap<&'static str, Vec<Value>>,
+    // Usually empty. Only store separate copies for types where open
+    // alternatives actually admitted fields from another branch.
+    active: BTreeMap<&'static str, Vec<Value>>,
     pub(crate) ids: BTreeMap<&'static str, BTreeSet<String>>,
 }
 
@@ -115,7 +118,7 @@ fn index_fields(
 
 const MAX_DOCUMENT: u64 = 4 * 1024 * 1024;
 
-fn discover(root: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<()> {
+pub(crate) fn discover(root: &Path, depth: usize, files: &mut Vec<PathBuf>) -> Result<()> {
     ensure!(depth <= 48, "Company directory nesting exceeds 48 levels.");
     for entry in fs::read_dir(root).context("Cannot read the company directory.")? {
         let entry = entry?;
@@ -211,6 +214,14 @@ impl Snapshot {
         self.paths
             .iter()
             .map(|(path, slug, i)| (path.as_str(), &self.documents[slug][*i]))
+    }
+
+    pub(crate) fn evidence(&self, slug: &str) -> &[Value] {
+        self.active
+            .get(slug)
+            .or_else(|| self.documents.get(slug))
+            .map(Vec::as_slice)
+            .unwrap_or_default()
     }
 
     pub fn inventory(&self) -> &Inventory {
@@ -405,6 +416,30 @@ impl Snapshot {
             }
             parsed.push((path, doc));
         }
+        // Classify after decoding the manifest, independent of discovery
+        // order. Keep the local identity for collision checks and tracing.
+        let layout = corpospec_validate::schemas::InputLayout::for_company(&parsed, &dir);
+        if layout.allows_opaque_servers() {
+            parsed.retain(|(file, doc)| {
+                let relative = file
+                    .strip_prefix(&dir)
+                    .unwrap_or(file)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if !layout.is_local_server(&relative, doc) {
+                    return true;
+                }
+                unmapped += 1;
+                local_records.insert(relative, doc["id"].as_str().map(str::to_owned));
+                false
+            });
+            for source in &mut sources {
+                if local_records.contains_key(&source.file) {
+                    source.schema = None;
+                    source.status = "unmapped";
+                }
+            }
+        }
         let schemas = all_schemas();
         let invalid = invalid_records(&parsed, &schemas, &dir)
             .map_err(|_| anyhow::anyhow!("Cannot compile company schemas."))?
@@ -448,9 +483,22 @@ impl Snapshot {
             "Expected manifest.yaml in the selected company directory."
         );
         let mut roots = BTreeMap::new();
+        let mut active = BTreeMap::new();
         for root in published_roots() {
             let slug = root.slug;
             let docs = documents.get(slug).map(Vec::as_slice).unwrap_or_default();
+            let mut adjusted = None;
+            for (i, doc) in docs.iter().enumerate() {
+                let mut copy = doc.clone();
+                if corpospec_validate::omit_inactive_fields(&schemas[slug], &mut copy) {
+                    let rows = adjusted.get_or_insert_with(|| docs.to_vec());
+                    rows[i] = copy;
+                }
+            }
+            if let Some(rows) = adjusted {
+                active.insert(slug, rows);
+            }
+            let docs = active.get(slug).map(Vec::as_slice).unwrap_or(docs);
             let fields = extract_schema_paths(&schemas[slug])
                 .into_iter()
                 .filter(|field| field != "custom")
@@ -496,6 +544,7 @@ impl Snapshot {
                 roots,
             },
             documents,
+            active,
             ids,
         })
     }

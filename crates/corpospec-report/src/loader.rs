@@ -15,6 +15,10 @@ use corpospec_types::{
 
 use crate::error::{ReportError, ReportResult as Result};
 
+mod collections;
+use collections::Collections;
+mod projection;
+pub(crate) use projection::template_data;
 mod metric_report;
 pub(crate) use metric_report::metric_readings;
 mod operating;
@@ -85,6 +89,7 @@ pub fn load_company_data(corpospec_root: &Path) -> Result<CompanyData> {
         return bail(format!("directory not found: {}", corpospec_root.display()));
     }
 
+    let mut files = Collections::scan(corpospec_root)?;
     let manifest = load_manifest(corpospec_root)?;
     let mut entities = load_entities(corpospec_root)?;
     prioritize_primary_entity(&mut entities, &manifest);
@@ -100,10 +105,10 @@ pub fn load_company_data(corpospec_root: &Path) -> Result<CompanyData> {
     let brand = load_brand(corpospec_root)?;
     let legal = load_legal(corpospec_root)?;
     let integrations = load_integrations(corpospec_root)?;
-    let privacy = load_privacy(corpospec_root)?;
-    let operations = load_operations(corpospec_root)?;
-    let knowledge = load_knowledge(corpospec_root)?;
-    let sustainability = load_sustainability(corpospec_root)?;
+    let privacy = load_privacy(&mut files)?;
+    let operations = load_operations(&mut files)?;
+    let knowledge = load_knowledge(&mut files)?;
+    let sustainability = load_sustainability(&mut files)?;
 
     let jurisdiction = load_jurisdiction(corpospec_root)?;
 
@@ -193,6 +198,15 @@ fn load_equity(root: &Path) -> Result<EquityData> {
 // Keep duplicate keys and non-finite quantities out of numeric evidence.
 // Bound both the file and YAML expansion before converting to typed fields.
 fn load_evidence<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    let value = load_bounded(path, &mut corpospec_validate::yaml::Budget::default())?;
+    serde_json::from_value(value)
+        .map_err(|_| ReportError::msg(format!("invalid report evidence at {}", path.display())))
+}
+
+fn load_bounded(
+    path: &Path,
+    budget: &mut corpospec_validate::yaml::Budget,
+) -> Result<serde_json::Value> {
     use std::io::Read;
     const MAX_BYTES: u64 = 4 * 1024 * 1024;
     let invalid = || {
@@ -211,13 +225,11 @@ fn load_evidence<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(invalid());
     }
-    let value = corpospec_validate::yaml::Budget::default()
-        .parse(&bytes)
-        .map_err(|_| invalid())?;
+    let value = budget.parse(&bytes).map_err(|_| invalid())?;
     if !value.is_object() {
         return Err(invalid());
     }
-    serde_json::from_value(value).map_err(|_| invalid())
+    Ok(value)
 }
 
 fn load_financials(root: &Path) -> Result<FinancialsData> {
@@ -229,8 +241,8 @@ fn load_financials(root: &Path) -> Result<FinancialsData> {
     // Load model, actuals, and forecasts — all conform to financial-model schema
     for pattern in &[
         "financials/model.yaml",
-        "financials/actuals/*.yaml",
-        "financials/forecasts/*.yaml",
+        "financials/actuals/**/*.yaml",
+        "financials/forecasts/**/*.yaml",
     ] {
         for path in collect_yaml(&base, pattern)? {
             let model: FinancialModel = load_evidence(&path)?;
@@ -262,8 +274,8 @@ fn load_financials(root: &Path) -> Result<FinancialsData> {
 }
 
 fn load_people(root: &Path) -> Result<PeopleData> {
-    let team = load_yaml_collection(root, "people/team/*.yaml")?;
-    let roles = load_yaml_collection(root, "people/roles/*.yaml")?;
+    let team = load_yaml_collection(root, "people/team/**/*.yaml")?;
+    let roles = load_yaml_collection(root, "people/roles/**/*.yaml")?;
 
     let org_structure = collect_yaml(root, "people/org.yaml")?
         .first()
@@ -308,7 +320,7 @@ fn load_feature_matrix(root: &Path) -> Result<Option<FeatureMatrix>> {
 }
 
 fn load_product_features(root: &Path) -> Result<Vec<ProductFeature>> {
-    load_yaml_collection(root, "product/features/*.yaml")
+    load_yaml_collection(root, "product/features/**/*.yaml")
 }
 
 fn load_market(root: &Path) -> Result<MarketData> {
@@ -322,7 +334,7 @@ fn load_market(root: &Path) -> Result<MarketData> {
 
     // Campaigns
     let mut campaigns = Vec::new();
-    for path in collect_yaml(root, "market/campaigns/*.yaml")? {
+    for path in collect_yaml(root, "market/campaigns/**/*.yaml")? {
         if let Ok(val) = load_yaml::<market::Campaign>(&path) {
             campaigns.push(val);
         }
@@ -335,7 +347,7 @@ fn load_market(root: &Path) -> Result<MarketData> {
 
     // ICPs
     let mut icps = Vec::new();
-    for path in collect_yaml(root, "market/icp/*.yaml")? {
+    for path in collect_yaml(root, "market/icp/**/*.yaml")? {
         if let Ok(val) = load_yaml::<market::Icp>(&path) {
             icps.push(val);
         }
@@ -343,7 +355,7 @@ fn load_market(root: &Path) -> Result<MarketData> {
 
     // Competitors
     let mut competitors = Vec::new();
-    for path in collect_yaml(root, "market/competitors/*.yaml")? {
+    for path in collect_yaml(root, "market/competitors/**/*.yaml")? {
         if let Ok(val) = load_yaml::<market::Competitor>(&path) {
             competitors.push(val);
         }
@@ -351,7 +363,7 @@ fn load_market(root: &Path) -> Result<MarketData> {
 
     // Monetizations
     let mut monetizations = Vec::new();
-    for path in collect_yaml(root, "market/monetization/*.yaml")? {
+    for path in collect_yaml(root, "market/monetization/**/*.yaml")? {
         if let Ok(val) = load_yaml::<market::Monetization>(&path) {
             monetizations.push(val);
         }
@@ -374,13 +386,13 @@ fn load_metrics(root: &Path) -> Result<Vec<metrics::MetricDefinition>> {
 
 fn load_governance(root: &Path) -> Result<GovernanceData> {
     let decisions = load_bdrs(root)?;
-    let okrs = load_yaml_collection(root, "governance/strategy/okrs/*.yaml")?;
+    let okrs = load_yaml_collection(root, "governance/strategy/okrs/**/*.yaml")?;
 
     let board = collect_yaml(root, "governance/board/members.yaml")?
         .first()
         .and_then(|p| load_yaml(p).ok());
 
-    let resolutions = load_yaml_collection(root, "governance/resolutions/*.yaml")?;
+    let resolutions = load_yaml_collection(root, "governance/resolutions/**/*.yaml")?;
 
     let risk_register = collect_yaml(root, "governance/risk/*.yaml")?
         .first()
@@ -396,7 +408,7 @@ fn load_governance(root: &Path) -> Result<GovernanceData> {
 }
 
 fn load_bdrs(root: &Path) -> Result<Vec<governance::BdrRecord>> {
-    let files = collect_yaml(root, "governance/decisions/*.md")?;
+    let files = collect_yaml(root, "governance/decisions/**/*.md")?;
     let mut records = Vec::new();
     for path in files {
         let content = match std::fs::read_to_string(&path) {
@@ -467,8 +479,8 @@ fn load_brand(root: &Path) -> Result<BrandData> {
 fn load_legal(root: &Path) -> Result<LegalData> {
     let contracts = load_yaml_collection(root, "legal/contracts/**/*.yaml")?;
     let controls = load_yaml_collection(root, "legal/controls/*.yaml")?;
-    let policies = load_yaml_collection(root, "legal/policies/*.yaml")?;
-    let action_items = load_yaml_collection(root, "legal/action-items/*.yaml")?;
+    let policies = load_yaml_collection(root, "legal/policies/**/*.yaml")?;
+    let action_items = load_yaml_collection(root, "legal/action-items/**/*.yaml")?;
 
     Ok(LegalData {
         contracts,
@@ -479,65 +491,51 @@ fn load_legal(root: &Path) -> Result<LegalData> {
 }
 
 fn load_integrations(root: &Path) -> Result<Vec<integration::Integration>> {
-    let mut sources = load_yaml_collection(root, "integrations/sources/*.yaml")?;
+    let mut sources = load_yaml_collection(root, "integrations/sources/**/*.yaml")?;
     let destinations = load_yaml_collection(root, "integrations/destinations/*.yaml")?;
     sources.extend(destinations);
     Ok(sources)
 }
 
-/// Follow the same public collection aliases as the validator. A glossary,
-/// for example, is not implicitly a knowledge artefact.
-fn registered<T: serde::de::DeserializeOwned>(root: &Path, slug: &str) -> Result<Vec<T>> {
-    let spec = corpospec_types::root_by_slug(slug)
-        .ok_or_else(|| ReportError::msg(format!("unknown report collection {slug}")))?;
-    let mut records = Vec::new();
-    for path in spec.paths {
-        if let corpospec_types::RootPath::Collection(prefix) = path {
-            records.extend(load_yaml_collection::<T>(root, &format!("{prefix}*.yaml"))?);
-        }
-    }
-    Ok(records)
-}
-
-fn load_privacy(root: &Path) -> Result<PrivacyData> {
+fn load_privacy(files: &mut Collections) -> Result<PrivacyData> {
     Ok(PrivacyData {
-        processing_records: registered(root, "gdpr-processing-record")?,
-        dpias: registered(root, "gdpr-dpia")?,
-        subject_requests: registered(root, "gdpr-subject-request")?,
-        consents: registered(root, "consent-record")?,
-        dpas: registered(root, "dpa")?,
-        subprocessors: registered(root, "subprocessor")?,
-        retention_schedules: registered(root, "retention-schedule")?,
+        processing_records: files.registered("gdpr-processing-record")?,
+        dpias: files.registered("gdpr-dpia")?,
+        subject_requests: files.registered("gdpr-subject-request")?,
+        consents: files.registered("consent-record")?,
+        dpas: files.registered("dpa")?,
+        subprocessors: files.registered("subprocessor")?,
+        retention_schedules: files.registered("retention-schedule")?,
     })
 }
 
-fn load_operations(root: &Path) -> Result<OperationsData> {
+fn load_operations(files: &mut Collections) -> Result<OperationsData> {
     Ok(OperationsData {
-        services: registered(root, "service-catalog-entry")?,
-        slas: registered(root, "service-level-agreement")?,
-        sops: registered(root, "sop")?,
-        runbooks: registered(root, "runbook")?,
-        processes: registered(root, "process-map")?,
-        incidents: registered(root, "incident")?,
-        change_requests: registered(root, "change-request")?,
-        releases: registered(root, "release-record")?,
-        api_endpoints: registered(root, "api-endpoint")?,
-        feature_flags: registered(root, "feature-flag")?,
+        services: files.registered("service-catalog-entry")?,
+        slas: files.registered("service-level-agreement")?,
+        sops: files.registered("sop")?,
+        runbooks: files.registered("runbook")?,
+        processes: files.registered("process-map")?,
+        incidents: files.registered("incident")?,
+        change_requests: files.registered("change-request")?,
+        releases: files.registered("release-record")?,
+        api_endpoints: files.registered("api-endpoint")?,
+        feature_flags: files.registered("feature-flag")?,
     })
 }
 
-fn load_knowledge(root: &Path) -> Result<KnowledgeData> {
+fn load_knowledge(files: &mut Collections) -> Result<KnowledgeData> {
     Ok(KnowledgeData {
-        artefacts: registered(root, "knowledge-artefact")?,
-        meetings: registered(root, "meeting-record")?,
+        artefacts: files.registered("knowledge-artefact")?,
+        meetings: files.registered("meeting-record")?,
     })
 }
 
-fn load_sustainability(root: &Path) -> Result<SustainabilityData> {
+fn load_sustainability(files: &mut Collections) -> Result<SustainabilityData> {
     Ok(SustainabilityData {
-        emissions_inventories: registered(root, "emissions-inventory")?,
-        disclosures: registered(root, "sustainability-disclosure")?,
-        supply_chain_due_diligence: registered(root, "supply-chain-due-diligence")?,
+        emissions_inventories: files.registered("emissions-inventory")?,
+        disclosures: files.registered("sustainability-disclosure")?,
+        supply_chain_due_diligence: files.registered("supply-chain-due-diligence")?,
     })
 }
 
@@ -709,7 +707,8 @@ pub(crate) fn postings(
         return Ok(result);
     }
     let window = period.map(period_to_date_range).transpose()?;
-    for path in collect_yaml(root, "financials/subledger/bank-transactions/*.yaml")? {
+    let base = std::path::absolute(root)?;
+    for path in collect_yaml(&base, "financials/subledger/bank-transactions/**/*.yaml")? {
         let row: BankTransaction = load_evidence(&path)?;
         let day = date(&row.value_date.0)?;
         if window.is_some_and(|(lo, hi)| !(lo..=hi).contains(&day)) {
@@ -721,10 +720,10 @@ pub(crate) fn postings(
             continue;
         }
         let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default();
-        if row.id.0 != format!("financials/subledger/bank-transactions/{stem}")
+            .strip_prefix(&base)
+            .map_err(|_| ReportError::msg("unexpected bank transaction path"))?
+            .with_extension("");
+        if stem.to_str().map(|p| p.replace('\\', "/")).as_deref() != Some(&row.id.0)
             || !row.amount.is_finite()
         {
             return bail(format!("invalid bank transaction in {}", path.display()));

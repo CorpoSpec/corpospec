@@ -1,0 +1,995 @@
+# Schema, treatment and canonical paths. Choices list the only allowed labels.
+# custom.* withholds all typed extensions in this root. Never list company-specific keys here.
+ab-experiment	choices	status	analysed,archived,concluded,decided,designed,pre_registered,running,stopped_early
+ab-experiment	choices	metrics.direction	decrease,increase,track
+ab-experiment	choices	decision	inconclusive,negative_ship_control,pending,ship_control,ship_treatment
+ab-experiment	days	end_date start_date
+ab-experiment	flags	metrics.guardrail metrics.primary
+ab-experiment	presence	alpha analysis_plan decision_ref entity feature_flag_ref hypothesis id metrics.key metrics.p_value name observed_sample_size_per_variant power target_sample_size_per_variant variants.description variants.key
+ab-experiment	range	metrics.ci_lower_pct metrics.ci_upper_pct metrics.minimum_detectable_effect_pct metrics.observed_lift_pct variants.allocation_pct
+ab-experiment	withhold	owner
+access-review	withhold	cadence completed_at control_basis decisions.decision decisions.effective_at decisions.justification decisions.person decisions.role due_date entity evidence_ref grants_reviewed id period_end period_start reviewer second_reviewer status system
+accounting-period	choices	kind	half_year,month,quarter,year
+accounting-period	choices	status	hard_close,open,reopened,soft_close
+accounting-period	days	closed_at end next_close_target start
+accounting-period	presence	adjusting_entries closed_by entity fiscal_year id note parent_period reopened_reason
+accrual-schedule	choices	kind	accrued_expense,accrued_revenue,deferred_revenue,prepaid_expense
+accrual-schedule	choices	status	active,partially_released,released,reversed
+accrual-schedule	choices	recognition_pattern	milestone,percent_complete,straight_line,usage_based
+accrual-schedule	days	end start
+accrual-schedule	presence	counterparty current_balance entity id note release_periods.amount release_periods.gl_entry release_periods.period source_document total_amount.amount total_amount.currency
+agreement-obligation	choices	status	open,satisfied,waived
+agreement-obligation	days	closed_on due_on effective_from
+agreement-obligation	presence	agreement entity id requirement spending_limit spending_limit.currency spending_limit.minor spending_limit.scale
+agreement-obligation	withhold	evidence owner
+api-endpoint	choices	method	DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT
+api-endpoint	choices	status	alpha,beta,deprecated,removed,stable,sunset
+api-endpoint	choices	auth_required	api_key,cookie,jwt,mtls,none,o_auth2_bearer,signed_hmac,webauthn
+api-endpoint	choices	audience	first_party,internal,partner,public
+api-endpoint	choices	kind	graphql,grpc,mcp,rest,sse,web_socket,webhook
+api-endpoint	days	deprecated_on sunset_on
+api-endpoint	presence	api_version docs_ref id operation_id path rate_limit_rpm replaced_by required_scopes schema_ref service
+api-endpoint	range	p99_latency_target_ms
+api-endpoint	withhold	owner pii_class
+approval-decision	choices	outcome	approved,rejected
+approval-decision	days	decided_on
+approval-decision	presence	amount.currency amount.minor amount.scale decided_by delegation entity id requested_by subject
+asset-inventory	choices	lifecycle	active,decommissioning,disposed,provisioning,retired
+asset-inventory	choices	kind	api_surface,cloud_resource,code_repository,container,credential,data,document,endpoint,facility,intellectual_property,model,network_device,person,process,system,vendor
+asset-inventory	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+asset-inventory	choices	disposal_method	crypto_erase,none,physical_destruction,recycle,return_to_vendor,secure_wipe
+asset-inventory	choices	criticality	high,low,material,mission_critical
+asset-inventory	days	last_reviewed next_review_due provisioned_on retired_on
+asset-inventory	presence	canonical_ref custodian description entity id location name regulatory_implications retention_policy
+asset-inventory	withhold	owner pii_class
+audience-snapshot	choices	traffic_source_breakdown.traffic_source	advertising,annotation,campaign,end_screen,external,hash_tags,live_redirect,no_link_embedded,no_link_other,notification,platform_channel_page,platform_other,platform_playlist_page,platform_search,playlist,promoted,related_video,shorts,sound_page,subscriber
+audience-snapshot	choices	age_gender_breakdown.age_group	age13_17,age18_24,age25_34,age35_44,age45_54,age55_64,age65_plus
+audience-snapshot	choices	provenance.data_class	aggregate,metadata,personal_data,pseudonymous
+audience-snapshot	choices	operating_system_breakdown.operating_system	android,chrome_cast,firefox,ios,linux,macintosh,other,play_station,windows,xbox
+audience-snapshot	choices	provenance.retention_tier	auth_lifetime,creator_authored,metadata_indefinite,thirty_day_aggregate_with_lineage,thirty_day_strict
+audience-snapshot	choices	device_breakdown.device_type	automotive,desktop,game_console,mobile,tablet,tv,unknown_platform,wearable
+audience-snapshot	choices	playback_location_breakdown.playback_location	browse,channel,embedded,external_app,mobile,platform_other,search,watch
+audience-snapshot	choices	provenance.source_attribution	creator_authored,platform_analytics_api,platform_data_api,platform_monetary_api
+audience-snapshot	choices	age_gender_breakdown.gender	female,male,user_specified
+audience-snapshot	choices	live_on_demand_breakdown.live_or_on_demand	live,on_demand
+audience-snapshot	choices	content_type_breakdown.creator_content_type	live_stream,shorts,story,unspecified,video_on_demand
+audience-snapshot	choices	subscribed_status_breakdown.subscribed_status	subscribed,unsubscribed
+audience-snapshot	days	date
+audience-snapshot	presence	age_gender_breakdown.viewer_percentage average_view_percentage channel comments content_type_breakdown.estimated_minutes_watched country_breakdown.country country_breakdown.estimated_minutes_watched device_breakdown.estimated_minutes_watched dislikes engaged_views estimated_minutes_watched id live_on_demand_breakdown.estimated_minutes_watched premium_subscriber_stats premium_subscriber_stats.estimated_minutes_watched provenance.synced_at shares subscribers_gained subscribers_lost thumbnail_impressions thumbnail_impressions_ctr videos_added_to_playlists videos_removed_from_playlists
+audience-snapshot	range	average_view_duration_seconds content_type_breakdown.views country_breakdown.views device_breakdown.views likes live_on_demand_breakdown.views operating_system_breakdown.views playback_location_breakdown.views premium_subscriber_stats.views subscribed_status_breakdown.views traffic_source_breakdown.views views
+audit-evidence	choices	review_status	auditor_accepted,auditor_follow_up,internally_reviewed,pending,rejected
+audit-evidence	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+audit-evidence	choices	kind	config_snapshot,interview,log_export,monitoring_export,policy_document,risk_assessment,screenshot,signed_acknowledgement,test_sample,vendor_attestation,walkthrough
+audit-evidence	choices	audit_kind	gdpr,hipaa,internal_audit,iso22301,iso27001_certification,iso27001_surveillance,iso27701,pci_dss,soc1_type2,soc2_type1,soc2_type2
+audit-evidence	days	collected_on reviewed_on valid_from valid_to
+audit-evidence	presence	artefact_ref audit_id collected_by control entity id reviewed_by reviewer_notes
+bank-account	choices	accounts.status	active,dissolved,inactive,planned,pre-incorporation
+bank-account	choices	accounts.type	escrow,investment,operating,savings,tax-reserve
+bank-account	days	accounts.closed accounts.opened
+bank-account	presence	accounts.bank accounts.currency accounts.iban_last4 accounts.key accounts.name entity id
+bank-transaction	choices	import_source	bank_api,csv,ebics,finapi,gocardless,hbci,manual,stripe
+bank-transaction	choices	reconciliation_status	disputed,partially_reconciled,reconciled,unreconciled
+bank-transaction	days	booking_date value_date
+bank-transaction	presence	amount bank_account bank_statement_id counterparty currency description id reconciled_to reference
+bank-transaction	withhold	account_key
+bdr	choices	status	accepted,deprecated,draft,proposed,rejected,superseded
+bdr	choices	pillars	brand,creator,entity,financials,governance,integrations,knowledge,legal,market,metrics,operations,people,privacy,product,sustainability
+bdr	choices	risk_level	critical,high,low,medium
+bdr	days	date last_updated review_date
+bdr	flags	financial_impact.recurring
+bdr	presence	consulted decision_makers financial_impact financial_impact.currency financial_impact.estimated_cost id informed related supersedes title
+benefit-plan	choices	category	asset_building,child_care,cobra,commuter,dental,disability_insurance,education_stipend,equity,fsa,health,home_office,hsa,life_insurance,meal,other,pension,phone,stock_purchase_plan,vision,wellness
+benefit-plan	choices	bav_channel	direktversicherung,direktzusage,pensionsfonds,pensionskasse,unterstuetzungskasse
+benefit-plan	choices	funding	employee_paid,employer_paid,salary_sacrifice,shared
+benefit-plan	days	effective_from effective_to
+benefit-plan	presence	bdr_reference carrier employer_cap_per_period entity id jurisdiction name period_currency plan_document statutory_basis
+benefit-plan	range	employer_share_pct waiting_period_months
+board	choices	members.role	advisor,ceo,cfo,chair,cto,director,independent,independent-director,member,observer,other,secretary,sole-director,vice-chair
+board	choices	members.committees	audit,compensation,governance,investment,nominating,other,risk,technology
+board	days	as_of members.appointed members.term_end_date
+board	presence	entity id members.person members.term name
+board-committee	choices	status	active,dissolved,forming,paused
+board-committee	choices	members.role	advisor,chair,member,observer,secretary
+board-committee	choices	kind	audit,compensation,disclosure,esg,investment,nominating_governance,people,risk_and_compliance,special,technology
+board-committee	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+board-committee	days	charter_next_review charter_ratified_on members.departed_on members.joined_on next_meeting_date
+board-committee	flags	members.independent
+board-committee	presence	bdr_refs chair charter_ref entity id meeting_cadence members.person name quorum recent_meetings
+board-committee	withhold	approved_by
+brand-architecture	choices	model	branded-house,endorsed,house-of-brands,hybrid,monolithic
+brand-architecture	choices	sub_brands.relationship_type	endorsed,feature,independent,primary
+brand-architecture	days	version_history.date
+brand-architecture	presence	co_branding co_branding.approved_arrangements co_branding.max_size_ratio co_branding.min_clear_space_px co_branding.prohibited_contexts co_branding.separator_style governance governance.approval_process governance.review_required_for id master_brand naming_convention naming_convention.examples naming_convention.max_characters naming_convention.pattern naming_convention.prohibited_patterns sub_brands.description sub_brands.name sub_brands.product_ref sub_brands.visual_independence_level version_history.changes version_history.rationale version_history.version
+brand-architecture	withhold	governance.owner version_history.approved_by
+brand-asset-catalog	choices	assets.kind.kind	adaptive-icon,font,iconography,logo,marketing-background,other,photography,splash-image,wordmark
+brand-asset-catalog	presence	assets.file_ref assets.kind.name assets.notes assets.role assets.slug assets.used_in id
+brand-colors	choices	data_visualization.palette_type	categorical,diverging,sequential
+brand-colors	choices	ui_tokens.mode	dark,high-contrast,light
+brand-colors	choices	dark_mode.image_treatment	dim-overlay,luminosity-adjusted,none
+brand-colors	choices	accessibility.standard	wcag21-aa,wcag21-aaa,wcag30
+brand-colors	flags	dark_mode.auto_follow_os dark_mode.user_override data_visualization.colorblind_safe
+brand-colors	presence	accessibility accessibility.pairs.background accessibility.pairs.contrast_ratio accessibility.pairs.documented_exception accessibility.pairs.foreground dark_mode data_visualization.colors id neutral_palette.hex neutral_palette.name neutral_palette.pantone primary_palette.hex primary_palette.name primary_palette.pantone secondary_palette.hex secondary_palette.name secondary_palette.pantone semantic_palette.hex semantic_palette.name semantic_palette.pantone semantic_tokens semantic_tokens.error.dark_hex semantic_tokens.error.default_hex semantic_tokens.error.light_hex semantic_tokens.error.on_color_hex semantic_tokens.info.dark_hex semantic_tokens.info.default_hex semantic_tokens.info.light_hex semantic_tokens.info.on_color_hex semantic_tokens.success.dark_hex semantic_tokens.success.default_hex semantic_tokens.success.light_hex semantic_tokens.success.on_color_hex semantic_tokens.warning.dark_hex semantic_tokens.warning.default_hex semantic_tokens.warning.light_hex semantic_tokens.warning.on_color_hex ui_tokens.background_primary ui_tokens.background_secondary ui_tokens.border_default ui_tokens.border_focused ui_tokens.interactive_default ui_tokens.interactive_disabled ui_tokens.interactive_hover ui_tokens.interactive_pressed ui_tokens.surface_elevated ui_tokens.text_disabled ui_tokens.text_primary ui_tokens.text_secondary
+brand-foundation	choices	personality.archetype	caregiver,creator,everyman,explorer,hero,innocent,jester,lover,magician,outlaw,ruler,sage
+brand-foundation	presence	colors_ref iconography_ref id logo_ref name narrative narrative.analogy narrative.conflict narrative.hero narrative.origin narrative.solution narrative.villain personality.spectrum_axes.left_pole personality.spectrum_axes.name personality.spectrum_axes.position personality.spectrum_axes.right_pole personality.traits.intensity personality.traits.name positioning.frame_of_reference positioning.institutional_framing positioning.point_of_difference positioning.reason_to_believe positioning.target_audience promise purpose related_decisions secondary_taglines typography_ref values.anti_pattern values.behavioral_definition values.description values.name values.priority_rank voice_ref
+brand-iconography	choices	variants.weight	bold,duotone,filled,regular,thin
+brand-iconography	choices	variants.style	filled,outlined,rounded,sharp,two-tone
+brand-iconography	presence	anti_patterns color_usage grid.base_size_px grid.keyline_shapes grid.padding_px id name source_files variants.corner_radius_px variants.name variants.slug variants.stroke_width_px variants.use_cases
+brand-logo	choices	color_expressions.background_type	black,brand-color,dark,transparent,white
+brand-logo	choices	primary.composition	full,horizontal,stacked,symbol-only,wordmark-only
+brand-logo	choices	variants.composition	full,horizontal,stacked,symbol-only,wordmark-only
+brand-logo	flags	animation.loop_animation
+brand-logo	presence	animation animation.file_refs clear_space clear_space.formula clear_space.minimum_mm clear_space.minimum_px clear_space.reference_element color_expressions.foreground_colors color_expressions.id favicon favicon.background_color favicon.sizes.file_ref favicon.sizes.platform favicon.sizes.px id primary.file_refs primary.minimum_size_mm primary.minimum_size_px sizing_tiers.max_px sizing_tiers.min_px sizing_tiers.name sizing_tiers.required_variant usage_rules usage_rules.approved_background_contrast_minimum usage_rules.prohibited variants.contexts_approved variants.contexts_prohibited variants.file_refs variants.id variants.name variants.use_case
+brand-logo	range	animation.entry_duration_ms animation.exit_duration_ms animation.hold_duration_ms
+brand-photography	choices	style	cinematic,conceptual,documentary,editorial,mixed,product
+brand-photography	presence	color_treatment composition_rules.rationale composition_rules.rule id name prohibited sample_assets subject_matter
+brand-portfolio	choices	status	active,concept,dormant,retired
+brand-portfolio	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+brand-portfolio	choices	architecture_role	co_branded,endorsed,master,sub,trade_name,white_label
+brand-portfolio	days	activated retired
+brand-portfolio	presence	applies_to_entities applies_to_markets applies_to_products foundation_ref id name note owning_entity_id parent_brand_id trademark_refs voice_ref wikidata_qid
+brand-typography	choices	families.source	adobe-fonts,custom,google-fonts,self-hosted,system
+brand-typography	choices	families.license	apache2,commercial,ofl,proprietary
+brand-typography	choices	families.roles	body,display,hand,mono,ui
+brand-typography	choices	type_scale.transform	capitalize,lowercase,none,uppercase
+brand-typography	choices	typographic_rules.alignment	center,justify,left,right
+brand-typography	choices	numeric_typography.figure_style	lining,oldstyle
+brand-typography	choices	numeric_typography.figure_alignment	proportional,tabular
+brand-typography	flags	families.variable_font script_coverage.rtl typographic_rules.hyphenation
+brand-typography	presence	families.fallback_stack families.file_refs families.name id numeric_typography script_coverage.fallback script_coverage.script script_coverage.typeface type_scale.letter_spacing_em type_scale.line_height type_scale.name type_scale.size_px type_scale.size_rem type_scale.weight typographic_rules typographic_rules.capitalization_rules typographic_rules.max_line_length_ch weight_rules.approved_contexts weight_rules.prohibited_contexts weight_rules.weight_name weight_rules.weight_value
+brand-use	days	approved_on valid_from valid_until withdrawn_on
+brand-use	presence	asset brand campaign catalog entity id medium purpose revision rights_record territories
+brand-use	withhold	approved_by evidence
+brand-voice	choices	localization.strategy	both,transcreate,translate
+brand-voice	choices	writing_principles.humor_level	none,overt,subtle
+brand-voice	choices	localization.brand_terms_handling	retain-english,translate,transliterate
+brand-voice	flags	writing_principles.active_voice_required writing_principles.contractions_allowed
+brand-voice	presence	dimensions.definition dimensions.does_not_sound_like dimensions.name dimensions.sounds_like id localization localization.markets_with_custom_tone style_guide style_guide.currency_format style_guide.date_format style_guide.number_format style_guide.primary_guide terminology.definition terminology.preferred terminology.prohibited terminology.usage_context tone_matrix.examples tone_matrix.situation tone_matrix.tone_adjustments ui_copy_guidelines ui_copy_guidelines.button_labels ui_copy_guidelines.empty_states ui_copy_guidelines.error_messages ui_copy_guidelines.tooltips writing_principles writing_principles.max_paragraph_sentences writing_principles.max_sentence_words writing_principles.target_reading_level
+business-continuity-plan	choices	status	approved,draft,in_revision,retired
+business-continuity-plan	choices	criticality	critical,low,material,mission_critical
+business-continuity-plan	choices	tests.kind	full_failover,simulation,tabletop
+business-continuity-plan	days	effective_from next_review_due tests.conducted_on
+business-continuity-plan	flags	dependencies.backup_available tests.objectives_met
+business-continuity-plan	presence	business_process control_basis crisis_team dependencies.backup_arrangement dependencies.kind dependencies.ref_path entity id mbco runbook_ref tests.conducted_by tests.findings tests.report_ref
+business-continuity-plan	range	mtpd_hours rto_hours
+business-continuity-plan	withhold	owner
+campaign	choices	type	acquisition,brand-building,engagement,product,retention
+campaign	choices	status	active,cancelled,completed,paused,planned
+campaign	choices	eligibility.admission	application,invite-only,open,selective,vouching
+campaign	days	end_date start_date
+campaign	presence	budget budget.cost_per_acquisition budget.currency budget.description budget.monthly budget.total delivery_mechanism description eligibility eligibility.criteria id name objective related_decisions
+campaign	range	duration_months eligibility.capacity
+campaign	withhold	custom.*
+cap-table	days	as_of generated_at
+cap-table	presence	classes.authorized classes.issued_basic classes.issued_fd classes.percent_basic classes.percent_fd classes.stock_class content_hash convertibles_outstanding.accrued_interest.amount convertibles_outstanding.accrued_interest.currency convertibles_outstanding.instrument convertibles_outstanding.principal_outstanding.amount convertibles_outstanding.principal_outstanding.currency convertibles_outstanding.projected_shares_on_conversion entity id note option_pool_unallocated_shares stakeholder_positions.pct_basic stakeholder_positions.pct_fd stakeholder_positions.shares_basic stakeholder_positions.shares_fd stakeholder_positions.stakeholder stakeholder_positions.stock_class total_basic total_fd triggering_event
+cap-table	range	option_pool_unallocated_pct
+career-ladder	choices	levels.required_skills.minimum	advanced_beginner,competent,expert,novice,proficient
+career-ladder	days	effective_from effective_to
+career-ladder	presence	entity id levels.comp_band_ref levels.ordinal levels.required_skills.skill levels.scope levels.title levels.typical_yir name skill_family_ref
+cash-account	days	closed opened
+cash-account	presence	currency entity id name registry scale
+cash-account	withhold	account_key
+cash-forecast	choices	horizon	annual,monthly,quarterly,thirteen_week
+cash-forecast	choices	periods.inflows.category	asset_sale,custom,customer_collections,debt_drawdown,dividend_paid,fx_revaluation,grant_receipt,insurance_premium,intercompany_transfer,interest_income,investor_proceeds,loan_repayment,marketing,payroll,professional_services_fees,rent,saas_subscription,share_repurchase,tax_payment,travel,vendor_payment
+cash-forecast	choices	periods.outflows.category	asset_sale,custom,customer_collections,debt_drawdown,dividend_paid,fx_revaluation,grant_receipt,insurance_premium,intercompany_transfer,interest_income,investor_proceeds,loan_repayment,marketing,payroll,professional_services_fees,rent,saas_subscription,share_repurchase,tax_payment,travel,vendor_payment
+cash-forecast	choices	granularity	daily,monthly,weekly
+cash-forecast	choices	periods.inflows.confidence	high,low,medium
+cash-forecast	choices	periods.outflows.confidence	high,low,medium
+cash-forecast	days	as_of minimum_cash_breach_date periods.date
+cash-forecast	presence	assumptions.description assumptions.name assumptions.source_ref assumptions.value confidence_interval content_hash currency entity id periods.closing_cash periods.inflows.amount periods.inflows.custom_label periods.inflows.driver_ref periods.opening_cash periods.outflows.amount periods.outflows.custom_label periods.outflows.driver_ref periods.restricted_carve_outs scenarios.drivers scenarios.name scenarios.probability source_position_ref superseded_by
+cash-forecast	range	confidence_interval.high_pct confidence_interval.low_pct runway_months
+cash-position	choices	balances.classification	collateral,escrow,investment,operating,restricted,tax_reserve
+cash-position	days	as_of as_of_instant generated_at
+cash-position	presence	balances.account_ref balances.fx_rate balances.fx_rate_source balances.ledger_balance balances.ledger_currency balances.reporting_balance balances.reporting_currency content_hash entity id journal_entries liquidity_ratios liquidity_ratios.cash_ratio liquidity_ratios.current_ratio liquidity_ratios.quick_ratio minimum_cash_policy_floor minimum_cash_policy_floor.amount minimum_cash_policy_floor.currency note reporting_currency restricted_cash_total restricted_cash_total.amount restricted_cash_total.currency runway_months_at_position total_by_currency.amount total_by_currency.currency total_reporting_currency.amount total_reporting_currency.currency trial_balance
+cash-position	withhold	balances.account_key
+change-request	choices	category	access,code_deployment,configuration,documentation,infrastructure,process,schema_migration,security_policy,vendor
+change-request	choices	status	approved,completed,draft,implemented,implementing,rejected,rolled_back,submitted,verified
+change-request	choices	risk	critical,high,low,medium
+change-request	choices	class	emergency,major,normal,standard
+change-request	days	created_at implemented_at scheduled_for verified_at
+change-request	presence	affected_systems bdr_ref description entity id impact_assessment implementer justification pir_ref requestor rollback_plan title triggering_incident
+change-request	withhold	approvals.approved approvals.approver approvals.decision_at approvals.note approvals.role
+channel	choices	provenance.data_class	aggregate,metadata,personal_data,pseudonymous
+channel	choices	provenance.retention_tier	auth_lifetime,creator_authored,metadata_indefinite,thirty_day_aggregate_with_lineage,thirty_day_strict
+channel	choices	provenance.source_attribution	creator_authored,platform_analytics_api,platform_data_api,platform_monetary_api
+channel	choices	privacy_status	private,public,unlisted
+channel	choices	platform	youtube
+channel	days	first_synced_at
+channel	flags	made_for_kids statistics.subscriber_count_hidden
+channel	presence	country custom_url default_language description entity_id id keywords platform_channel_id platform_uploads_id provenance.synced_at published_at statistics.video_count_public statistics.view_count_lifetime thumbnail_default_url thumbnail_high_url thumbnail_medium_url title topic_categories unsubscribed_trailer_video_id
+channel	range	statistics.subscriber_count
+coa	choices	accounts.status	active,archived
+coa	choices	accounts.currency_scope	any,functional_only
+coa	choices	accounts.account_type	asset,contra_asset,contra_equity,contra_expense,contra_income,contra_liability,equity,expense,income,liability,memo
+coa	choices	accounts.cash_classification	collateral,escrow,investment,operating,restricted,tax_reserve
+coa	choices	accounts.normal_balance	credit,debit
+coa	choices	basis	custom,frs102,hgb_pkg,ifrs,skr03,skr04,swiss_gaap_fer,us_gaap
+coa	days	accounts.closed accounts.opened effective_from effective_to
+coa	presence	accounts.code accounts.datev_skr_code accounts.ifrs_taxonomy_ref accounts.name accounts.note accounts.parent accounts.xbrl_concept currency entity id version
+cohort	days	period
+cohort	presence	id name product retention.period_offset retention.retained retention.retention_rate retention_decimals size
+company-model	choices	pillars.pillar	brand,creator,entity,financials,governance,integrations,knowledge,legal,market,metrics,operations,people,privacy,product,sustainability
+company-model	choices	pillars.mode	maintained,not_applicable,outsourced,planned
+company-model	days	as_of
+company-model	presence	id pillars.provider pillars.rationale pillars.requirements.entity pillars.requirements.fields pillars.requirements.minimum pillars.requirements.schema
+company-model	withhold	pillars.owner
+compensation-history	withhold	entity events.approver events.component events.currency events.decision_ref events.effective_date events.new_value events.notes events.prior_value events.reason id person pii_class retention_until
+competitor	choices	relationship	category,cautionary-reference,direct-competitor,integration-partner,reference-company
+competitor	choices	threat_level	existential,high,low,medium,none
+competitor	days	as_of
+competitor	flags	category_representative product.open_source product.open_standard traction.discord
+competitor	presence	acquirer category competitive_advantages core_features description founded funding funding.arr funding.arr_source funding.currency funding.funding_source funding.last_round funding.last_round.amount funding.last_round.date funding.last_round.source funding.last_round.type funding.notable_investors funding.notes funding.stage funding.total_raised funding.valuation funding.valuation_source github headquarters id integration_opportunity layer name notes planned_features pricing pricing.includes pricing.model pricing.planned_tier pricing.planned_tier.currency pricing.planned_tier.name pricing.planned_tier.notes pricing.planned_tier.period pricing.planned_tier.price pricing.revenue_share pricing.revenue_share_notes pricing.tiers.currency pricing.tiers.name pricing.tiers.notes pricing.tiers.period pricing.tiers.price product product.ai_features product.architecture product.distribution product.feature_ratings product.features product.launch_date product.license product.model product.stage shutdown_date sources status strategic_relevance strengths target_market target_market.company_size target_market.focus target_market.geography target_market.segment target_market.use_case team_notes team_size technology traction traction.active_ad_campaigns traction.arr traction.arr_date traction.arr_growth traction.cash_flows_through_platform traction.combined_ad_spend_daily traction.companies_on_platform traction.github_forks traction.github_stars traction.largest_customer_mrr traction.npm_version traction.stars_timeframe traction.website_traffic_source traction.website_visits_date weaknesses website why_we_win
+competitor	range	traction.website_monthly_visits
+competitor	withhold	custom.* legal_name
+compliance-obligation	choices	regime	ai_act,csrd,de_transparency,dsa,gdpr,go_bd_retention,hipaa,internal,iso27001,nis2,other,pay_transparency,pci_dss,soc2,supply_chain,uk_modern_slavery,us_ca_ccpa,us_cta,whistleblower
+compliance-obligation	choices	cadence	annual,biennial,continuous,event_triggered,monthly,one_off,quarterly,semi_annual,triennial
+compliance-obligation	choices	status	due_soon,in_remediation,not_applicable,overdue,satisfied
+compliance-obligation	days	last_satisfied_on next_due
+compliance-obligation	presence	bdr_ref citation control_refs description entity evidence_refs id jurisdiction penalty_exposure procedure_refs schedule_anchor title
+compliance-obligation	withhold	owner
+consent-record	withhold	bundled_with_contract channel controller evidence_ref expires_at granted_at id pii_class privacy_notice_version purpose purpose_text retention_until silent_or_pre_ticked state subject_pseudonym subject_ref withdrawn_at
+consolidation	choices	reporting_framework	dutch_gaap,frs102,hgb,ifrs,jp_gaap,lux_gaap,swiss_gaap_fer,us_gaap
+consolidation	choices	members.method	equity,fair_value,full,not_consolidated,proportional
+consolidation	choices	exemption_basis	hgb_eu_shield,hgb_size_test,hgb_small_group,ifrs10_p27_investment_entity,ifrs10_p4_sub_consolidation,other
+consolidation	days	last_filed members.exclusion_date members.inclusion_date
+consolidation	flags	audited members.disclosed_unconsolidated
+consolidation	presence	auditor consolidated_currency fiscal_year_end id members.entity members.note note parent
+consolidation	range	members.minority_interest_pct
+content-asset	choices	primary_channel	apple_podcasts,bluesky,conference,external_publication,git_hub,hacker_news,linked_in,mastodon,owned_website,partner_channel,press_wire,reddit,spotify,x,you_tube
+content-asset	choices	secondary_channels	apple_podcasts,bluesky,conference,external_publication,git_hub,hacker_news,linked_in,mastodon,owned_website,partner_channel,press_wire,reddit,spotify,x,you_tube
+content-asset	choices	status	approved,archived,drafting,in_review,published,scheduled,unpublished,updated
+content-asset	choices	kind	blog_post,case_study,conference_talk,demo,newsletter,open_source_release,podcast,press_release,research,social_post,spotlight,tutorial,video,webinar,whitepaper
+content-asset	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+content-asset	days	last_updated_on published_on scheduled_for
+content-asset	flags	gated
+content-asset	presence	brand_voice_ref campaign_ref co_authors entity id performance.backlinks performance.social_shares performance.unique_visitors summary target_audience title topic_tags url
+content-asset	range	performance.avg_dwell_seconds performance.conversions performance.views
+content-asset	withhold	approver author
+content-series	choices	status	active,archived,planned
+content-series	choices	publication_cadence	biweekly,daily,irregular,monthly,quarterly,weekly
+content-series	presence	channel description episodes id slug title
+contract	choices	status	active,disputed,draft,expired,terminated
+contract	choices	compensation.base_salary.frequency	annual,bi-weekly,hourly,monthly,net30,net60,net90,one-time,per-milestone,quarterly,weekly
+contract	choices	compensation.benefits.value.frequency	annual,bi-weekly,hourly,monthly,net30,net60,net90,one-time,per-milestone,quarterly,weekly
+contract	choices	value.frequency	annual,bi-weekly,hourly,monthly,net30,net60,net90,one-time,per-milestone,quarterly,weekly
+contract	choices	dispute_resolution	arbitration,escalation-tree,expert-determination,litigation,mediation,negotiation,other
+contract	choices	type	construction,consulting,customer-agreement,distribution,employment,franchise,government,insurance,lease,license,loan,nda,partnership,service,supply,vendor
+contract	choices	contract_subtype	employee,freelance,managing-director,minijob
+contract	choices	compensation.benefits.type	equipment,health,internet,meals,non-cash,other,pension,recovery,training,transport
+contract	choices	social_insurance_status	exempt,mandatory,voluntary
+contract	choices	compensation.benefits.tax_treatment	flat-rate,tax-free,taxable
+contract	days	amendments.date effective_date expiration_date
+contract	flags	auto_renewal
+contract	presence	amendments.description amendments.value_change compensation compensation.base_salary.amount compensation.base_salary.currency compensation.benefits.description compensation.benefits.legal_basis compensation.benefits.value compensation.benefits.value.amount compensation.benefits.value.currency compensation.variable compensation.variable.cap_percentage compensation.variable.description compensation.variable.percentage compensation.variable.type counterparty documents.hash documents.path governing_law id key_terms leave_days_per_year related_decisions title value value.amount value.currency working_hours_per_week
+contract	range	notice_period_days probation_months renewal_term_months
+control	choices	catalog	cis,cobit,gdpr,hipaa,iso27001,nist-csf,nist80053,other,pci-dss,soc2
+control	choices	implementation.components.type	hardware,policy,process,service,software
+control	choices	status	implemented,not-applicable,partial,planned
+control	days	last_assessed
+control	presence	assessor cis_mapping.description cis_mapping.safeguard control_id gdpr_mapping.article gdpr_mapping.description id implementation implementation.components.name implementation.components.role implementation.description iso27001_mapping.control iso27001_mapping.description nist_csf_mapping.description nist_csf_mapping.subcategory soc2_mapping.criteria soc2_mapping.description title
+control	withhold	evidence.path evidence.type
+convertible-instrument-doc	choices	status	cancelled,converted,defaulted,draft,funded,repaid,signed
+convertible-instrument-doc	choices	valuation_basis	post_money,pre_money
+convertible-instrument-doc	days	allocations.signed_date allocations.wired_date
+convertible-instrument-doc	flags	mfn notary_required_at_conversion notary_required_at_signing pro_rata_rights
+convertible-instrument-doc	presence	allocations.certificate_no allocations.equity_transaction allocations.principal.amount allocations.principal.currency conversion_trigger currency discount_rate entity governing_law governing_resolution id instrument_type interest_rate_range interest_rate_range.max interest_rate_range.min jurisdiction name note round_ref target_amount.amount target_amount.currency template_ref valuation_cap_range valuation_cap_range.anchor.amount valuation_cap_range.anchor.currency valuation_cap_range.high.amount valuation_cap_range.high.currency valuation_cap_range.low.amount valuation_cap_range.low.currency
+convertible-instrument-doc	range	maturity_months
+convertible-instrument-doc	withhold	allocations.investor
+customer	choices	status	active,archived,churned,paused,terminated,trial
+customer	choices	kind	b2b,b2c,creator_collaborator,education,internal_tenant,non_profit,public_sector
+customer	choices	tier	business,enterprise,growth,starter,strategic
+customer	days	churned_at onboarded_at
+customer	presence	account_owner acv_amount billing_address.city billing_address.country billing_address.postal_code billing_address.state billing_address.street customer_dpa_ref display_name id jurisdiction lei master_subscription_agreement mrr_amount mrr_currency pricing_plan_ref success_owner tax_address tax_address.city tax_address.country tax_address.postal_code tax_address.state tax_address.street tax_ids.issuing_country tax_ids.kind tax_ids.value
+customer	withhold	legal_name pii_class
+customer-health	choices	renewal_likelihood	at_risk,committed,likely,renewed,unlikely
+customer-health	choices	band	green,red,yellow
+customer-health	choices	signals.band	green,red,yellow
+customer-health	days	captured_at renewal_date
+customer-health	presence	components.key components.score components.trend_30d components.weight composite_score csm_owner customer days_to_renewal id recommended_action signals.label signals.note signals.source_ref trend_snapshots
+customer-health	withhold	pii_class
+customer-return	choices	claim.kind	credit,refund,repair,replacement
+customer-return	choices	events.kind	receive,release,write_off
+customer-return	days	claim.requested_on closed_on events.date opened_on
+customer-return	presence	authorization claim claim.amount claim.amount.currency claim.amount.minor claim.amount.scale customer entity events.quantity.scale events.quantity.unit events.quantity.units events.sequence id item location lot order quantity.scale quantity.unit quantity.units reason shipment
+customer-return	withhold	claim.evidence events.evidence events.operator owner
+debt	choices	ifrs9_classification	amortised_cost,fvtoci,fvtpl
+debt	choices	payment_schedule.frequency	amortising_french,amortising_german,annual,bullet,monthly,quarterly,semi_annual
+debt	choices	instrument_type	bond,convertible_loan_debt_phase,exist,factoring,founder_loan,kfw,mezzanine,other,revolver,sba,shareholder_loan,term_loan,venture_debt
+debt	choices	status	committed_not_drawn,forgiven,in_default,outstanding,repaid,restructured
+debt	choices	subordination.rank	equity,junior,mezzanine,senior
+debt	choices	interest_rate.type	fixed,floating
+debt	days	maturity_date origination_date payment_schedule.payments.due_date payment_schedule.payments.paid_date
+debt	flags	prepayment_terms.allowed
+debt	presence	agreement_ref collateral collateral.asset_ref collateral.kind collateral.value.amount collateral.value.currency convertible_doc_ref covenants currency entity governing_law id interest_rate.base interest_rate.index interest_rate.index.name lender name outstanding.amount outstanding.currency payment_schedule.payments.interest payment_schedule.payments.principal prepayment_terms principal.amount principal.currency subordination subordination.subordinated_to
+debt	range	interest_rate.index.spread_bps interest_rate.spread_bps prepayment_terms.lockout_period_months prepayment_terms.penalty_bps
+delegation	choices	action	disbursement,payroll
+delegation	days	effective_from effective_through revoked_on
+delegation	presence	account delegate entity grantor id limit.currency limit.minor limit.scale obligation
+digital-product	choices	kind	cohort,community,course,ebook,other,saas,template
+digital-product	choices	status	in_development,launched,planned,sunset
+digital-product	days	launch_date
+digital-product	presence	associated_revenue_streams description entity_id id name price.amount price.currency slug
+disaster-recovery-plan	choices	standby_strategy	active_active,active_passive_auto,active_passive_manual,backup_only,cold_standby,warm_standby
+disaster-recovery-plan	choices	status	approved,draft,in_revision,retired
+disaster-recovery-plan	choices	backup_cadence	continuous,daily,every_fifteen_minutes,hourly,monthly,weekly
+disaster-recovery-plan	choices	tests.outcome	failed,passed,passed_with_observations
+disaster-recovery-plan	days	effective_from next_review_due tests.conducted_on
+disaster-recovery-plan	presence	bcp_ref control_basis entity failover_runbook id standby_locations system tests.findings tests.report_ref
+disaster-recovery-plan	range	rpo_target_minutes rto_target_hours tests.measured_rpo_minutes tests.measured_rto_hours
+disaster-recovery-plan	withhold	owner
+dividend-distribution	choices	status	approved,cancelled,in_payment,paid,proposed,reversed
+dividend-distribution	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+dividend-distribution	choices	kind	cash_dividend,interim_dividend,liquidating,profit_participation,return_of_capital,share_buyback,special_dividend,stock_dividend
+dividend-distribution	days	declared_on lines.paid_on payment_date record_date
+dividend-distribution	flags	lines.paid ug_reserve_compliant
+dividend-distribution	presence	approving_resolution currency entity id lines.gross_amount lines.net_amount lines.recipient lines.units_held lines.withholding_tax per_unit_amount share_class source_fiscal_year total_gross total_net total_withholding withholding_filing_ref
+dpa	choices	status	active,draft,in_review,signed,superseded,terminated
+dpa	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+dpa	choices	subprocessor_authorisation	general_with_objection,none,specific
+dpa	days	effective_from effective_to retention_until signed_on subprocessors.onboarded_at
+dpa	flags	art28_obligations_present
+dpa	presence	audit_rights controller data_categories delegating_processor duration id nature_and_purpose processing_record_ref processor_jurisdiction processor_name signed_document subject_categories subject_matter subprocessors.flow_down_dpa_ref subprocessors.jurisdiction subprocessors.name subprocessors.purpose transfer_mechanism
+emissions-inventory	choices	lines.scope3_category	business_travel,capital_goods,downstream_leased_assets,downstream_transport,employee_commuting,end_of_life,franchises,fuel_energy_activities,investments,processing_sold_products,purchased_goods_services,upstream_leased_assets,upstream_transport,use_sold_products,waste_operations
+emissions-inventory	choices	organisational_boundary	equity_share,financial_control,operational_control
+emissions-inventory	choices	assurance_level	limited,none,reasonable
+emissions-inventory	choices	lines.scope2_method	location_based,market_based
+emissions-inventory	choices	lines.scope	scope1,scope2,scope3
+emissions-inventory	days	created_at reporting_period_end reporting_period_start
+emissions-inventory	presence	assurance_provider base_year entity id lines.activity lines.activity_quantity lines.activity_unit lines.emission_factor_kg_co2e lines.factor_source lines.tco2e methodology published_report
+employment-contract	withhold	applicable_collective_agreement consent_record consent_record.evidence_ref consent_record.granted_at consent_record.lawful_basis consent_record.purpose end_date entity id kind non_compete non_compete.duration_months non_compete.geographic_scope non_compete.karenz_entschaedigung_pct notice_period_employee notice_period_employer person pii_class probation_end retention_until role signed_date signed_documents start_date status superseded_by template_ref term weekly_hours work_location.address work_location.address.city work_location.address.country work_location.address.postal_code work_location.address.state work_location.address.street work_location.kind work_location.remote_country working_time_account
+engagement-survey	withhold	anonymity_floor close_at cohort_results.cohort cohort_results.enps cohort_results.question_rollups.key cohort_results.question_rollups.mean cohort_results.question_rollups.median cohort_results.question_rollups.n cohort_results.question_rollups.stddev cohort_results.question_rollups.text cohort_results.response_count cohort_results.size enps entity id kind methodology_ref name open_at population_size response_count retention_until status
+entity	choices	status	active,dissolved,inactive,planned,pre-incorporation
+entity	choices	type	association,cooperative,corporation,foundation,joint-venture,llc,llp,lp,non-profit,partnership,pbc,reit,sole-proprietorship,trust
+entity	choices	business_type	b2b_services,b2b_software,b2c_consumer_goods,b2c_services,b2c_software,creator_business,government_entity,holding_company,investment_vehicle,manufacturing,marketplace,nonprofit
+entity	choices	entity_class	brand,legal-entity,product-line,sub-brand,trade-name
+entity	days	date_of_incorporation number_of_employees.as_of
+entity	presence	company_purpose founders functional_currency id jurisdiction legal_form lei number_of_employees number_of_employees.value parent_organization registered_seat registration_authority registration_number subsidiaries tax_ids.country tax_ids.description tax_ids.id_type tax_ids.value trade_name url
+entity	withhold	address address.city address.country address.postal_code address.state address.street contact contact.email contact.phone custom.* legal_name
+entity-lifecycle	choices	event	acquisition_by,capital_decrease,capital_increase,capital_paid_in,conversion,demerger,deregistration,dormancy_declared,dormancy_lifted,formation_deed,liquidation_completed,liquidation_resolved,liquidation_started,merger_into,merger_of,name_change,redomiciliation,registered_seat_change,registry_entry,share_class_created,share_class_retired
+entity-lifecycle	days	effective_date recorded_date
+entity-lifecycle	presence	content_hash corrects counterparty document entity git_commit_sha id note registry_reference
+equity-transaction	withhold	certificate_no content_hash cost_basis cost_basis.amount cost_basis.currency effective_date eg_19a_election entity from_stakeholder git_commit_sha governing_resolution id instrument_ref journal_entry note option_plan_ref posted_by price_per_share price_per_share.amount price_per_share.currency quantity related_round reversal_of source_document stakeholder_ref status stock_class_ref tax_election_83b to_stakeholder total_consideration total_consideration.amount total_consideration.currency tx_date tx_type
+execution	choices	kind	deliver,manufacture,receive
+execution	days	completed_on started_on
+execution	presence	accepted.scale accepted.unit accepted.units entity id item line location order procedure recovered recovered.scale recovered.unit recovered.units rejected rejected.scale rejected.unit rejected.units
+execution	withhold	evidence operator
+feature-flag	choices	kind	cohort,experiment,kill_switch,ops,permission,release
+feature-flag	choices	state	off,on,partial,removed
+feature-flag	days	created_at expires_at
+feature-flag	flags	targeting_rules.on_treatment
+feature-flag	presence	decision_ref description entity id key platform product targeting_rules.condition targeting_rules.label
+feature-flag	range	max_age_warning_days rollout_pct targeting_rules.rollout_pct
+feature-flag	withhold	owner
+feature-matrix	presence	description dimensions.description dimensions.id dimensions.name id name our_features product
+feature-matrix	withhold	custom.*
+financial-model	choices	period.type	duration,instant
+financial-model	days	period.end period.start
+financial-model	presence	balance_sheet balance_sheet.assets.accounts_receivable balance_sheet.assets.cash_and_equivalents balance_sheet.assets.total_assets balance_sheet.equity.total_equity balance_sheet.liabilities.accounts_payable balance_sheet.liabilities.total_liabilities cash_flow cash_flow.financing cash_flow.investing cash_flow.net_change cash_flow.operating currency entity id income_statement income_statement.cost_of_revenue income_statement.gross_profit income_statement.net_income income_statement.operating_expenses.general_and_administrative income_statement.operating_expenses.research_and_development income_statement.operating_expenses.sales_and_marketing income_statement.operating_income income_statement.revenue revenue_breakdown.amount.currency revenue_breakdown.amount.minor revenue_breakdown.amount.scale revenue_breakdown.stream
+financial-model	withhold	custom.*
+fixed-asset	choices	category	building,furniture,goodwill,it_hardware,land,machinery,other_intangible,patent,right_of_use,software_licence,trademark,vehicle
+fixed-asset	choices	depreciation_method	declining_balance,straight_line,sum_of_years_digits,units_of_production
+fixed-asset	choices	gwg_treatment	normal,pool,sofort
+fixed-asset	days	acquired_at disposed_at impairment_events.date
+fixed-asset	presence	acquisition_cost.amount acquisition_cost.currency description disposal_proceeds disposal_proceeds.amount disposal_proceeds.currency entity gl_account_asset gl_account_depreciation id impairment_events.amount.amount impairment_events.amount.currency impairment_events.gl_entry impairment_events.reason note salvage_value salvage_value.amount salvage_value.currency schedule.accumulated.amount schedule.accumulated.currency schedule.depreciation.amount schedule.depreciation.currency schedule.gl_entry schedule.net_book_value.amount schedule.net_book_value.currency schedule.period tax_basis_diff tax_basis_diff.amount tax_basis_diff.currency
+fixed-asset	range	useful_life_months
+fx-exposure	choices	ifrs9_classification	cash_flow_hedge,fair_value_hedge,net_investment_hedge,no_designation
+fx-exposure	choices	derivatives.instrument	collar,forward,natural_hedge_only,ndf,option,swap
+fx-exposure	days	as_of derivatives.settlement_date derivatives.trade_date
+fx-exposure	presence	currency_pair.from currency_pair.to derivatives.counterparty derivatives.currency_pair.from derivatives.currency_pair.to derivatives.isda_master derivatives.mark_to_market.amount derivatives.mark_to_market.currency derivatives.notional.amount derivatives.notional.currency derivatives.strike_rate entity gross_exposure.amount gross_exposure.currency hedged_amount.amount hedged_amount.currency id net_exposure.amount net_exposure.currency note pl_to_date.amount pl_to_date.currency unhedged_amount.amount unhedged_amount.currency var_95 var_95.amount var_95.currency
+fx-policy	choices	revaluation_cadence	annual,monthly,quarterly
+fx-policy	choices	instruments_allowed	collar,forward,natural_hedge_only,ndf,option,swap
+fx-policy	days	effective_from
+fx-policy	presence	approval_authority counterparty_credit_min entity hedge_threshold_pct_of_revenue id note superseded_by
+fx-policy	range	tenor_max_months
+fx-rate-table	choices	rates.rate_type	ask,bid,mid,reference
+fx-rate-table	choices	source	boe,custom,customs_de,customs_us,ecb,fed_h10,snb
+fx-rate-table	choices	quote_basis	direct,indirect
+fx-rate-table	days	next_refresh_due rates.date
+fx-rate-table	presence	base_currency id note rates.currency rates.rate
+gdpr-dpia	choices	status	approved,authority_consultation_pending,authority_consulted,closed,dpo_reviewed,draft,review,under_revision,withdrawn
+gdpr-dpia	choices	triggers	automated_decision_making,dataset_matching,evaluation_or_scoring,large_scale,novel_technology,other,prevents_rights_exercise,sensitive_data,systematic_monitoring,vulnerable_subjects
+gdpr-dpia	choices	identified_risks.impact	high,low,medium,negligible,very_high
+gdpr-dpia	choices	identified_risks.inherent_risk	high,low,medium,negligible,very_high
+gdpr-dpia	choices	identified_risks.likelihood	high,low,medium,negligible,very_high
+gdpr-dpia	choices	identified_risks.residual_risk	high,low,medium,negligible,very_high
+gdpr-dpia	days	authority_response_date created_at dpo_signoff_date last_reviewed next_review_due
+gdpr-dpia	flags	art36_required
+gdpr-dpia	presence	authority_response_ref dpo_signoff entity id identified_risks.control_refs identified_risks.description identified_risks.mitigations necessity_proportionality processing_description processing_record stakeholder_consultation
+gdpr-processing-record	choices	recipients.transfer_mechanism	adequacy,bcr,certification,code_of_conduct,derogation,dp_framework,none_applicable,scc
+gdpr-processing-record	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+gdpr-processing-record	choices	lawful_basis	consent,contract,legal_obligation,legitimate_interests,public_task,vital_interests
+gdpr-processing-record	choices	recipients.role	controller,joint_controller,processor,sub_processor,third_party_recipient
+gdpr-processing-record	choices	role	controller,joint_controller,processor,sub_processor,third_party_recipient
+gdpr-processing-record	choices	special_category_basis	data_made_public,employment_social,explicit_consent,health_occupational,legal_claims,non_profit,not_applicable,public_health,research_archiving,substantial_public_interest,vital_interests
+gdpr-processing-record	days	created_at last_reviewed next_review_due
+gdpr-processing-record	presence	activity_name data_categories data_subject_categories dpia_ref dpo_contact entity eu_representative id purpose recipients.dpa_ref recipients.jurisdiction recipients.name retention_policy security_measures.control_ref security_measures.measure
+gdpr-subject-request	withhold	deadline entity extended id identity_verified_at kind outcome outcome.narrative outcome.refusal_grounds outcome.responded_on outcome.response_ref outcome.status pii_class received_at request_ref retention_until scoped_processing_records status subject_pseudonym subject_ref
+gtm-strategy	choices	pricing.model	auction,cost-plus-pricing,enterprise,freemium,freemium-plus-usage,hourly-rate,hybrid,licensing,per-unit,project-based,retail,subscription,subscription-plus-usage,usage-based
+gtm-strategy	choices	model	bid-proposal,broker-mediated,community-led,content-led,dealer-network,franchise,hybrid,location-based,partner-led,product-led-growth,rfp-response,sales-led,trade-show,viral-organic
+gtm-strategy	days	as_of
+gtm-strategy	flags	pricing.tiers.employee_access
+gtm-strategy	presence	competitive_landscape description discovery_channels discovery_channels.community discovery_channels.content discovery_channels.model discovery_channels.partnership discovery_channels.partnership.description discovery_channels.partnership.mechanism funnel funnel.stages.conversion_target funnel.stages.description funnel.stages.name id market_sizing monetization name pricing pricing.base_price_monthly pricing.discount_programs.description pricing.discount_programs.name pricing.free_tier pricing.paid_tier pricing.pricing_direction pricing.pricing_rationale pricing.structure pricing.target_arr_per_customer pricing.tiers.cost_markup pricing.tiers.name pricing.tiers.note pricing.tiers.price_monthly pricing.tiers.scope pricing.usage_based_pricing pricing.usage_based_pricing.billing pricing.usage_based_pricing.description pricing.usage_based_pricing.margin_strategy pricing.usage_based_pricing.margin_target_longterm pricing.usage_based_pricing.model pricing.usage_based_pricing.unit primary_channels secondary_channels target_segment target_segment.co_primary_icp_references target_segment.company_stage target_segment.description target_segment.geography target_segment.icp_reference target_segment.secondary_icp_reference target_segment.vertical_phase_1 target_segment.vertical_phase_2 viral_mechanics viral_mechanics.invite_mechanics viral_mechanics.k_factor_target viral_mechanics.viral_loops
+gtm-strategy	withhold	custom.*
+icp	choices	status	active,deprecated,inactive
+icp	choices	priority	co-primary,primary,secondary,tertiary
+icp	days	as_of
+icp	presence	anti_icp anti_icp.description anti_icp.exclusions.description anti_icp.exclusions.name anti_icp.explicit_non_exclusions.name anti_icp.explicit_non_exclusions.reason anti_icp.qualifying_criterion bdr_reference buying_behavior buying_behavior.budget buying_behavior.budget.base_price buying_behavior.budget.enterprise_price buying_behavior.budget.pricing_note buying_behavior.budget.willingness_to_pay buying_behavior.compliance_note buying_behavior.compliance_requirements buying_behavior.decision_maker buying_behavior.decision_process buying_behavior.discovery_channels buying_behavior.discovery_channels.awareness_to_conversion buying_behavior.discovery_channels.community buying_behavior.discovery_channels.content buying_behavior.discovery_channels.direct buying_behavior.discovery_channels.executive_network buying_behavior.discovery_channels.model buying_behavior.discovery_channels.partnership_channel buying_behavior.discovery_channels.partnership_channel.description buying_behavior.discovery_channels.partnership_channel.mechanism buying_behavior.discovery_channels.vc_portfolio description discovery_channels_additional geography geography.primary geography.rationale geography.secondary id inheritance_note inherits_from market_sizing_note name notes overrides overrides.additional_needs.description overrides.additional_needs.name overrides.budget_note overrides.motivation overrides.motivation.emotional overrides.motivation.primary overrides.motivation.secondary overrides.prior_context overrides.prior_context.layoff_context overrides.prior_context.prior_employer overrides.prior_context.prior_role overrides.sub_segment overrides.sub_segment_note pain_point pain_point.description pain_point.not_the_pain pain_point.primary pain_point.secondary pain_point.secondary_description pain_point.tertiary pain_point.tertiary_description pain_points pain_points.description pain_points.not_the_pain pain_points.primary pain_points.secondary pain_points.secondary_description pain_points.tertiary pain_points.tertiary_description rationale references stage_range stage_range.end stage_range.rationale stage_range.start sub_segments.demographics sub_segments.demographics.age_range sub_segments.demographics.company_size sub_segments.demographics.location sub_segments.demographics.prior_employer sub_segments.demographics.prior_role sub_segments.description sub_segments.name sub_segments.phase sub_segments.phase_label sub_segments.psychographics sub_segments.psychographics.conversion_note sub_segments.psychographics.motivation sub_segments.psychographics.risk_tolerance sub_segments.psychographics.tool_adoption value_progression vertical vertical.phase_1 vertical.phase_1_rationale vertical.phase_2 vertical.phase_2_rationale vertical.phase_2_trigger
+icp	withhold	custom.*
+impact-observation	choices	target.direction	at_least,at_most
+impact-observation	days	period_end period_start target.due_on
+impact-observation	presence	baseline boundary disclosure entity id indicator method metric product supplier target target.value.scale target.value.unit target.value.units value.scale value.unit value.units
+impact-observation	withhold	evidence owner
+incident	choices	kind	billing,capacity,configuration,data_correctness,dependency_failure,deployment_rollback,feature_breakage,outage,partial_outage,performance_degradation
+incident	choices	status	closed,detected,investigating,mitigating,postmortem,resolved
+incident	choices	severity	sev1,sev2,sev3,sev4,sev5
+incident	days	corrective_actions.completed_on corrective_actions.due_date created_at detected_at impact_started_at mitigated_at resolved_at timeline.at
+incident	flags	corrective_actions.completed customer_facing sla_credit_triggered status_page_updated
+incident	presence	affected_services contributing_factors corrective_actions.description corrective_actions.tracker_ref entity id incident_commander postmortem_ref root_cause runbook_refs status_page_ref summary timeline.actor timeline.note title
+incident	range	affected_customers sla_credit_pct
+incident	withhold	corrective_actions.owner
+insurance-policy	choices	status	active,bound,cancelled,lapsed,non_renewed,quoted
+insurance-policy	choices	premium_cadence	annual,monthly,paid_in_full,quarterly,semi_annual
+insurance-policy	choices	kind	auto,business_interruption,crime,cyber_liability,directors_officers,epli,general_liability,group_health,key_person,other,property,tech_errors_omissions,travel,umbrella,workers_comp
+insurance-policy	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+insurance-policy	days	effective_from expires_at
+insurance-policy	presence	aggregate_limit broker carrier carrier_jurisdiction coverage_limit coverage_territory currency deductible exclusions id insured policy_document policy_number premium_per_period renewal_owner self_insured_retention
+insurance-policy	withhold	claims.claim_amount claims.claim_number claims.date_of_loss claims.description claims.payout claims.related_ref claims.reported_on claims.settled
+integration	choices	status	active,development,draft,planned,retired,sunset,testing
+integration	choices	type	bidirectional,destination,source
+integration	flags	data_contract.schema.fields.required
+integration	presence	data_contract data_contract.freshness.schedule data_contract.quality data_contract.quality.completeness data_contract.quality.uniqueness data_contract.schema.fields.enum data_contract.schema.fields.name data_contract.schema.fields.type data_contract.sla data_contract.sla.availability id name outputs system
+integration	range	data_contract.freshness.max_staleness_minutes data_contract.sla.support_response_hours
+integration	withhold	config data_contract.owner input_port input_port.authentication input_port.endpoint input_port.name input_port.protocols.kind input_port.protocols.name input_port.version pipeline pipeline.date_field pipeline.mappings.aggregation pipeline.mappings.breakdown_by pipeline.mappings.denominator_field pipeline.mappings.percentile pipeline.mappings.source_field pipeline.mappings.target secret_bindings.env_var secret_bindings.notes secret_bindings.role secret_bindings.source.kind secret_bindings.source.reference typed_config typed_config.ad_units.format typed_config.ad_units.platform typed_config.ad_units.unit_id typed_config.age_rating typed_config.age_signals typed_config.android_app_id typed_config.api_token_env_var typed_config.app_name typed_config.att_copy_ios typed_config.auth_model.method typed_config.auth_model.providers typed_config.bundle_id typed_config.category typed_config.ci_workflow_ref typed_config.ci_workflows typed_config.compile_sdk typed_config.content_rating typed_config.default_branch typed_config.display_name typed_config.edge_functions.name typed_config.edge_functions.schedule typed_config.fastlane_path typed_config.ios_app_id typed_config.jwt_expiry_secs typed_config.kill_switch_flag typed_config.kill_switch_flags typed_config.kind typed_config.min_sdk typed_config.owner typed_config.package_name typed_config.postgres_major typed_config.project_id typed_config.project_ref typed_config.publisher_id typed_config.rate_limit_policy typed_config.realtime_enabled typed_config.region typed_config.repo typed_config.rls_enabled typed_config.schedules.name typed_config.schedules.schedule typed_config.skadnetwork_ids typed_config.storage_enabled typed_config.target_sdk typed_config.team_id typed_config.territories typed_config.topics
+integration-binding	choices	direction	export,import
+integration-binding	presence	account dataset entity id integration key_fields target_schema
+integration-binding	withhold	owner
+integration-run	choices	outcome	failed,partial,succeeded
+integration-run	days	finished_on started_on
+integration-run	presence	binding entity id records rejected rows run_key
+intellectual-property	choices	status	abandoned,assigned,cancelled,expired,granted,lapsed,pending,renewed
+intellectual-property	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+intellectual-property	choices	registry	cnipa,domain_registrar,dpma,epo,euipo,jpo,none,other,uk_ipo,us_copyright_office,uspto,wipo
+intellectual-property	choices	kind	copyright,database_right,domain_name,geographic_indication,open_source_project,patent,plant_variety,registered_design,trade_secret,trademark,utility_model
+intellectual-property	days	expiry_date filing_date grant_date next_renewal_due
+intellectual-property	presence	book_value book_value_currency certificate_ref classification_codes id inventors jurisdiction managing_agent protects_refs registration_number title
+intellectual-property	withhold	holder.assignee holder.co_owners holder.licensees
+intercompany	choices	kind	cash_pool,cost_sharing,distribution,guarantee,ip_licence,loan,secondment,service_agreement
+intercompany	choices	documentation_tier	cbc_report,local_file,master_file
+intercompany	choices	arms_length_method	cost_plus,cup,profit_split,resale_price,tnmm
+intercompany	days	effective_from effective_to
+intercompany	presence	agreement annual_value annual_value.amount annual_value.currency benchmarking_study description from id to
+investment-vehicle	choices	waterfall	american_deal_by_deal,european_whole_fund,hybrid,none
+investment-vehicle	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+investment-vehicle	choices	kind	branch,family_office,foundation,fund_gp,fund_lp,holding_company,intermediate_holdco,joint_venture,operating_company,permanent_establishment,protected_cell,representative_office,search_fund,segregated_portfolio,spv,trust
+investment-vehicle	choices	management_fee_basis	called_capital,committed_capital,custom,nav,step_down
+investment-vehicle	choices	status	closed,forming,harvesting,investing,partially_closed,winding_down
+investment-vehicle	days	final_close fund_expiry investment_period_end launched_on
+investment-vehicle	flags	gp_catch_up ilpa_aligned portfolio.realised
+investment-vehicle	presence	called_capital committed_capital currency distributed_capital extensions_available gp_entity id jurisdiction management_fee_basis_text name nav portfolio.current_fair_value portfolio.entity portfolio.invested_amount portfolio.moic vintage_year
+investment-vehicle	range	carry_rate_pct catch_up_rate_pct fund_term_years hurdle_rate_pct investment_period_years management_fee_pct portfolio.irr_pct
+investment-vehicle	withhold	lp_commitments.called_amount lp_commitments.commitment_pct lp_commitments.committed_amount lp_commitments.distributed_amount lp_commitments.lp lp_commitments.side_letter_summary
+investor-update	choices	cadence	ad_hoc,annual,monthly,quarterly
+investor-update	choices	audience	all_investors,board,internal,lead_investor,public
+investor-update	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+investor-update	days	period_end period_start sent_at
+investor-update	presence	artefact_ref asks bdr_refs entity highlights.description highlights.ref_path highlights.title id key_departures key_hires kpis.arr kpis.cash_on_hand kpis.currency kpis.headcount_fte kpis.monthly_burn kpis.mrr kpis.net_new_mrr kpis.paying_customers lowlights.description lowlights.ref_path lowlights.title okr_refs summary
+investor-update	range	kpis.grr_pct kpis.nrr_pct kpis.runway_months
+investor-update	withhold	author
+invoice-issued	choices	dunning_stage	collection,firm,friendly,legal,none
+invoice-issued	choices	status	credit_noted,draft,issued,overdue,paid,partially_paid,written_off
+invoice-issued	choices	lines.recognition_pattern	over_time,point_in_time
+invoice-issued	days	due_at issued_at
+invoice-issued	presence	currency customer document entity id invoice_number journal_entries lines.description lines.gl_account_revenue lines.gl_account_vat lines.performance_obligation lines.product lines.quantity lines.segment lines.total_net lines.unit_price lines.vat_amount lines.vat_rate payment_terms payments.amount payments.bank_transaction payments.fx_rate total_gross total_net total_vat
+invoice-received	choices	payment_method	card,cash,direct_debit,other,sepa,swift
+invoice-received	choices	status	credit_noted,draft,issued,overdue,paid,partially_paid,written_off
+invoice-received	choices	lines.recognition_pattern	over_time,point_in_time
+invoice-received	days	due_at received_at
+invoice-received	flags	is_1099_reportable vat_deductible
+invoice-received	presence	currency document entity id journal_entries lines.description lines.gl_account_revenue lines.gl_account_vat lines.performance_obligation lines.product lines.quantity lines.segment lines.total_net lines.unit_price lines.vat_amount lines.vat_rate payment_terms payments.amount payments.bank_transaction payments.fx_rate supplier_invoice_number total_gross total_net total_vat vendor withholding_tax withholding_tax.amount withholding_tax.kind
+invoice-received	range	withholding_tax.rate_pct
+item-revision	choices	kind	digital,good,material,service
+item-revision	days	effective_from effective_to
+item-revision	presence	components.item components.quantity.scale components.quantity.unit components.quantity.units entity id name product revision sku unit
+job-requisition	choices	salary_disclosed_band.frequency	annual,hourly,monthly
+job-requisition	choices	state	closed,draft,filled,on_hold,open
+job-requisition	choices	posted_locations.kind	address,remote
+job-requisition	days	closed_at opened_at
+job-requisition	presence	bdr_reference benefits_summary consent_record_template entity equity_disclosed_band equity_disclosed_band.option_plan_ref equity_disclosed_band.reference_basis hiring_manager id posted_jurisdictions posted_locations.city posted_locations.country posted_locations.postal_code posted_locations.state posted_locations.street posting_url recruiter role salary_disclosed_band salary_disclosed_band.basis salary_disclosed_band.currency salary_disclosed_band.high salary_disclosed_band.low
+job-requisition	range	equity_disclosed_band.high_pct equity_disclosed_band.low_pct headcount
+journal	choices	source	accrual_release,adjustment,bank_import,closing,depreciation,fx_revaluation,invoice_issued,invoice_received,manual,opening,payroll,reversal
+journal	choices	status	draft,posted,reversed
+journal	days	effective_date posted_at
+journal	presence	content_hash currency description entity git_commit_sha id lines.account lines.account_code lines.credit lines.debit lines.description lines.dimension lines.dimension.cost_center lines.dimension.customer lines.dimension.product lines.dimension.project lines.dimension.segment lines.dimension.vendor lines.fx_rate lines.original_amount lines.original_currency note period posted_by references reversal_of
+journal	withhold	approved_by
+jurisdiction-de	choices	geschaeftsfuehrer.representation	joint,sole
+jurisdiction-de	days	geschaeftsfuehrer.appointed handelsregister.first_registration
+jurisdiction-de	flags	geschaeftsfuehrer.bgb_181_exempt stammkapital.fully_paid
+jurisdiction-de	presence	berufsgenossenschaft berufsgenossenschaft.carrier berufsgenossenschaft.kundennummer berufsgenossenschaft.unternehmensnummer betriebsnummer betriebsnummer.kundennummer betriebsnummer.number entity geschaeftsfuehrer.person handelsregister.court handelsregister.euid handelsregister.number id retention_periods.document_type retention_periods.legal_basis retention_periods.years stammkapital stammkapital.amount stammkapital.currency stammkapital.shares.nominal_value stammkapital.shares.percentage wirtschaftsunterklasse wirtschaftsunterklasse.code wirtschaftsunterklasse.description
+jurisdiction-de	withhold	stammkapital.shares.holder
+knowledge-artefact	choices	kind	architecture,concept,decision_log,faq,glossary,journal_entry,onboarding,postmortem,reference,tutorial
+knowledge-artefact	choices	status	archived,draft,published,stale,superseded
+knowledge-artefact	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+knowledge-artefact	choices	audience	customer,internal,public
+knowledge-artefact	days	created_at last_reviewed next_review_due
+knowledge-artefact	presence	body_ref contributors entity id references review_cadence summary supersedes tags title
+knowledge-artefact	withhold	owner
+knowledge-term	days	effective_from retired_on review_due
+knowledge-term	presence	aliases context definition entity id language maintained_by sources term
+kpi-definition	choices	status	active,deprecated,proposed,retired
+kpi-definition	choices	cadence	annual,daily,monthly,quarterly,realtime,weekly
+kpi-definition	choices	domain	customer,engineering,finance,marketing,operational,people,product,revenue,risk,sales,sustainability
+kpi-definition	choices	polarity	higher_is_better,lower_is_better,target_band
+kpi-definition	days	effective_from effective_to
+kpi-definition	presence	data_source description entity formula id key linked_okrs linked_slas name regulatory_refs target_value thresholds.green_threshold thresholds.red_threshold unit
+kpi-definition	withhold	owner
+lead	choices	qualification_framework	bant,champ,custom,gpcttbana_pi,meddpicc,spin
+lead	choices	stage	contacted,converted,disqualified,engaged,inquiry,marketing_qualified,sales_accepted,sales_qualified
+lead	choices	source	event,existing_customer,imported_list,inbound,other,outbound_cold,partner,referral,self_service_sign_up,webinar
+lead	choices	disqualification_reason	junk_data,lost_to_competitor,no_budget,no_need,no_timeline,not_icp,opted_out,other
+lead	days	created_at last_contacted_at
+lead	presence	company_name consent_ref contact_pseudonym converted_opportunity entity id job_title lawful_basis lia_ref owner_sdr qualification_score source_campaign
+lead	withhold	pii_class
+leave	withhold	balance_days entries.date entries.days entries.document entries.leave_type entries.status id person policy
+leave-policy	choices	leave_type	bereavement,care,jury,military,parental,personal,religious,sabbatical,sick,study,vacation
+leave-policy	days	effective_from effective_through
+leave-policy	flags	approval_required
+leave-policy	presence	entity id
+leave-policy	range	annual_minutes paid_bps
+legal-action-item	choices	status	deferred,done,in-progress,pending
+legal-action-item	choices	priority	high,low,medium
+legal-action-item	days	due_date
+legal-action-item	presence	depends_on entity filing id item note
+legal-action-item	withhold	custom.* owner
+litigation	withhold	accrued_provision case_number claim_amount closed_at confidentiality counterparty counterparty_jurisdiction currency document_refs entity external_counsel forum id internal_owner jurisdiction kind material_for_disclosure opened_at outcome_likelihood related_ref role status summary
+location	choices	kind	bin,mobile,partner,site,virtual,warehouse
+location	presence	entity id name parent
+location	withhold	address address.city address.country address.postal_code address.state address.street owner
+manifest	choices	pillars	brand,creator,entity,financials,governance,integrations,knowledge,legal,market,metrics,operations,people,privacy,product,sustainability
+manifest	days	connected_repos.last_sync created
+manifest	presence	company_id connected_repos.alias connected_repos.branch connected_repos.corpospec_dir connected_repos.url corpospec_version lei operating_model schema_version
+market-sizing	choices	sam.value.unit.kind	currency,daily-active-users,impressions,monthly-active-users,other,users,viewers
+market-sizing	choices	som.value.unit.kind	currency,daily-active-users,impressions,monthly-active-users,other,users,viewers
+market-sizing	choices	tam.value.unit.kind	currency,daily-active-users,impressions,monthly-active-users,other,users,viewers
+market-sizing	days	as_of
+market-sizing	presence	currency description icps id name sam.description sam.methodology sam.value sam.value.amount sam.value.unit.code sam.value.unit.label som.description som.methodology som.value som.value.amount som.value.unit.code som.value.unit.label tam.description tam.methodology tam.value tam.value.amount tam.value.unit.code tam.value.unit.label
+market-sizing	withhold	custom.*
+mcp-server	choices	status	deprecated,planned,production,retired,testing
+mcp-server	presence	description entity id incident_classification name rate_limits rate_limits.burst_multiplier rate_limits.default_rpm rate_limits.scopes_rpm tools version
+mcp-server	withhold	audit_logging.all_tool_calls audit_logging.fields_logged audit_logging.log_destination audit_logging.retention_days authentication.method authentication.scope_model authentication.token_endpoint deployment.base_url deployment.port deployment.protocol deployment.session_management deployment.tls observability observability.error_reporting_env observability.health_endpoint observability.health_response observability.metrics_port observability.tracing owner
+mcp-tool	choices	status	alpha,beta,deprecated,removed,stable
+mcp-tool	choices	human_in_loop	always_approve,autonomous,conditional_approve,post_hoc_review
+mcp-tool	choices	side_effects	billable,external_call,irreversible,mutating,mutating_idempotent,read_only,sends_communication
+mcp-tool	choices	risk_tier	high,limited,minimal,unacceptable
+mcp-tool	days	created_at deprecated_on
+mcp-tool	flags	audit_logged
+mcp-tool	presence	description docs_ref governing_bdr id input_schema_ref min_confidence name output_schema_ref required_permissions server
+mcp-tool	range	max_runtime_seconds
+mcp-tool	withhold	owner
+meeting-record	choices	kind	audit_committee,board,compensation_committee,leadership,nominating_committee,risk_committee,shareholder,special,town_hall,works_council
+meeting-record	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+meeting-record	choices	resolutions.outcome	deferred,failed,passed,withdrawn
+meeting-record	choices	format	hybrid,inperson,remote,written_consent
+meeting-record	days	action_items.completed_on action_items.due_date held_on minutes_approved_on retention_until
+meeting-record	flags	action_items.completed
+meeting-record	presence	action_items.description action_items.id agenda chair entity id minutes_ref recording_ref resolutions.abstentions resolutions.bdr_ref resolutions.id resolutions.motion resolutions.votes_against resolutions.votes_for secretary title
+meeting-record	range	duration_minutes
+meeting-record	withhold	action_items.owner attendees.attended attendees.person attendees.role attendees.voting_units
+metric	choices	calculation	acceptance_rate,first_pass_yield,scrap_rate
+metric	choices	source.system	amplitude,bigquery,clickhouse,custom,datev,hubspot,lexoffice,manual,mixpanel,other,postgres,posthog,quickbooks,redshift,salesforce,snowflake,stripe,xero
+metric	choices	frequency	annually,daily,monthly,quarterly,weekly
+metric	choices	unit	area,bps,count,currency,days,hours,months,nps,percentage,ratio,score,units,volume,weight
+metric	choices	direction	down,neutral,up
+metric	presence	abbreviation description formula id iso_30414_mapping name related_metrics source source.integration source.query tags xbrl_mapping
+metric-observation	choices	calculation	acceptance_rate,first_pass_yield,scrap_rate
+metric-observation	days	end recorded_on start
+metric-observation	presence	currency dimensions.name dimensions.value entity id metric value.scale value.unit value.units
+metric-observation	withhold	evidence
+metric-snapshot	days	as_of date recorded_at restated_on
+metric-snapshot	presence	basis id metric note period provenance provenance_note restated_reason source value values.metric values.note values.unit values.value
+monetization	choices	model	ad-based,commission,cost-plus,donation-grant,franchise-fee,freemium,freemium-plus-usage,hourly,hybrid,in-app-purchase,management-fee,marketplace,professional-services,rental,retainer,royalty,subscription,transaction-fee
+monetization	choices	referral_program.tiers.reward.kind	ad-free-days,badge,cash,cosmetic,credit,discount,other,physical-item,trial-extension
+monetization	choices	pricing.model	auction,cost-plus-pricing,enterprise,freemium,freemium-plus-usage,hourly-rate,hybrid,licensing,per-unit,project-based,retail,subscription,subscription-plus-usage,usage-based
+monetization	choices	ad_strategy.placements.format	banner,interstitial,native,rewarded
+monetization	flags	pricing.tiers.employee_access
+monetization	presence	ad_strategy ad_strategy.cpm_target ad_strategy.cpm_target.amount ad_strategy.cpm_target.currency ad_strategy.fill_rate_target ad_strategy.networks ad_strategy.placements.location description id name pricing pricing.base_price_monthly pricing.discount_programs.description pricing.discount_programs.name pricing.free_tier pricing.paid_tier pricing.pricing_direction pricing.pricing_rationale pricing.structure pricing.target_arr_per_customer pricing.tiers.cost_markup pricing.tiers.name pricing.tiers.note pricing.tiers.price_monthly pricing.tiers.scope pricing.usage_based_pricing pricing.usage_based_pricing.billing pricing.usage_based_pricing.description pricing.usage_based_pricing.margin_strategy pricing.usage_based_pricing.margin_target_longterm pricing.usage_based_pricing.model pricing.usage_based_pricing.unit referral_program referral_program.tiers.reward.amount referral_program.tiers.reward.currency referral_program.tiers.reward.description referral_program.tiers.reward.label referral_program.tiers.reward.percent referral_program.tiers.threshold referral_program.tracking_method referral_program.trigger related_decisions
+monetization	range	referral_program.tiers.reward.duration_days
+offer	choices	side	buy,sell
+offer	days	valid_from valid_to
+offer	presence	channel entity id item minimum minimum.scale minimum.unit minimum.units plan unit_price.currency unit_price.minor unit_price.scale
+okr	choices	status	active,cancelled,closed,draft
+okr	choices	objectives.key_results.unit	count,currency,days,percentage,ratio
+okr	choices	period.type	duration,instant
+okr	choices	objectives.priority	high,low,medium
+okr	days	period.end period.start
+okr	presence	id label objectives.description objectives.id objectives.key_results.confidence objectives.key_results.current_value objectives.key_results.id objectives.key_results.metric objectives.key_results.start_value objectives.key_results.target_value objectives.key_results.title objectives.related_decisions objectives.title
+okr	withhold	owner
+onboarding-plan	choices	tasks.category	access_setup,admin_paperwork,compliance,cultural,milestone,other,relationships,role_specific
+onboarding-plan	days	effective_from effective_to
+onboarding-plan	flags	tasks.mandatory
+onboarding-plan	presence	applies_to_roles entity id name tasks.default_owner tasks.description tasks.key tasks.title
+onboarding-plan	range	tasks.due_offset_days
+operating-segment	choices	status	active,discontinued,restructured
+operating-segment	choices	kind	business_unit,customer_type,geographic,operating,product_line
+operating-segment	days	effective_from effective_to
+operating-segment	presence	aggregation_basis codm_ref id member_brands member_entities member_jurisdictions member_products note parent parent_segment
+operating-segment	range	materiality_threshold_pct
+opportunity	choices	loss_reason	account_change,competitor,no_budget,no_champion,no_decision,other,price,product_fit,timing
+opportunity	choices	stage	closed_lost,closed_won,commit,demo,discovery,disqualified,lead,negotiation,proposal,qualifying
+opportunity	choices	source	event,expansion,inbound,other,outbound_cold,partner,referral,renewal
+opportunity	days	close_date closed_at created_at
+opportunity	flags	competitors.incumbent
+opportunity	presence	account activity_refs amount competitors.name competitors.notes currency id loss_detail name probability proposed_plan_ref
+opportunity	withhold	owner
+option-plan	choices	strike_price_basis	409a,fmv,growth_share_threshold,nominal,par
+option-plan	choices	status	active,draft,frozen,terminated
+option-plan	choices	pool_reference_basis	current_outstanding,post_money_fully_diluted,pre_money_fully_diluted
+option-plan	choices	change_of_control_treatment	double_trigger,no_acceleration,pro_rata_acceleration,single_trigger_full
+option-plan	choices	conversion_at_flip.target_plan_type	esop,iso,nso,phantom,profit_interest,rsa,rsu,vsop
+option-plan	choices	plan_type	esop,iso,nso,phantom,profit_interest,rsa,rsu,vsop
+option-plan	days	effective_from
+option-plan	flags	conversion_at_flip.converts early_exercise_allowed vesting_default.monthly_after_cliff
+option-plan	presence	clawback_provisions conversion_at_flip conversion_at_flip.note entity governing_jurisdiction governing_resolution id name pool_decision pool_size_shares superseded_by tax_treatment.exercise.citation tax_treatment.exercise.treatment tax_treatment.grant.citation tax_treatment.grant.treatment tax_treatment.payout.citation tax_treatment.payout.treatment tax_treatment.vesting.citation tax_treatment.vesting.treatment transfer_restrictions
+option-plan	range	exercise_window_post_termination_months pool_size_pct vesting_default.cliff_months vesting_default.frequency_months vesting_default.total_months
+org-structure	choices	type	FormalOrganization,OrganizationalUnit
+org-structure	choices	units.type	FormalOrganization,OrganizationalUnit
+org-structure	choices	units.site	hybrid,onsite,other,remote
+org-structure	presence	entity id name units.head units.id units.members units.name units.planned_roles
+org-structure	withhold	custom.*
+ownership-link	days	effective_from effective_through
+ownership-link	presence	basis entity id
+ownership-link	range	economic_bps voting_bps
+ownership-link	withhold	holder
+partnership-agreement	choices	status	active,discussion,pilot_in_flight,terminated,underperforming,wound_down
+partnership-agreement	choices	kind	affiliate,co_marketing,integration,investor_referral,oem,referral,reseller,solution,standards_consortium,strategic_alliance
+partnership-agreement	choices	tier	authorised,gold,platinum,silver,strategic
+partnership-agreement	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+partnership-agreement	choices	compensation_model	margin,mdf,none,per_close,per_lead,rev_share
+partnership-agreement	days	effective_from effective_to
+partnership-agreement	flags	exclusive
+partnership-agreement	presence	annual_target_revenue contract_ref currency entity exclusivity_scope flat_fee_amount governance_cadence id integration_refs our_owner partner_contact partner_name partner_ref performance.closed_won performance.influenced_revenue performance.leads_sourced performance.opportunities_created performance.sourced_revenue
+partnership-agreement	range	revenue_share_pct
+pay-equity-audit	choices	status	closed,draft,filed,joint_assessment_in_progress,validated
+pay-equity-audit	days	filed_at reporting_period_end reporting_period_start retention_until
+pay-equity-audit	flags	triggers_art10_joint_assessment
+pay-equity-audit	presence	corrective_plan entity headcount_fte id joint_assessment_ref jurisdiction published_report
+pay-equity-audit	withhold	job_category_breakdown.category job_category_breakdown.crosses_art10_threshold job_category_breakdown.mean_gap_pct job_category_breakdown.median_gap_pct job_category_breakdown.population_size measurements.axis measurements.comparator_group measurements.component measurements.mean_gap_pct measurements.median_gap_pct measurements.population_size measurements.reference_group quartiles.female_share_pct quartiles.male_share_pct quartiles.mean_gap_pct quartiles.other_share_pct quartiles.quartile
+payroll-batch	choices	status	approved,draft,paid
+payroll-batch	days	pay_date period_end period_start
+payroll-batch	presence	approval deductions.currency deductions.minor deductions.scale employer_contributions.currency employer_contributions.minor employer_contributions.scale employer_cost.currency employer_cost.minor employer_cost.scale entity gross.currency gross.minor gross.scale id net.currency net.minor net.scale
+payroll-batch	range	recipient_count
+payslip	withhold	deductions.amount.amount deductions.amount.currency deductions.kind deductions.statute document employer_contributions.amount.amount employer_contributions.amount.currency employer_contributions.kind employer_contributions.statute gross.amount gross.currency id net.amount net.currency person pii_class retention_until run total_employer_cost.amount total_employer_cost.currency
+penetration-test	withhold	attestation_ref confidentiality ended_on entity findings.cvss_score findings.cwe_id findings.description findings.exploitation findings.fixed findings.fixed_on findings.id findings.impact findings.recommendation findings.severity findings.title findings.tracker_ref id in_scope_systems kind knowledge_model methodology report_ref retest_due_date scope started_on status vendor
+performance-review	withhold	calibration_outcome completed_at cycle evidence_ref final_rating id manager manager_rating nine_box peer_inputs.feedback_summary peer_inputs.relationship peer_inputs.reviewer person pii_class promotion_recommended retention_until self_rating suggested_comp_change_pct
+performance-review-cycle	choices	cadence	ad_hoc,annual,continuous,quarterly,semester
+performance-review-cycle	choices	status	calibration_in_progress,cancelled,closed,open,planned
+performance-review-cycle	days	calibration_deadline manager_review_deadline period_end period_start self_review_deadline
+performance-review-cycle	presence	comp_pool_ref entity id name
+person	withhold	bio custom.* date_of_birth email employer end_date equity id name.family name.full name.given personal_address personal_address.city personal_address.country personal_address.postal_code personal_address.state personal_address.street phone role start_date status type unit
+policy	choices	status	active,archived,draft,under-review
+policy	days	effective_date review_date
+policy	presence	description id name provisions related_decisions scope
+policy	withhold	custom.* owner
+policy-doc	choices	audience	all_employees,engineering,external_parties,public,specific_role,workforce
+policy-doc	choices	status	approved,draft,in_review,published,retired,superseded
+policy-doc	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+policy-doc	days	attestations.attested_on effective_from next_review_due
+policy-doc	flags	attestation_required
+policy-doc	presence	artefact_ref attestations.person audience_roles entity id kind name review_cadence statutory_basis supersedes version
+policy-doc	withhold	approver attestations.evidence_ref owner
+pricing-plan	choices	status	active,deprecated,draft,retired,sunset
+pricing-plan	choices	billing_period	annual,biennial,monthly,one_off,quarterly,triennial
+pricing-plan	choices	tier	business,education,enterprise,free,growth,non_profit,starter,strategic
+pricing-plan	choices	pricing_dimension	custom,flat,per_seat,tiered,usage,volume
+pricing-plan	days	effective_from effective_to
+pricing-plan	flags	publicly_listed
+pricing-plan	presence	base_price_per_period brackets.from_units brackets.to_units brackets.unit_price cancellation_notice currency description display_name entity features id template_subscription_ref usage_limits.dimension usage_limits.hard_limit usage_limits.overage_price_per_unit usage_limits.soft_limit version
+pricing-plan	range	annual_escalation_pct lock_in_months
+privacy-classification	choices	age_gate.verification.kind	government-id,parental-consent,self-declared-age-range,self-declared-dob,third-party-estimation
+privacy-classification	days	as_of
+privacy-classification	flags	coppa gdpr_kids
+privacy-classification	presence	admob_category_filter age_gate age_gate.failure_behaviour age_gate.gated_surfaces age_gate.minimum_age age_gate.verification.flow age_gate.verification.provider app_store_content_rating gdpr_k_minimum_age id notes policy product related_decisions
+process-map	choices	status	approved,draft,in_revision,retired
+process-map	choices	nodes.kind	business_rule_task,call_activity,end_event,event_based_gateway,exclusive_gateway,inclusive_gateway,intermediate_event,manual_task,parallel_gateway,receive_task,script_task,send_task,service_task,start_event,user_task
+process-map	days	last_modeled_on next_review_due
+process-map	flags	flows.is_message_flow
+process-map	presence	bpmn_xml_ref control_basis description diagram_ref entity flows.condition flows.from flows.id flows.to id lanes.id lanes.label lanes.role name nodes.id nodes.label nodes.lane nodes.procedure_ref sop_refs version
+process-map	withhold	owner
+product	choices	platforms	android,api,cli,desktop,embedded-iot,ios,linux,macos,physical-product,progressive-web-app,service-delivery,web,windows
+product	choices	distribution	app-store,broker,catalog,dealer-network,direct-sales,distributor,enterprise,franchise-channel,open-source,play-store,retail-store,sideload,web-direct,wholesale
+product	choices	phases.status	cancelled,complete,in-progress,planned
+product	choices	roadmap_phases.status	cancelled,complete,in-progress,planned
+product	choices	stage	concept,growth,mature,mvp,pre-revenue,prototype,sunset
+product	choices	phases.period.type	duration,instant
+product	choices	roadmap_phases.period.type	duration,instant
+product	days	phases.period.end phases.period.start roadmap_phases.period.end roadmap_phases.period.start
+product	presence	description design_principles.anti_pattern design_principles.description design_principles.name id localization localization.default_language localization.languages name phases.deliverables phases.name phases.period roadmap_phases.deliverables roadmap_phases.name roadmap_phases.period tagline target_customers.description target_customers.icp_reference target_customers.priority target_customers.segment technology_stack url value_proposition value_proposition.measurement_gap value_proposition.primary_pain value_proposition.solution
+product	withhold	custom.*
+product-aso	presence	app_store app_store.age_rating app_store.category app_store.content_rating app_store.feature_graphic app_store.full_description app_store.keywords app_store.name app_store.promotional_text app_store.screenshots app_store.short_description app_store.subtitle app_store.territories id play_store play_store.age_rating play_store.category play_store.content_rating play_store.feature_graphic play_store.full_description play_store.keywords play_store.name play_store.promotional_text play_store.screenshots play_store.short_description play_store.subtitle play_store.territories product
+product-family	choices	family_type	bundle,cross_entity_clone,platform_family,seasonal_collection,variant_tree
+product-family	presence	description governing_entity id members name
+product-feature	choices	status	blocked,deprecated,in-progress,in-review,live,planned,proposed,shipped,sunset
+product-feature	presence	description id name
+product-feature	withhold	custom.*
+product-feature-flags	choices	flags.consumers	app,build-time,edge-function,other,worker
+product-feature-flags	choices	flags.backend.kind	config-cat,env-var,launch-darkly,other,supabase
+product-feature-flags	days	flags.effective_date
+product-feature-flags	presence	flags.backend flags.backend.description flags.backend.name flags.backend.table flags.current_value flags.default_value flags.description flags.kill_switch_for flags.name id product
+product-identifier	choices	kind	asin,cpe,ean,gtin12,gtin13,gtin14,gtin8,isbn,isrc,mpn,purl,sku,swid_tag,upc
+product-identifier	days	valid_from valid_to
+product-identifier	presence	issued_by product value
+product-lifecycle	choices	milestones.integration_toggles.status	active,development,draft,planned,retired,sunset,testing
+product-lifecycle	choices	mode	perpetual,time-bound
+product-lifecycle	days	milestones.date
+product-lifecycle	presence	id milestones.description milestones.flag_flips.flag milestones.flag_flips.to_value milestones.integration_toggles.integration milestones.name product wind_down_checklist
+product-localization	choices	locales.scope	app,both,landing
+product-localization	flags	locales.rtl
+product-localization	presence	default_language id locales.code locales.native_name locales.script locales.source_path product
+product-localization	range	locales.completeness_pct
+product-platform-config	presence	android android.adaptive_icons android.deep_links android.splash_color android.universal_links android.url_scheme id ios ios.adaptive_icons ios.deep_links ios.splash_color ios.universal_links ios.url_scheme product web web.deep_links web.splash_color web.universal_links web.url_scheme
+publication	days	measurements.period_end measurements.period_start published_on scheduled_for withdrawn_on
+publication	presence	brand_uses contributors entity format id invoice measurements.definition measurements.name measurements.value.scale measurements.value.unit measurements.value.units outlet revenue_stream sponsorship title work
+publication	withhold	measurements.evidence
+publication-outlet	days	closed_on opened_on
+publication-outlet	presence	channel entity id medium name platform territories
+reconciliation	choices	kind	ap,ar,bank,intercompany,inventory,payroll,tax
+reconciliation	choices	status	cleared,escalated,open
+reconciliation	choices	reconciling_items.kind	error,fx,other,timing,unrecorded
+reconciliation	days	as_of prepared_at reviewed_at
+reconciliation	presence	actual_balance.amount actual_balance.currency entity expected_balance.amount expected_balance.currency id note period prepared_by reconciling_items.amount reconciling_items.description reconciling_items.resolving_entry reconciling_items.target_action reviewed_by variance.amount variance.currency
+reconciliation	withhold	evidence
+regulatory-filing	choices	status	acknowledged,amendment_requested,approved,draft,late,rejected,submitted,withdrawn
+regulatory-filing	choices	kind	amendment,annual_accounts,annual_return,beneficial_ownership,csrd_report,director_change,dissolution,incorporation,insider_trading,ip_registration,lksg_annual_report,ma_transaction,other,shareholder_list,shareholder_notification,tax_return,vat_return
+regulatory-filing	choices	registry	at_firmenbuch,ch_handelsregister,de_ba_fin,de_bafa,de_finanzamt,de_handelsregister,de_transparenzregister,de_unternehmensregister,eu_dpa,eu_euipo,fr_rbe,fr_rcs,nl_kvk,other,uk_companies_house,uk_fca,uk_hmrc,us_fincen,us_irs,us_sec,us_sec_of_state,us_state_tax_authority,wipo
+regulatory-filing	days	effective_on filed_on retention_until statutory_deadline
+regulatory-filing	presence	accession_number acknowledgement_ref artefact_ref counsel_ref entity fee_amount fee_currency id jurisdiction
+regulatory-filing	withhold	owner
+release-record	choices	changelog.kind	added,changed,deprecated,fixed,internal,performance,removed,security
+release-record	choices	channel	alpha,beta,internal,lts,security_only,stable
+release-record	choices	status	cutting,planned,released,superseded,yanked
+release-record	choices	security_review_status	failed,not_required,passed,passed_with_caveats,pending
+release-record	days	released_at
+release-record	flags	changelog.breaking migration_required
+release-record	presence	artefact_ref bdr_refs changelog.migration_note changelog.source_ref changelog.summary git_ref id migration_runbook product release_manager rollback_runbook sbom_ref security_review_ref signature_ref version
+resolution	choices	items.outcome	approved,deferred,rejected,withdrawn
+resolution	choices	procedure	meeting,written-circular
+resolution	days	date
+resolution	presence	decision_makers entity id items.notes items.number items.related_contract items.subject legal_basis related_contracts related_decisions
+resolution	range	retention_years
+retention-action	choices	completion.disposition	anonymise,archive_cold_storage,crypto_erase,no_action,physical_destruction,pseudonymise,secure_wipe,transfer_out
+retention-action	days	completion.completed_on due_on holds.placed_on holds.released_on triggered_on
+retention-action	presence	asset batch completion completion.performed_by consent entity holds.reason holds.release_evidence id processing_record schedule
+retention-action	withhold	completion.evidence holds.evidence
+retention-schedule	choices	disposition	anonymise,archive_cold_storage,crypto_erase,no_action,physical_destruction,pseudonymise,secure_wipe,transfer_out
+retention-schedule	choices	status	approved,draft,in_revision,retired
+retention-schedule	choices	trigger	consent_withdrawal,creation,customer_churn,employee_separation,end_of_fiscal_year,end_of_relationship,last_activity,statutory_event
+retention-schedule	choices	regime	de_ao,de_b_url_g,de_betr_avg,de_go_bd,de_hgb,gdpr,hipaa,internal,iso27001,other,pci_dss,uk_companies_act,uk_hmrc,us_flsa,us_irs,us_sox
+retention-schedule	days	effective_from next_review_due
+retention-schedule	flags	supports_legal_hold
+retention-schedule	presence	citation covers_assets data_category entity id justification name ropa_refs
+retention-schedule	range	retention_months
+retention-schedule	withhold	owner
+revenue-stream	choices	kind	ad,affiliate,course,membership,merch,product,sponsorship
+revenue-stream	days	monthly_amounts.month
+revenue-stream	presence	channel currency digital_product id monthly_amounts.amount.amount monthly_amounts.amount.currency name sponsorship
+risk-register	choices	risks.status	accepted,closed,mitigated,open
+risk-register	choices	risks.impact	critical,high,low,medium,negligible
+risk-register	choices	risks.likelihood	high,low,medium,very-high,very-low
+risk-register	days	as_of risks.review_date
+risk-register	presence	id risks.description risks.id risks.mitigation risks.name
+risk-register	withhold	risks.owner
+roadmap-initiative	choices	milestones.status	achieved,cancelled,in_progress,missed,planned,rescheduled
+roadmap-initiative	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+roadmap-initiative	choices	category	brand,corporate,customer_success,go_to_market,governance,hiring,operations,platform,product,research
+roadmap-initiative	choices	status	cancelled,committed,completed,in_progress,on_hold,proposed,spun_off
+roadmap-initiative	days	actual_end_date milestones.actual_date milestones.target_date start_date target_end_date
+roadmap-initiative	presence	actual_spend budget_amount budget_currency dependencies description dri entity id linked_risks milestones.id milestones.label name objective okr_refs ratifying_bdr
+roadmap-initiative	withhold	milestones.evidence_ref milestones.owner owner
+role	choices	level	associate,c-suite,director,fellow,foreman,ic,lead,manager,partner,principal,resident,supervisor,technician,vp
+role	presence	abbreviation compensation_band compensation_band.currency compensation_band.equity_percentage compensation_band.max compensation_band.min compensation_band.note id reports_to responsibilities title unit
+role	range	headcount
+role	withhold	custom.*
+round	choices	stage	aborted,closed,closing,due_diligence,pitching,preparation,signing,superseded,term_sheet
+round	days	actual_close_date next_round_targets.achieve_by target_close_date
+round	presence	cap_range cap_range.anchor.amount cap_range.anchor.currency cap_range.high.amount cap_range.high.currency cap_range.low.amount cap_range.low.currency co_investors committed_amount committed_amount.amount committed_amount.currency dd_room_ref discount_rate entity id instrument_type lead_investor name next_round_targets.metric_ref next_round_targets.target note post_money_valuation post_money_valuation.anchor.amount post_money_valuation.anchor.currency post_money_valuation.high.amount post_money_valuation.high.currency post_money_valuation.low.amount post_money_valuation.low.currency pre_money_valuation pre_money_valuation.anchor.amount pre_money_valuation.anchor.currency pre_money_valuation.high.amount pre_money_valuation.high.currency pre_money_valuation.low.amount pre_money_valuation.low.currency related_decisions target_amount target_amount.amount target_amount.currency term_sheet_ref transactions use_of_funds_ref wired_amount wired_amount.amount wired_amount.currency
+runbook	choices	trigger	alert,event,incident_response,manual,scheduled
+runbook	choices	status	approved,broken,draft,in_revision,retired
+runbook	choices	steps.kind	communicate,diagnose,escalate,fix,mitigate,postmortem,verify
+runbook	days	last_drilled next_drill_due recent_executions.executed_at
+runbook	flags	recent_executions.successful
+runbook	presence	dashboard_ref entity id name parent_sop recent_executions.executed_by recent_executions.incident_ref recent_executions.notes steps.action steps.command steps.expected_observable steps.ordinal steps.rollback system trigger_summary version
+runbook	range	recent_executions.mttr_minutes
+runbook	withhold	owner
+scenario	choices	status	approved,draft,locked,superseded,under_review
+scenario	choices	kind	base,downside,hyper_growth,no_growth,pivot,reverse_stress,stress,upside
+scenario	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+scenario	days	created_at period_start
+scenario	presence	currency description drivers.description drivers.key drivers.time_series drivers.unit drivers.value ending_cash entity id lines.key lines.values model_ref name period_cadence probability runway_months_at_end
+scenario	range	period_count
+scenario	withhold	owner
+security-control	withhold	category control_type description entity evidence_refs framework_mappings.clause framework_mappings.framework id last_tested maturity name next_test_due owner procedure_refs risk_refs short_id status test_cadence
+security-incident	withhold	affected.approximate_record_count affected.approximate_subject_count affected.data_categories affected.subject_categories affected.systems art33_filing_ref art33_notified_at art34_notified_at art34_skip_reason confidentiality contained_at created_at detected_at entity follow_up_refs id is_personal_data_breach kind last_updated lessons_learned nis2_early_warning_at nis2_final_report_at nis2_notification_at occurred_at postmortem_ref root_cause severity status summary timeline.actor timeline.artefact_ref timeline.at timeline.event title
+service-catalog-entry	choices	status	alpha,beta,decommissioned,deprecated,development,ga,maintenance
+service-catalog-entry	choices	tier	business,customer_facing,infrastructure,internal,technical,third_party
+service-catalog-entry	choices	deployment_posture	multi_region_active_active,multi_region_active_passive,on_premise,single_region_multi_az,single_zone,third_party_hosted
+service-catalog-entry	choices	criticality	tier0,tier1,tier2,tier3,tier4
+service-catalog-entry	days	decommission_on deprecated_on provisioned_on
+service-catalog-entry	presence	api_endpoints asset_refs bcp_ref dependents depends_on description documentation_ref dr_plan_ref entity id name on_call_rotation_ref sla_ref tech_stack
+service-catalog-entry	withhold	owner pii_class
+service-level-agreement	choices	slis.kind	availability,correctness,durability,error_rate,freshness,latency,throughput
+service-level-agreement	choices	slos.window	calendar_month,calendar_quarter,calendar_year,rolling28d,rolling30d,rolling90d
+service-level-agreement	days	effective_from effective_to period_history.period_end period_history.period_start
+service-level-agreement	flags	period_history.breached slos.backed_by_sla
+service-level-agreement	presence	contract_ref customer entity exclusions id name period_history.credit_pct_owed service slis.key slis.specification slos.key slos.sli_key
+service-level-agreement	range	credit_cap_pct credit_tiers.breach_threshold_pct credit_tiers.credit_pct period_history.actual_pct slis.latency_threshold_ms slis.percentile slos.target_pct
+service-level-agreement	withhold	owner
+service-series	days	booked_on sessions.cancellation.cancelled_on sessions.delivery.recorded_on sessions.ends_at sessions.scheduled_on sessions.starts_at
+service-series	presence	bookings.customer bookings.execution bookings.invoice bookings.line entity id limits limits.capacity_dimension limits.plan limits.sessions_dimension location product sessions.cancellation sessions.cancellation.incident sessions.delivery sessions.delivery.attended sessions.delivery.register sessions.key sessions.replaces sessions_per_place
+service-series	range	capacity
+service-series	withhold	sessions.cancellation.evidence sessions.delivery.evidence sessions.operator
+services-pricing	presence	capacity_constraints capacity_constraints.description capacity_constraints.max_concurrent_engagements capacity_constraints.staffing_reference description id name nrr_classification related_decisions services.day_rate services.day_rate.currency services.day_rate.max services.day_rate.min services.description services.engagement_model services.name services.typical_duration
+services-pricing	withhold	custom.*
+settlement	choices	direction	inflow,outflow
+settlement	days	value_date
+settlement	presence	account amount.currency amount.minor amount.scale approval bank_transaction entity id obligation statement_reference
+share-register	days	as_of entries.acquired_date filed_with_registry.filed_date notarial_certification.certified_date
+share-register	presence	entity entries.acquired_via entries.quantity entries.serial_numbers entries.stock_class filed_with_registry filed_with_registry.document filed_with_registry.reference_number filed_with_registry.registry id notarial_certification notarial_certification.notary_name notarial_certification.urkundenrolle_no note
+share-register	withhold	entries.holder
+shareholder	withhold	board_representation confidentiality entity exited_at fully_diluted_economic_pct fully_diluted_voting_pct holdings.cost_basis holdings.share_class holdings.units holdings.vesting holdings.vesting_schedule holdings.voting_units id kind onboarded_at party protective_provisions shareholder_agreement_ref status transfer_restriction_summary ubo_ref
+skill	choices	family	data_and_ai,design,engineering,finance,go_to_market,leadership,legal,operations,other,people,product,security
+skill	presence	description entity id name training_refs
+skill-profile	withhold	id last_reviewed person proficiencies.attested_by proficiencies.attested_on proficiencies.evidence_ref proficiencies.level proficiencies.skill
+software-bill-of-materials	choices	components.hashes.algorithm	blake2b,blake3,sha1,sha256,sha384,sha512
+software-bill-of-materials	choices	components.identifiers.kind	bom_ref,cpe,purl,swid
+software-bill-of-materials	choices	format	cyclonedx14,cyclonedx15,cyclonedx16,spdx23,spdx30,swid
+software-bill-of-materials	days	generated_at
+software-bill-of-materials	flags	signed
+software-bill-of-materials	presence	artefact_ref components.depends_on components.hashes.value components.identifiers.value components.license components.name components.supplier components.version components.vulnerability_refs generator id signing_cert_ref subject subject_version
+software-bill-of-materials	withhold	components.author
+sop	choices	steps.assignments.raci	accountable,consulted,informed,responsible
+sop	choices	status	approved,draft,in_revision,retired
+sop	choices	category	business_continuity,customer_ops,engineering_release,financial,human_resources,incident_response,information_security,legal,other,privacy,procurement,quality
+sop	days	effective_from next_review_due
+sop	presence	artefact_ref control_basis entity id name objective postconditions preconditions review_cadence steps.acceptance_criterion steps.action steps.assignments.role steps.ordinal steps.sla_duration steps.tool_refs triggers version
+sop	withhold	owner
+sponsorship	choices	status	cancelled,closed,delivered,in_flight,negotiating,signed
+sponsorship	choices	period.type	duration,instant
+sponsorship	choices	sponsor.kind	entity_ref,external
+sponsorship	days	period.end period.start
+sponsorship	presence	associated_revenue_stream associated_videos channel contract deal_value.amount deal_value.currency deliverables id payment_terms sponsor.contact_email sponsor.entity_id sponsor.name title
+stakeholder	choices	relationship_status	active,departed
+stakeholder	choices	type	advisor,board-member,employee,founder,investor
+stakeholder	choices	convertibles.instrument_type	advisor-kiss,convertible-note,kiss,other,safe,simple-agreement,wandeldarlehen,warrant
+stakeholder	choices	convertibles.conversion_trigger	change-of-control,custom,funding-round,ipo,maturity-date,qualified-investor,revenue-target,sale-of-company
+stakeholder	choices	options.vesting.acceleration	double-trigger,none,single-trigger
+stakeholder	days	convertibles.date options.expiration_date options.grant_date options.vesting.start_date
+stakeholder	presence	convertibles.discount_rate convertibles.investment_amount.amount convertibles.investment_amount.currency convertibles.valuation_cap id options.exercise_price options.exercise_price.amount options.exercise_price.currency options.quantity options.stock_class options.vesting options.vesting.schedule organization organization_name person
+stakeholder	range	options.vesting.cliff_months
+stakeholder	withhold	custom.* stock_holdings.acquisition_date stock_holdings.quantity stock_holdings.stock_class stock_holdings.vesting stock_holdings.vesting.acceleration stock_holdings.vesting.cliff_months stock_holdings.vesting.schedule stock_holdings.vesting.start_date
+statutory-contribution	choices	kind	de_av,de_berufsgenossenschaft,de_insolvenzgeldumlage,de_kv,de_kv_zusatz,de_pv,de_pv_kinderlos_zuschlag,de_rv,de_u1,de_u2,uk_apprenticeship_levy,uk_nic_class1_primary,uk_nic_class1_secondary,uk_nic_class1a,us_additional_medicare,us_futa,us_medicare,us_social_security,us_suta
+statutory-contribution	choices	bearer	employee,employer,shared
+statutory-contribution	presence	annual_cap assessment_currency effective_year id jurisdiction lower_threshold regulation_ref statutory_basis subdivision
+statutory-contribution	range	employer_share_pct rate_pct
+stock-class	choices	status	active,dissolved,inactive,planned,pre-incorporation
+stock-class	choices	anti_dilution	broad-based-weighted-average,full-ratchet,narrow-based-weighted-average,none
+stock-class	choices	type	common,preferred
+stock-class	days	board_approval_date
+stock-class	presence	authorized_shares conversion_ratio entity id liquidation_preference name notes par_value par_value.amount par_value.currency reserved_shares votes_per_share
+stock-class	withhold	custom.*
+stock-movement	choices	kind	consume,opening,produce,receive,ship,transfer,write_off
+stock-movement	days	date
+stock-movement	presence	entity execution from id item lot quantity.scale quantity.unit quantity.units sequence to
+stock-movement	withhold	evidence
+subprocessor	choices	status	active,decommissioned,objected,pending,suspended
+subprocessor	choices	transfer_mechanism	adequacy,bcr,derogation,dp_framework,none_applicable,scc
+subprocessor	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+subprocessor	choices	authorisation_regime	general_with_objection,specific
+subprocessor	days	authorised_on decommissioned_on objected_on objection_period_end
+subprocessor	flags	controller_objected
+subprocessor	presence	data_categories flow_down_dpa_ref id jurisdiction name parent_dpa parent_processor public_listing_ref purpose subject_categories
+subscription	choices	events.action	activate,amend,cancel,pause,renew,resume,terminate,trial
+subscription	choices	events.terms.basis	contract,list
+subscription	days	events.effective_on events.recorded_on events.terms.renew_on events.trial_until periods.end periods.recorded_on periods.start
+subscription	presence	activity_metric contract customer entity events.terms events.terms.plan events.terms.unit_price.currency events.terms.unit_price.minor events.terms.unit_price.scale events.terms.units id periods.invoice periods.invoice_line periods.observation periods.recognition product
+subscription	withhold	events.evidence
+supply-chain-due-diligence	choices	risks.domain	anti_bribery,biodiversity,child_labour,conflict_minerals,data_privacy,discrimination,emissions,forced_labour,freedom_association,health_safety,land_rights,wages_working_hours,waste,water
+supply-chain-due-diligence	choices	status	approved,closed,draft,filed,under_revision
+supply-chain-due-diligence	choices	regimes	de_lksg,eu_csddd,oecd_due_diligence,uk_modern_slavery_act,un_guiding_principles,us_ca_ctsca,voluntary
+supply-chain-due-diligence	choices	risks.inherent_risk	high,low,medium,negligible,severe
+supply-chain-due-diligence	choices	risks.residual_risk	high,low,medium,negligible,severe
+supply-chain-due-diligence	days	created_at next_review_due reporting_period_end reporting_period_start
+supply-chain-due-diligence	flags	annual_report_filed complaints_mechanism.allows_anonymous
+supply-chain-due-diligence	presence	annual_report_ref complaints_mechanism.complaints_register_ref complaints_mechanism.description complaints_mechanism.languages complaints_mechanism.policy_ref entity id policy_statement_ref responsible_person risks.country_risk_index risks.preventive_measures risks.remedial_actions risks.tier risks.vendor
+sustainability-disclosure	choices	status	approved,draft,filed,in_assurance,published,restated
+sustainability-disclosure	choices	framework	cdp,csrd_esrs,gri,ifrs_s1,ifrs_s2,sasb,tcfd
+sustainability-disclosure	choices	material_topics.materiality	double,financial,impact
+sustainability-disclosure	choices	material_topics.topic	esrs_1_general,esrs_2_general_disclosures,esrs_e1_climate,esrs_e2_pollution,esrs_e3_water,esrs_e4_biodiversity,esrs_e5_resources,esrs_g1_conduct,esrs_s1_workforce,esrs_s2_value_chain_workers,esrs_s3_communities,esrs_s4_consumers
+sustainability-disclosure	choices	assurance_level	limited,none,reasonable
+sustainability-disclosure	days	created_at filed_at reporting_period_end reporting_period_start
+sustainability-disclosure	presence	assurance_opinion_ref assurance_provider emission_inventory_refs entity id material_topics.rationale material_topics.sub_topics published_report
+tax-liability	choices	status	accrued,estimated,paid,partially_paid,refunded,settled
+tax-liability	choices	tax_kind	beps_cbc_report,beps_local_file,beps_master_file,de_gewerbesteuer,de_kapitalertragsteuer,de_koerperschaftsteuer,de_lohnsteuer,de_umsatzsteuer,eu_csrd,eu_ioss_vat,eu_oss_vat,fr_is,fr_tva,other,pillar2_glo_be,uk_corporation_tax,uk_vat,us_federal_cit,us_form1099,us_sales_and_use_tax,us_state_cit
+tax-liability	choices	bucket	current,deferred_asset,deferred_liability,uncertain_position
+tax-liability	days	period_end period_start recognised_on
+tax-liability	presence	accrued_amount currency entity id journal_ref jurisdiction outstanding_balance paid_amount prepayments tax_return_ref
+tax-liability	range	effective_rate_pct
+tax-liability	withhold	owner
+tax-profile	choices	cfc_status.regime	de_ast_g,fr209b,it_cfc,jp_cfc,nl_cfc,uk_cfc,us_gilti,us_subpart_f
+tax-profile	days	dba_treaties.signed_date
+tax-profile	flags	cfc_status.included pillar_two_inscope
+tax-profile	presence	cfc_status.citation cfc_status.note contribution_schedules.assessment_currency contribution_schedules.effective_year contribution_schedules.jurisdiction contribution_schedules.rules dba_treaties.citation dba_treaties.mli_modifications dba_treaties.other_country entity id note participation_exemption participation_exemption.citation participation_exemption.regime pillar_two_jurisdiction_etr pillar_two_top_up_tax pillar_two_top_up_tax.amount pillar_two_top_up_tax.currency place_of_effective_management tax_consolidation_group tax_residency vat_group
+tax-profile	range	dba_treaties.withholding_dividends_pct dba_treaties.withholding_interest_pct dba_treaties.withholding_royalties_pct participation_exemption.holding_period_months participation_exemption.holding_threshold_pct
+tax-profile	withhold	contribution_schedules.employer
+tax-return	choices	status	amended,assessed,draft,filed,final,settled,under_appeal,under_audit
+tax-return	choices	tax_kind	beps_cbc_report,beps_local_file,beps_master_file,de_gewerbesteuer,de_kapitalertragsteuer,de_koerperschaftsteuer,de_lohnsteuer,de_umsatzsteuer,eu_csrd,eu_ioss_vat,eu_oss_vat,fr_is,fr_tva,other,pillar2_glo_be,uk_corporation_tax,uk_vat,us_federal_cit,us_form1099,us_sales_and_use_tax,us_state_cit
+tax-return	days	filed_on period_end period_start retention_until statutory_due_date
+tax-return	presence	artefact_ref assessment_ref balance_outstanding currency deductions entity filing_id gross_base id internal_owner jurisdiction preparer_ref tax_due tax_paid taxable_base
+tax-return	range	effective_rate_pct
+term-sheet	choices	info_rights.cadence	annual,monthly,quarterly
+term-sheet	choices	voting_rights.voting_basis	as_converted,per_share
+term-sheet	choices	anti_dilution	broad_based_weighted_average,full_ratchet,narrow_based_weighted_average,none
+term-sheet	choices	dividend.type	cumulative,non_cumulative,none
+term-sheet	days	expiration_date issued_date signed_date
+term-sheet	flags	dividend.pik drag_along.founder_consent_required info_rights.board_materials info_rights.financials info_rights.kpi liquidation_preference.participating no_shop.exclusivity pre_emptive_rights rofr tag_along
+term-sheet	presence	binding_provisions board_composition board_composition.founder_seats board_composition.independent_seats board_composition.investor_seats board_composition.observer_seats board_composition.seats_total conversion_ratio dividend dividend.rate drag_along entity expenses_cap expenses_cap.amount expenses_cap.currency governing_law id info_rights lead_investor liquidation_preference.multiple liquidation_preference.participation_cap_multiple liquidation_preference.seniority new_money.amount new_money.currency new_share_class no_shop note post_money_valuation.amount post_money_valuation.currency pre_money_valuation.amount pre_money_valuation.currency protective_provisions round_ref voting_rights voting_rights.board_election
+term-sheet	range	drag_along.threshold_pct no_shop.duration_days option_pool_post_close_pct voting_rights.special_voting_threshold_pct
+termination	withhold	contract effective_date entity equity_treatment garden_leave_days id kind notice_date notice_period person pii_class post_termination_obligations reason_class reason_detail retention_until severance severance.basis severance.bonus_proration severance.currency severance.gross_amount severance.outplacement_amount severance.vacation_cashout termination_document work_reference works_council_consulted works_council_record
+trade-order	choices	side	buy,sell
+trade-order	choices	status	cancelled,fulfilled,open
+trade-order	days	due_on ordered_on
+trade-order	presence	entity id invoice lines.line lines.net.currency lines.net.minor lines.net.scale lines.offer lines.quantity.scale lines.quantity.unit lines.quantity.units net.currency net.minor net.scale party
+training-module	choices	category	anti_bribery,anti_discrimination,anti_money_laundering,data_protection,information_security,leadership,onboarding,other,safety_and_health,skill_development,supply_chain_due_diligence
+training-module	choices	delivery_mode	elearning,hybrid,live_onsite,live_remote,reading
+training-module	days	effective_from effective_to
+training-module	flags	mandatory
+training-module	presence	builds_skills description entity id mandatory_for_roles name statutory_basis
+training-module	range	duration_minutes recertification_months
+trial-balance	days	as_of generated_at
+trial-balance	presence	content_hash derived_from_journal_range derived_from_journal_range.first_entry derived_from_journal_range.last_entry entity id lines.account lines.account_code lines.credit_total lines.debit_total lines.ending_balance note period
+ubo	withhold	chain confidentiality disclosed_to.disclosed_at disclosed_to.party disclosed_to.purpose effective_percentage entity id legal_review_date note pep_status person pii_class regime registry_filings.document registry_filings.last_filed registry_filings.next_review registry_filings.reference_number registry_filings.registry retention_until source_of_funds status threshold_basis trust_role
+use-of-funds	choices	categories.category	gtm,hiring,infra,legal,other,product,reserves
+use-of-funds	days	categories.hires.expected_start categories.milestones.achieve_by kpis_to_next_round.achieve_by
+use-of-funds	presence	assumptions.description assumptions.name assumptions.value categories.amount.amount categories.amount.currency categories.custom_label categories.hires.annual_comp_total.amount categories.hires.annual_comp_total.currency categories.hires.role categories.milestones.description categories.milestones.label categories.note categories.pct categories.vendors currency entity id kpis_to_next_round.metric_ref kpis_to_next_round.target note round_ref sensitivity_scenarios.description sensitivity_scenarios.name total_funds.amount total_funds.currency
+use-of-funds	range	categories.hires.headcount runway_months sensitivity_scenarios.runway_delta_months
+vendor	choices	status	active,blacklisted,onboarding,probation,suspended,terminated
+vendor	choices	category	ai_model,banking,contractor,facilities,financial,government,insurance,legal,logistics,marketing,materials,other,recruiting,technology
+vendor	choices	relationship	customer_only,investor,mutual,strategic_partner,vendor_only
+vendor	days	onboarded_at terminated_at
+vendor	presence	display_name dpa_ref gdpr_role id internal_owner jurisdiction last_risk_assessment lei master_agreement parent_vendor primary_contact primary_contact.email_pseudonym primary_contact.name primary_contact.role processing_record_refs registered_address.city registered_address.country registered_address.postal_code registered_address.state registered_address.street spend_currency spend_per_year wikidata_qid
+vendor	withhold	legal_name tax_id
+vendor-risk-assessment	choices	status	annual,closed,initial,triggered
+vendor-risk-assessment	choices	dimensions_assessed	anti_bribery,business_continuity,environmental,financial,governance,human_rights,information_security,privacy,trade_compliance
+vendor-risk-assessment	choices	findings.dimension	anti_bribery,business_continuity,environmental,financial,governance,human_rights,information_security,privacy,trade_compliance
+vendor-risk-assessment	choices	outcome	approved,approved_conditional,pending,rejected
+vendor-risk-assessment	choices	confidentiality	board_only,customer,internal,investor_only,public,restricted
+vendor-risk-assessment	choices	findings.severity	critical,high,low,medium,observation
+vendor-risk-assessment	choices	tier	critical,low,material
+vendor-risk-assessment	days	assessed_at due_for_next_assessment findings.due_date
+vendor-risk-assessment	flags	findings.closed
+vendor-risk-assessment	presence	assessed_by ddq_ref evidence_refs findings.description findings.remediation_required findings.tracker_ref id vendor
+video	choices	provenance.data_class	aggregate,metadata,personal_data,pseudonymous
+video	choices	provenance.retention_tier	auth_lifetime,creator_authored,metadata_indefinite,thirty_day_aggregate_with_lineage,thirty_day_strict
+video	choices	license	creative_commons,platform_default
+video	choices	provenance.source_attribution	creator_authored,platform_analytics_api,platform_data_api,platform_monetary_api
+video	choices	upload_status	deleted,failed,processed,rejected,uploaded
+video	choices	definition	hd,sd
+video	choices	kind	live,livestream_vod,regular_vod,short,upcoming
+video	choices	broadcast_state	live,none,upcoming
+video	choices	privacy_status	private,public,unlisted
+video	flags	caption_available contains_synthetic_media embeddable has_paid_product_placement made_for_kids
+video	presence	category_id channel content_series default_audio_language default_language description id livestream_ended_at livestream_scheduled_for livestream_started_at platform_video_id provenance.synced_at published_at tags thumbnail_default_url thumbnail_high_url thumbnail_maxres_url title topic_categories
+video	range	duration_seconds statistics.comment_count statistics.like_count statistics.view_count
+vulnerability	withhold	advisory_ref affected_components cve_id cvss_base_score cvss_temporal_score cvss_vector cwe_id discovered_at id kev_listed mitigation owner patch_target_date patched_at published_at status
+whistleblower-report	withhold	ack_deadline acknowledged_on channel disposition_narrative entity evidence_refs final_disposition follow_up_refs id investigation_owner leadership_involved pii_class received_at reporter_anonymous reporter_pseudonym responded_on response_deadline response_extended_to_6m retaliation_checks.conducted_by retaliation_checks.conducted_on retaliation_checks.corrective_action retaliation_checks.retaliation_observed retention_until status subject summary_redacted
+work-assignment	days	effective_from effective_through
+work-assignment	presence	entity id person role
+work-assignment	range	allocation_bps
+work-assignment	withhold	manager
+workforce-entry	choices	tasks.status	blocked,completed,in_progress,not_started,skipped
+workforce-entry	choices	route	direct,requisition
+workforce-entry	days	approved_on tasks.completed_at tasks.due_date
+workforce-entry	presence	assignment contract entity funding_ref id plan requisition seat tasks.key tasks.notes
+workforce-entry	withhold	approved_by pii_class tasks.evidence_ref tasks.owner
+works-council	choices	regime	at_betriebsrat,de_betriebsrat,es_comite_empresa,eu_works_council,fr_cse,it_rsu,nl_ondernemingsraad,none,se_beteiligung
+works-council	days	elected_on
+works-council	presence	chair charter_document entity framework_agreements headcount_at_election id members
+works-council	range	seats term_years
+year-end-form	withhold	currency document_ref entity gross_taxable id income_tax_withheld issued_on jurisdiction kind other_withholdings payroll_runs person pii_class retention_until social_contributions_withheld status statutory_due_date tax_year
