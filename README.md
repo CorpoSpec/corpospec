@@ -119,6 +119,21 @@ follows an account from signup to settlement, data return and shutdown.
 See the [CLI](crates/corpospec-cli/README.md), [terminal browser](crates/corpospec-tui/README.md)
 and [PDF profiles](crates/corpospec-report/README.md) for other views.
 
+## Follow a sale through settlement
+
+Compare [Relay’s two depots](examples/flows/relay.md) with a
+[three-placement sponsorship](examples/flows/creator-q3/README.md). Run
+the programs against the checked-out company records.
+
+```sh
+corpospec flow run examples/flows/relay.json --corpospec-dir examples/relay
+corpospec flow compare examples/flows/creator-q3/flow.json --corpospec-dir examples/creator-acme
+```
+
+Relay received USD 1,710 after refunds. The creator earned USD 18,500 after
+the September placement and collected the invoice in October. Both examples
+distinguish the customer’s purchase from cash received by the operator.
+
 ## Review the company model
 
 [Review all fifteen pillars](PILLARS.md) and choose which records your company

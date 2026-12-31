@@ -47,7 +47,7 @@ boundary for further work. Companies choose applicable records individually.
 | Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return rules |
 | Market | 14 → 14 | 14 · 367/580 | Offers, purchase and sale commitments, prices, totals and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
 | Operations | 18 → 18 | 18 · 367/415 | Replayed work, lots, rework, transfers, shipments and comparison to end-of-day bin counts | Authenticating counts, costing, scheduling and independent inspection |
-| Metrics | 5 → 5 | 5 · 59/77 | Exact observations, dimensions, production rates, monthly records, zero and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
+| Metrics | 5 → 5 | 5 · 60/77 | Exact observations, dimensions, production rates, monthly records, zero and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
 | Integrations | 4 → 5 | 5 · 104/158 | Server and tool agreement, source and destination bindings, run keys, row counts and provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
 | Brand | 11 → 11 | 11 · 261/282 | Permission to use an asset revision for a medium, territory and time | Actual creative content, implied permissions and continuing display rights |
 | Creator | 9 → 9 | 9 · 156/191 | Publishing outlets, placements and audience measurements independent of platform | Platform-specific attribution, duplicate viewers and collection from sponsors |
@@ -55,13 +55,13 @@ boundary for further work. Companies choose applicable records individually.
 | Privacy | 8 → 8 | 8 · 140/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
 | Sustainability | 4 → 4 | 4 · 71/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The eight companies together use **193 of 193 types** and 3,499 of 4,678
-field paths across 916 registered documents. The manifest contributes one type
+The eight companies together use **193 of 193 types** and 3,500 of 4,678
+field paths across 937 registered documents. The manifest contributes one type
 and 5 of 11 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
 
-**Gaps in the examples.** The companies leave 1,179 paths unused. Many are
+**Gaps in the examples.** The companies leave 1,178 paths unused. Many are
 alternative states such as an unsuccessful close or a superseded agreement.
 An unused field deserves review before adding it as a requirement. ACME still
 has 38 local records, including investor communications, playbooks and pricing.
@@ -78,10 +78,10 @@ It records 36 on the rack. A separate yield observation points to the production
 run. These two observations serve different purposes. A linked movement helps
 explain the count, but cannot independently confirm a physical inspection.
 
-Across the eight companies, 2,564 fields connect 2,300 ordered pairs of files.
+Across the eight companies, 2,656 fields connect 2,392 ordered pairs of files.
 The report groups repeated references to one file and preserves each field
 and array index. Three fields lead to company-specific files and 52 identify
-artifacts. The examples demonstrate 513 of 762 declared pairs of record types.
+artifacts. The examples demonstrate 517 of 762 declared pairs of record types.
 A pair can be possible in the format without applying to these companies.
 
 All **183 types with a declared incoming or outgoing relationship** occur on
@@ -91,10 +91,31 @@ and typography, cohorts, competitors, market sizing, legal action items and
 statutory contributions. Treat these as separate records until a model can
 specify the actual relationship, such as an action fulfilling an obligation.
 
-Of the 916 registered records, 57 have no incoming or outgoing typed reference.
+Of the 937 registered records, 57 have no incoming or outgoing typed reference.
 Forty-seven belong to those ten types. The others are seven decisions and one
 each of a revenue stream, a classification and a brand voice. Prose mentions
 and coincident filenames do not establish an ownership or evidence link.
+
+## When does delivery become revenue?
+
+[Relay](examples/flows/relay.md) records 120 captures and six refunds across two
+depots. The provider handles the entire USD 11,400 settled hire value. Only
+USD 1,710 enters Relay's bank accounts. The per-depot counts and remittances
+matter because equal changes in captures and refunds can leave every net
+amount unchanged. Direct payments to hosts still need independent confirmation.
+
+[Creator ACME](examples/flows/creator-q3/README.md) delivers a fixed sponsorship
+over three months. The third placement triggers billing. October's deposit
+settles the invoice. The 106,049 reported views cover three videos and can
+include repeat viewers. Views, placements and cash have different units,
+dates and sources.
+
+For coverage, a dated observation only counts once it is recorded. A reading
+cannot cite a later bank booking, meeting or other source event. Multiple
+scopes may supply readings on one date. The consistency check tests whether a
+definition has a reading, leaving aggregation across scopes to an explicit
+model. A legacy snapshot and a typed observation can describe the same
+reporting day. Duplicate legacy snapshot rows remain errors.
 
 ## Define and test the scope
 

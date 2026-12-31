@@ -433,9 +433,9 @@ fn field_counts_across_directories_use_distinct_paths_and_never_join_records() {
     assert_eq!(doc["directories"], 8);
     assert_eq!(
         doc["usage"],
-        json!({"schemas":193,"schemas_used":193,"fields":4678,"fields_used":3499})
+        json!({"schemas":193,"schemas_used":193,"fields":4678,"fields_used":3500})
     );
-    assert_eq!(doc["records"], 916);
+    assert_eq!(doc["records"], 937);
     assert_eq!(doc["roots"]["manifest"]["fields"]["company_id"], 8);
     let content = fs::read_to_string(&html).unwrap();
     assert!(content.contains("Unused fields"));
