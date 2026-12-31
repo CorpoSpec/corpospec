@@ -737,11 +737,68 @@ fn check_binding(v: &Value, index: &Index<'_>, check: &mut Check<'_, '_>) {
     );
 }
 
+// Receipts refer to facts that must have existed when the import
+// finished. Current observation and sync revisions can be recorded later.
+// The bounded import review additionally checks its knowledge cutoff.
+fn import_event(slug: &str, target: &Value, parent: &Value, finish: &str) -> bool {
+    let published = |channel: &Value, through: &str| {
+        chrono::DateTime::parse_from_rfc3339(text(&channel["published_at"])).is_ok_and(|at| {
+            let utc = at.naive_utc().date().to_string();
+            calendar_day(&utc) && utc.as_str() <= through
+        })
+    };
+    let before = |s: &str| calendar_day(s) && s <= finish;
+    match slug {
+        "metric-observation" => before(text(&target["end"])),
+        "channel" => {
+            let first = text(&target["first_synced_at"]);
+            before(first) && published(target, first)
+        }
+        "audience-snapshot" => {
+            let date = text(&target["date"]);
+            before(date) && published(parent, date)
+        }
+        _ => evidence_day(slug, target).is_some_and(before),
+    }
+}
+
+fn check_import<'a>(run: &'a Value, key: &'a Value, index: &Index<'a>, check: &mut Check<'_, '_>) {
+    let target = index.get(key);
+    let slug = index.slug(key);
+    let parent = match slug {
+        "bank-transaction" if index.slug(&target["bank_account"]) == "bank-account" => {
+            index.get(&target["bank_account"])
+        }
+        "audience-snapshot" if index.slug(&target["channel"]) == "channel" => {
+            index.get(&target["channel"])
+        }
+        "bank-transaction" | "audience-snapshot" => &Value::Null,
+        _ => target,
+    };
+    let owner = if matches!(slug, "channel" | "audience-snapshot") {
+        &parent["entity_id"]
+    } else {
+        &parent["entity"]
+    };
+    check.require(
+        index.slug(owner) == "entity"
+            && index.slug(&run["entity"]) == "entity"
+            && index.same(owner, &run["entity"]),
+        "import target belongs to another entity or its owner cannot be resolved",
+    );
+    check.require(
+        import_event(slug, target, parent, text(&run["finished_on"])),
+        "import precedes its source event or lacks a valid source date",
+    );
+}
+
 fn check_run<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, '_>) {
     let binding = index.get(&v["binding"]);
     check.require(
-        text(&v["started_on"]) <= text(&v["finished_on"]),
-        "run finishes before start",
+        calendar_day(text(&v["started_on"]))
+            && calendar_day(text(&v["finished_on"]))
+            && text(&v["started_on"]) <= text(&v["finished_on"]),
+        "run finishes before start or has an invalid date",
     );
     let rejected = integer(&v["rejected"]);
     let records = rows(&v["records"]);
@@ -764,6 +821,9 @@ fn check_run<'a>(v: &'a Value, index: &Index<'a>, check: &mut Check<'_, '_>) {
             seen.insert(index.id(target)) && binding["target_schema"] == index.slug(target),
             "run target must be unique and match binding schema",
         );
+        if binding["direction"] == "import" {
+            check_import(v, target, index, check);
+        }
         if index.slug(target) == "metric-observation" && binding["direction"] == "import" {
             let reading = index.get(target);
             check.require(
@@ -1307,6 +1367,7 @@ fn evaluate<'a>(
 #[cfg(test)]
 mod tests {
     mod credit_limits;
+    mod import_scope;
     mod payments;
 
     use super::*;

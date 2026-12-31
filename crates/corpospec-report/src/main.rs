@@ -20,6 +20,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum CliCommand {
+    /// Compare import attempts with an expected set of source rows (private)
+    Imports {
+        #[command(flatten)]
+        options: corpospec_report::imports::Options,
+        #[arg(long)]
+        json: bool,
+    },
     #[cfg(feature = "confirmations")]
     /// Compare local measurements with trusted signed observations (private)
     Confirmations {
@@ -274,6 +281,22 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Some(CliCommand::Transition { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Imports { options, .. }) if options.schema => {
+            println!("{}", corpospec_report::imports::Manifest::schema());
+            Ok(())
+        }
+        Some(CliCommand::Imports { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
                 println!();

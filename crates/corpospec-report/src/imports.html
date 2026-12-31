@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Import review · CorpoSpec</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --paper:#f4f7f5;--card:#fff;--ink:#152f2c;--sub:#45615d;--rule:#c9d7d2;
+  --ok:#086453;--mint:#dcf2e7;--warn:#8b360b;--sand:#fff0dd;--focus:#215bbb;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#101b1a;--card:#182925;--ink:#f1f7f3;--sub:#b6ccc5;--rule:#3b544e;
+    --ok:#91e6c6;--mint:#133f34;--warn:#ffcd9d;--sand:#4d2e1a;--focus:#a5c9ff;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  margin:0 auto;padding:1.75rem clamp(1rem,4vw,3rem) 3rem;max-width:74rem;
+  font:1rem/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  background:var(--paper);color:var(--ink);overflow-wrap:anywhere;
+}
+h1,h2,h3,p,dl,dd,ul{margin:0}
+header,.line,.tools,.lead,.caption{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.55rem 1rem}
+header{border-bottom:1px solid var(--rule);padding-bottom:.8rem;margin-bottom:1.8rem}
+header span,dt,.badge{font-size:.77rem;letter-spacing:.055em;font-weight:680;text-transform:uppercase}
+header span+span::before{content:"/";margin:0 .7rem}
+h1{font-size:clamp(2rem,4.4vw,2.8rem);line-height:1.15;letter-spacing:-.04em}
+h2{font-size:1.35rem;letter-spacing:-.02em}
+h3{font-size:1.05rem}
+.lead{justify-content:flex-start}
+.badge{padding:.22rem .58rem;border-radius:.32rem;color:var(--ok);background:var(--mint)}
+.hold{color:var(--warn);background:var(--sand)}
+button,select{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--sub);border-radius:.5rem;
+  min-height:44px;padding:.45rem .8rem;cursor:pointer;max-width:100%}
+button{color:var(--ok);font-weight:620}
+button:hover,select:hover{border-color:var(--ok);background:var(--mint)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+#scope,.note,footer,.dates,dt,.tools{color:var(--sub)}
+#scope{margin-top:.4rem}
+time{display:inline-block}
+#preview{margin-top:.3rem}
+#preview b{margin-right:.5rem}
+.note,.dates,.tools,footer{font-size:.9rem}
+.overview,article{background:var(--card);border:1px solid var(--rule);border-radius:.85rem}
+.overview{margin:1.5rem 0 .8rem;display:grid;grid-template-columns:1.45fr repeat(3,minmax(0,1fr))}
+.overview>div{padding:1.15rem clamp(.8rem,2.2vw,1.5rem)}
+.overview>div+div{border-left:1px solid var(--rule)}
+dd{font-weight:650;font-size:1.25rem;line-height:1.3}
+.overview dd.note{font-weight:400;line-height:1.4}
+.overview dd:not(.note){font-size:clamp(1.5rem,3vw,2.2rem);letter-spacing:-.03em;margin:.2rem 0}
+#accepted,.gain{color:var(--ok)}
+.warn{color:var(--warn)}
+.track{margin:.75rem 0 .3rem;border-radius:.35rem;background:var(--rule);height:.5rem}
+#bar{background:var(--ok);height:100%;border-radius:inherit}
+#review{border-left:.25rem solid var(--warn);border-radius:.35rem;padding:.85rem 1.15rem;margin-top:1.2rem}
+#review h2{font-size:1.1rem}
+#review button{color:inherit;border-color:currentColor;background:transparent}
+#review button:hover{text-decoration:underline}
+ul{padding-left:1.2rem}
+li{margin-top:.25rem}
+.caption{margin:1.8rem 0 .45rem}
+.tools{justify-content:flex-start;gap:.45rem}
+.tools select{font-size:1rem}
+#shown{display:block;margin:.5rem 0}
+article{margin-top:.65rem;padding:1rem 1.25rem}
+.attempt{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);align-items:center;gap:1rem}
+.dates{margin-top:.4rem;display:flex;flex-wrap:wrap;gap:.05rem .8rem}
+.dates span{max-width:100%}
+.counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem}
+.counts div{border-left:1px solid var(--rule);padding-left:1rem}
+.counts dd{margin-top:.15rem}
+.issues{border-top:1px solid var(--rule);margin-top:.85rem;padding-top:.6rem;color:var(--warn)}
+.issues p{font-weight:640}
+#empty{margin-top:1rem;padding:1rem;border:1px dashed var(--sub);border-radius:.6rem}
+footer{padding-top:1rem;margin-top:1.65rem;border-top:1px solid var(--rule)}
+footer p+p{margin-top:.4rem}
+.note,footer p{text-wrap:pretty}
+@media screen and (max-width:58rem){
+  .overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .overview>div:nth-child(odd){border-left:0}
+  .overview>div:nth-child(n+3){border-top:1px solid var(--rule)}
+  .attempt{grid-template-columns:1fr}
+  .counts div:first-child{padding-left:0;border-left:0}
+}
+@media screen and (max-width:36rem){
+  body{padding-top:1rem}
+  header{margin-bottom:1.25rem}
+  header span{display:block}
+  header span+span::before{content:none}
+  .overview>div,article{padding:.9rem}
+  .counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .counts div:nth-child(odd){padding-left:0;border-left:0}
+  .tools{width:100%}
+  .tools select{flex:auto}
+}
+@media screen and (max-width:21rem){
+  .overview{grid-template-columns:1fr}
+  .overview>div+div{border-left:0;border-top:1px solid var(--rule)}
+}
+@media (forced-colors:active){
+  .badge,.track{outline:1px solid CanvasText}
+  #bar{background:Highlight}
+}
+@media print{
+  @page{margin:14mm}
+  :root{color-scheme:light;--paper:white;--card:white;--ink:#142d29;--sub:#304c48;--rule:#abbab6;--ok:#125043;--mint:white;--warn:#723112;--sand:white}
+  body{padding:0;font-size:10pt;max-width:none}
+  header{margin-bottom:.8rem;padding-bottom:.5rem}
+  button,.tools,#shown,#empty.filtered{display:none!important}
+  #attempts article[hidden]{display:block!important}
+  h1{font-size:21pt}h2{font-size:14pt}h3{font-size:11pt}
+  .note,.dates,footer{font-size:9pt}
+  dt,header span,.badge{font-size:8pt}
+  .badge{border:1px solid currentColor}
+  .overview{margin:.7rem 0}
+  .overview>div,.counts div{padding:.45rem}
+  .overview dd:not(.note){font-size:15pt}
+  .track{display:none}
+  #review,.caption{margin-top:.7rem}
+  article{margin-top:.45rem;padding:.5rem .7rem}
+  .counts{gap:.15rem}
+  .counts dd{font-size:11pt}
+  .overview,article,li,footer{break-inside:avoid}
+  h1,h2,.caption,.caption+p{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<header>
+  <div><span>CorpoSpec</span><span>Private review</span></div>
+  <button type="button" id="print" hidden>Print full report</button>
+</header>
+<main>
+<div class="line"><h1>Import review</h1><span id="status" class="badge" hidden></span></div>
+<noscript>Enable JavaScript locally to view this offline report.</noscript>
+<div id="report" hidden>
+  <p id="scope"><span id="schema"></span> · Finished <time id="from"></time> through <time id="to"></time>, inclusive</p>
+  <dl class="overview" aria-label="All attempts combined">
+    <div><dt>Expected rows matched</dt><dd id="accepted"></dd>
+      <dd class="track" aria-hidden="true"><div id="bar"></div></dd>
+    </div>
+    <div><dt>Missing</dt><dd id="missing"></dd><dd class="note">Expected rows without a match</dd></div>
+    <div><dt>Recovered</dt><dd id="recovered"></dd><dd class="note">Included in the matched total</dd></div>
+    <div><dt>Rejections</dt><dd id="rejections"></dd><dd class="note">Rejected rows across all attempts</dd></div>
+  </dl>
+  <p class="note">Each expected row counts once when its record and revision match. Recovered rows were rejected on an earlier date. Same-day retries cannot establish the order.</p>
+  <section id="review" class="hold" aria-labelledby="why" hidden>
+    <div class="line">
+      <h2 id="why">Review required</h2>
+      <button type="button" id="flagged" hidden>Show flagged attempts</button>
+    </div>
+    <ul id="global" hidden></ul>
+    <p id="preview" hidden></p>
+  </section>
+  <section aria-labelledby="history">
+    <div class="caption">
+      <h2 id="history">Import attempts</h2>
+      <div class="tools" id="tools">
+        <label for="filter">Show</label>
+        <select id="filter" aria-controls="attempts">
+          <option value="all">All attempts</option>
+          <option value="issues">Flagged attempts</option>
+          <option value="rejects">With rejections</option>
+          <option value="recovered">With recoveries</option>
+          <option value="partial">Partial</option>
+          <option value="failed">Failed</option>
+          <option value="succeeded">Succeeded</option>
+        </select>
+      </div>
+    </div>
+    <p class="note">Attempts are sorted by finish date. Each run reports its own outcome and counts. Summing accepted rows can count retries twice.</p>
+    <p class="note" role="status" id="shown"></p>
+    <div id="attempts"></div>
+    <p id="empty" hidden></p>
+  </section>
+  <footer>
+    <p>This review compares one configured import with the supplied list of expected rows. It cannot establish whether the source is complete or the underlying records are accurate.</p>
+    <p>Attempt numbers apply only to this report. Names, source keys and record identifiers are withheld.</p>
+  </footer>
+</div>
+<p role="alert" id="error" hidden>Could not display the review. Generate a new report from the local records.</p>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+'use strict';
+const get=id=>document.getElementById(id);
+function add(parent,tag,text='',cls=''){
+  const node=document.createElement(tag);
+  node.textContent=text;
+  if(cls)node.className=cls;
+  parent.append(node);
+  return node;
+}
+const count=n=>n.toLocaleString('en-US');
+const outcomes={succeeded:'Succeeded',partial:'Partial',failed:'Failed'};
+function attempt(row,reasons){
+  const card=add(get('attempts'),'article');
+  const grid=add(card,'div','','attempt');
+  const meta=add(grid,'div'),head=add(meta,'div','','lead');
+  const title=add(head,'h3','Attempt '+count(row.number));
+  title.id='attempt-'+row.number;
+  card.setAttribute('aria-labelledby',title.id);
+  add(head,'span',outcomes[row.outcome],row.outcome==='succeeded'&&!reasons.length?'badge':'badge hold');
+  const dates=add(meta,'p','','dates');
+  add(dates,'span','Started '+row.started_on);
+  add(dates,'span','Finished '+row.finished_on);
+  const counts=add(grid,'dl','','counts');
+  for(const [key,label] of [['rows','Rows'],['accepted','Accepted'],['rejected','Rejected'],['recovered','Recovered']]){
+    const cell=add(counts,'div');
+    add(cell,'dt',label);
+    const cls=row[key]&&key==='rejected'?'warn':row[key]&&key==='recovered'?'gain':'';
+    add(cell,'dd',count(row[key]),cls);
+  }
+  if(reasons.length){
+    const block=add(card,'div','','issues');
+    add(block,'p','Needs review');
+    const list=add(block,'ul');
+    for(const text of reasons)add(list,'li',text);
+  }
+  return {card,row,flagged:reasons.length>0};
+}
+function render(data){
+  get('schema').textContent=data.target_schema;
+  get('from').textContent=data.from;
+  get('to').textContent=data.as_of;
+  get('status').textContent=data.passed?'Check passed':'Review required';
+  get('status').classList.toggle('hold',!data.passed);
+  get('accepted').textContent=count(data.accepted)+' of '+count(data.expected);
+  get('bar').style.width=(data.expected?100*data.accepted/data.expected:0)+'%';
+  for(const key of ['missing','recovered','rejections'])get(key).textContent=count(data[key]);
+  get('missing').classList.toggle('warn',data.missing>0);
+
+  const reasons=new Map(data.attempts.map(row=>[row.number,[]]));
+  for(const issue of data.issues){
+    const group=reasons.get(issue.attempt);
+    if(group)group.push(issue.reason);
+    else add(get('global'),'li',issue.reason);
+  }
+  const cards=data.attempts.map(row=>attempt(row,reasons.get(row.number)));
+  const flagged=cards.filter(x=>x.flagged).length;
+  get('global').hidden=!get('global').childElementCount;
+  get('review').hidden=data.passed;
+  if(data.issues.length)get('why').textContent=count(data.issues.length)+(data.issues.length===1?' issue needs review':' issues need review');
+  if(flagged){
+    if(get('global').hidden){
+      const first=data.issues[0];
+      get('preview').hidden=false;
+      add(get('preview'),'b','Attempt '+count(first.attempt));
+      add(get('preview'),'span',first.reason);
+    }
+    get('flagged').hidden=false;
+    get('flagged').textContent='Show '+count(flagged)+(flagged===1?' flagged attempt':' flagged attempts');
+  }
+
+  const filter=get('filter');
+  function select(){
+    const mode=filter.value;
+    let visible=0;
+    for(const {card,row,flagged} of cards){
+      const show=mode==='all'||mode===row.outcome||(mode==='issues'&&flagged)||
+        (mode==='rejects'&&row.rejected>0)||(mode==='recovered'&&row.recovered>0);
+      card.hidden=!show;
+      if(show)visible++;
+    }
+    get('shown').textContent=count(visible)+' of '+count(cards.length)+' shown · Totals include all attempts';
+    get('empty').hidden=visible>0;
+    get('empty').classList.toggle('filtered',cards.length>0);
+    get('empty').textContent=cards.length?'No matches. Choose All attempts to see the full report.':'No attempts finished in this period.';
+  }
+  get('tools').hidden=get('shown').hidden=cards.length===0;
+  filter.addEventListener('change',select);
+  get('flagged').addEventListener('click',()=>{
+    filter.value='issues';
+    select();
+    filter.focus();
+  });
+  select();
+  get('print').addEventListener('click',()=>window.print());
+  get('report').hidden=get('status').hidden=get('print').hidden=false;
+}
+try{render(JSON.parse(get('data').textContent))}
+catch{get('error').hidden=false}
+</script>
+</body>
+</html>

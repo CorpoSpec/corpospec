@@ -9,6 +9,7 @@ pub mod disclosure;
 pub mod distributions;
 pub mod error;
 pub mod generate;
+pub mod imports;
 pub mod inventory;
 pub mod lifecycle;
 pub mod links;
