@@ -389,7 +389,7 @@ main{grid-template-columns:1fr 1fr}details{display:block}}
                     } else {
                         r#"<b class="hold">Hold</b>"#
                     };
-                    write!(out,"<p>{label}<code>{}{field} → {}</code><span>{} of {} source records</span></p>",escape(&rule.source),escape(&rule.target),rule.qualifying,rule.records).unwrap();
+                    write!(out,"<p>{label}<code>{}{field} → {}</code><span>{} of {} source records</span></p>",escape(rule.source),escape(rule.target),rule.qualifying,rule.records).unwrap();
                 }
                 out.push_str("</section>");
             }
