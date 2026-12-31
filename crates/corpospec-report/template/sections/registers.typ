@@ -54,14 +54,15 @@
       cells += row("Failure handling", gate.at("failure_behaviour", default: none))
       let method = gate.at("verification")
       cells += row("Verification", method.at("kind"))
-      cells += row("Provider", method.at("provider", default: none))
-      cells += row("Flow", method.at("flow", default: none))
+      cells += row("Provider declared", method.at("provider", default: none))
+      cells += row("Flow declared", method.at("flow", default: none))
     }
   } else if slug == "integration" {
     cells += row("Integration", record.at("name"))
     cells += row("Current status", record.at("status"))
     cells += row("Connector family", record.at("connector_kind", default: none))
     cells += row("Credential bindings", record.at("bindings"))
+    cells += row("Endpoint declared", record.at("endpoint"))
   } else if slug == "sponsorship" {
     cells += row("Campaign", record.at("title"))
     cells += row("Channel", record.at("channel"))

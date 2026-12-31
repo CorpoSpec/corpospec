@@ -111,7 +111,10 @@ Only the data-room profile can include `operating-records`. Its register summari
 cover product settings and milestones, brand guidance, declared privacy and
 control status, board appointments and account registers across entities.
 Undated settings describe the current checkout. The report selects milestones
-by their date and sponsorships by their complete agreement period.
+by their date and sponsorships by their complete agreement period. An instant
+covers one day. Board terms and accounts appear if their recorded intervals
+overlap the requested window, including either boundary. An omitted end date
+leaves the recorded interval open.
 
 Creator ACME's three Q3 campaign videos have 34,128, 42,107 and 29,814 lifetime
 views at the October 1 sync. Video snapshots use the UTC sync date. Only public,
@@ -126,10 +129,13 @@ referenced books.
 
 The register summaries omit bank identifiers, board member and sponsor contact
 details, file locations, deep-link destinations and string-valued feature
-settings. PDF template inputs omit connector configuration payloads and
-credential binding locations. The private register shows the connector family
-and binding count when supplied. Other sections can include identity and
-account details, so select sections deliberately before sharing.
+settings. PDF template inputs omit connector configuration payloads, input
+port addresses and credential binding locations. The private register shows
+the connector family, binding count and whether an endpoint is declared.
+For age checks it shows the selected method and whether that method names a
+provider or consent flow. Those free-text labels remain private. Other sections
+can include identity and account details. Review free text and select sections
+deliberately before sharing.
 
 ## Compare inventory to a counted quantity
 

@@ -74,19 +74,36 @@ fn register(slug: &str, doc: &Value) -> Option<Value> {
                     gate,
                     &["minimum_age", "gated_surfaces", "failure_behaviour"],
                 ));
-                result["age_gate"]["verification"] =
-                    Value::Object(select(&gate["verification"], &["kind", "provider", "flow"]));
+                // Each method permits different details. The schema allows
+                // extra keys on individual alternatives, so never copy a
+                // sibling's fields or a provider's free-form label.
+                let method = &gate["verification"];
+                let mut summary = Value::Object(select(method, &["kind"]));
+                let detail = match method["kind"].as_str() {
+                    Some("third-party-estimation") => Some("provider"),
+                    Some("parental-consent") => Some("flow"),
+                    _ => None,
+                };
+                if let Some(key) = detail {
+                    summary[key] =
+                        json!(method[key].as_str().is_some_and(|s| !s.trim().is_empty()));
+                }
+                result["age_gate"]["verification"] = summary;
             }
         }
         "integration" => {
             let count = rows(&doc["secret_bindings"]).len();
             let kind = &doc["typed_config"]["kind"];
-            if kind.is_null() && count == 0 {
+            let endpoint = doc["input_port"]["endpoint"]
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty());
+            if kind.is_null() && count == 0 && !endpoint {
                 return None;
             }
             keep(&["name", "status"]);
             result["connector_kind"] = kind.clone();
             result["bindings"] = json!(count);
+            result["endpoint"] = json!(endpoint);
         }
         "bank-account" => {
             result["accounts"] = columns(
@@ -291,9 +308,12 @@ fn in_window(slug: &str, doc: &mut Value, lo: &str, hi: &str) -> bool {
             let period = &doc["period"];
             during(&period["start"])
                 && match period["end"].as_str() {
-                    Some(end) => period["start"]
-                        .as_str()
-                        .is_some_and(|start| start <= end && end <= hi),
+                    Some(end) => period["start"].as_str().is_some_and(|start| {
+                        start <= end
+                            && end <= hi
+                            && (period["type"] == "duration"
+                                || (period["type"] == "instant" && start == end))
+                    }),
                     None => period["type"] == "instant",
                 }
         }
@@ -302,7 +322,14 @@ fn in_window(slug: &str, doc: &mut Value, lo: &str, hi: &str) -> bool {
                 return false;
             }
             if let Some(members) = doc["members"].as_array_mut() {
-                members.retain(|member| through(&member["appointed"]));
+                members.retain(|member| {
+                    let appointed = member["appointed"].as_str();
+                    let end = member["term_end_date"].as_str();
+                    through(&member["appointed"])
+                        && end.is_none_or(|last| {
+                            last >= lo && appointed.is_none_or(|date| date <= last)
+                        })
+                });
             }
             true
         }
@@ -377,6 +404,13 @@ mod tests {
         assert!(!included("sponsorship", &mut campaign));
         campaign["period"]["end"] = json!("2026-09-30");
         assert!(included("sponsorship", &mut campaign));
+        campaign["period"]["type"] = json!("instant");
+        assert!(!included("sponsorship", &mut campaign));
+        campaign["period"]["end"] = json!("2026-09-01");
+        assert!(included("sponsorship", &mut campaign));
+        campaign["period"]["end"] = Value::Null;
+        assert!(included("sponsorship", &mut campaign));
+        campaign["period"]["type"] = json!("duration");
         campaign["period"]["end"] = json!("2026-10-01");
         assert!(!included("sponsorship", &mut campaign));
         let mut video = json!({
@@ -396,9 +430,16 @@ mod tests {
 
     #[test]
     fn future_board_seats_and_closed_accounts_do_not_enter_the_window() {
-        let mut board = json!({"members":[{"appointed":"2026-03-31"},{"appointed":"2026-04-01"}]});
+        let mut board = json!({"members":[
+            {"appointed":"2026-03-31"},
+            {"appointed":"2026-04-01"},
+            {"appointed":"2025-01-01","term_end_date":"2026-02-28"},
+            {"appointed":"2025-02-01","term_end_date":"2026-03-01"},
+            {"appointed":"2026-03-12","term_end_date":"2026-03-10"}
+        ]});
         assert!(in_window("board", &mut board, "2026-03-01", "2026-03-31"));
-        assert_eq!(board["members"].as_array().unwrap().len(), 1);
+        assert_eq!(board["members"].as_array().unwrap().len(), 2);
+        assert_eq!(board["members"][1]["term_end_date"], "2026-03-01");
         let mut bank = json!({"accounts":[{"opened":"2026-04-01"},{"closed":"2026-02-28"}]});
         assert!(!in_window(
             "bank-account",

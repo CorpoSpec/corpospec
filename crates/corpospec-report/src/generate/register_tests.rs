@@ -283,3 +283,123 @@ fn collection_paths_and_dates_are_preserved_per_record() {
         &["Privacy classification", "7300000 USD", "Berlin operations"],
     );
 }
+
+#[test]
+fn connector_addresses_never_reach_template_input_or_pdf() {
+    let temp = tempfile::tempdir().unwrap();
+    let company = temp.path().join("acme");
+    copy_dir_recursive(&companies().join("acme"), &company).unwrap();
+    let path = company.join("integrations/sources/app-store-connect.yaml");
+    let source = fs::read_to_string(&path).unwrap().replace(
+        "input_port:\n",
+        "input_port:\n  endpoint: https://internal.example.test/daily?source=PrivateEndpoint\n",
+    );
+    fs::write(path, source).unwrap();
+    let mut data = crate::loader::load_company_data(&company).unwrap();
+    assert!(data.integrations.iter().any(|i| {
+        i.input_port
+            .as_ref()
+            .and_then(|port| port.endpoint.as_deref())
+            .is_some_and(|endpoint| endpoint.contains("PrivateEndpoint"))
+    }));
+    super::separate_operating_links(&mut data);
+    let withheld = ["internal.example.test", "PrivateEndpoint"];
+    expect(
+        &serde_json::to_string(&data).unwrap(),
+        &["app-store-connect-api"],
+        &withheld,
+    );
+    let registers = crate::loader::operating_records(&company, None).unwrap();
+    expect(&serde_json::to_string(&registers).unwrap(), &[], &withheld);
+    assert_eq!(registers["integration"][0]["endpoint"], true);
+    if available() {
+        for profile in [
+            "monthly-update",
+            "board-pack",
+            "founder-briefing",
+            "data-room",
+        ] {
+            let text = render(temp.path(), "acme", profile, Some("integrations"), None);
+            expect(
+                &text,
+                &["App Store Connect", "app-store-connect-api"],
+                &withheld,
+            );
+            assert!(!text.contains("Endpoint declared"));
+        }
+        let private = render(
+            temp.path(),
+            "acme",
+            "data-room",
+            Some("operating-records"),
+            None,
+        );
+        expect(
+            &private,
+            &["Endpoint declared Yes", "appstoreconnect"],
+            &withheld,
+        );
+    }
+}
+
+#[test]
+fn age_verification_only_declares_the_selected_detail() {
+    let temp = tempfile::tempdir().unwrap();
+    let company = temp.path().join("acme");
+    copy_dir_recursive(&companies().join("acme"), &company).unwrap();
+    let path = company.join("legal/privacy-classification.yaml");
+    let source = fs::read_to_string(&path).unwrap();
+    // Discriminator alternatives can carry additional, inactive keys.
+    // Even the selected labels are free text and can carry private details.
+    for (kind, details, selected) in [
+        (
+            "self-declared-dob",
+            "provider: {nested: PrivateVendor}, flow: PrivateFlow",
+            None,
+        ),
+        (
+            "third-party-estimation",
+            "provider: PrivateVendor, flow: PrivateFlow",
+            Some("provider"),
+        ),
+        (
+            "parental-consent",
+            "provider: PrivateVendor, flow: PrivateFlow",
+            Some("flow"),
+        ),
+    ] {
+        fs::write(&path, format!("{source}\nage_gate:\n  minimum_age: 18\n  verification: {{kind: {kind}, {details}}}\n")).unwrap();
+        let registers = crate::loader::operating_records(&company, None).unwrap();
+        let method = &registers["privacy-classification"][0]["age_gate"]["verification"];
+        assert_eq!(method["kind"], kind);
+        let withheld = ["PrivateVendor", "PrivateFlow"];
+        expect(&serde_json::to_string(&registers).unwrap(), &[], &withheld);
+        let mut data = crate::loader::load_company_data(&company).unwrap();
+        super::separate_operating_links(&mut data);
+        expect(&serde_json::to_string(&data).unwrap(), &[], &withheld);
+        for key in ["provider", "flow"] {
+            assert_eq!(
+                method.get(key),
+                (selected == Some(key)).then_some(&serde_json::Value::Bool(true))
+            );
+        }
+        if available() {
+            let private = render(
+                temp.path(),
+                "acme",
+                "data-room",
+                Some("operating-records"),
+                None,
+            );
+            expect(&private, &[kind], &withheld);
+            assert_eq!(
+                private.contains("Provider declared Yes"),
+                selected == Some("provider")
+            );
+            assert_eq!(
+                private.contains("Flow declared Yes"),
+                selected == Some("flow")
+            );
+        }
+    }
+}

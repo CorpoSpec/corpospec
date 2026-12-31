@@ -16,9 +16,12 @@ fn bail<T>(message: impl Into<String>) -> Result<T> {
 // Clear the typed fields, never unrelated keys with the same spelling.
 fn separate_operating_links(data: &mut corpospec_types::aggregate::CompanyData) {
     data.manifest.operating_model = None;
-    // Connector settings and binding locations are never template inputs.
-    // Only the data-room register gets the connector kind and binding count.
+    // An endpoint URI can carry credentials, signed parameters or a private
+    // host. Remove it before serializing for any template, including custom ones.
     for connector in &mut data.integrations {
+        if let Some(port) = &mut connector.input_port {
+            port.endpoint = None;
+        }
         connector.config = None;
         connector.typed_config = None;
         connector.secret_bindings.clear();
