@@ -121,7 +121,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/entity-lifecycle.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/entity-lifecycle.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Append-only lifecycle event record. File layout:\n`.corpospec/entity/lifecycle/<entity>/<YYYY-MM-DD>-<event>.yaml`.\n\nNever overwrite an existing file; corrections post a sibling\n`correction` event referencing the original via the `corrects`\noptional field.",

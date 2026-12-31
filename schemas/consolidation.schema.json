@@ -206,7 +206,7 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/consolidation.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/consolidation.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Consolidation group — reporting scope for a parent entity.\n\nOne record per consolidation parent. Subsidiaries are linked by PathRef\nin `members[]`. Only explicitly linked direct interests are checked.\nA reporting scope cannot establish control or prove journal eliminations.",

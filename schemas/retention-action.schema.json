@@ -136,7 +136,7 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/retention-action.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/retention-action.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One retention clock for a defined batch in an asset. No subject names or\nraw source data are required. Completion is evidence, never an instruction.",

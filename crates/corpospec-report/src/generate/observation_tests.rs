@@ -419,7 +419,7 @@ fn exported_relations() -> Option<(PathBuf, bool)> {
     assert_eq!(release, version("creator-acme"));
     assert!(matches!(
         release.as_str(),
-        "0.20.0" | env!("CARGO_PKG_VERSION")
+        "0.20.0" | "0.21.0" | env!("CARGO_PKG_VERSION")
     ));
     Some((root, release != "0.20.0"))
 }

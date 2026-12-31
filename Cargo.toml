@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.21.0"
+version = "0.21.1"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -56,9 +56,9 @@ assert_cmd = "2"
 predicates = "3"
 
 # Internal
-corpospec-types = { path = "crates/corpospec-types", version = "=0.21.0" }
-corpospec-ontology = { path = "crates/corpospec-ontology", version = "=0.21.0" }
-corpospec-validate = { path = "crates/corpospec-validate", version = "=0.21.0" }
-corpospec-report = { path = "crates/corpospec-report", version = "=0.21.0" }
-corpospec-bridge = { path = "crates/corpospec-bridge", version = "=0.21.0" }
-corpospec-tui = { path = "crates/corpospec-tui", version = "=0.21.0" }
+corpospec-types = { path = "crates/corpospec-types", version = "=0.21.1" }
+corpospec-ontology = { path = "crates/corpospec-ontology", version = "=0.21.1" }
+corpospec-validate = { path = "crates/corpospec-validate", version = "=0.21.1" }
+corpospec-report = { path = "crates/corpospec-report", version = "=0.21.1" }
+corpospec-bridge = { path = "crates/corpospec-bridge", version = "=0.21.1" }
+corpospec-tui = { path = "crates/corpospec-tui", version = "=0.21.1" }

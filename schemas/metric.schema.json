@@ -125,7 +125,7 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/metric.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/metric.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Metric definition with formula, source, and standards mapping.",

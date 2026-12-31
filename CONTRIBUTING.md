@@ -61,11 +61,11 @@ site_examples="$(cd ../corpospec.com/content/examples && pwd)" &&
   CI=true CORPOSPEC_EXAMPLES_ROOT="$site_examples" scripts/check.sh
 ```
 
-The v0.20.0 export contains 991 registered documents. The v0.21.0 set has
-993, including a survey definition and its observation. The survey rule
+The v0.20.0 export contains 991 registered documents. Both v0.21.0 and
+v0.21.1 have 993, including a survey definition and its observation. The survey rule
 must fail on an empty selection in v0.20.0 and match one of four ACME
-observations in v0.21.0. Both sets check first-pass yield against Forge’s
-production execution.
+observations in either v0.21 release. Every set checks first-pass yield
+against Forge’s production execution.
 
 The retention replay checks the schema comment for each release and compares
 the underlying batch before applying the simulated hold. The field table
