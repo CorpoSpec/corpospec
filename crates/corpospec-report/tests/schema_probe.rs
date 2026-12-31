@@ -20,6 +20,7 @@ fn string_sample(schema: &Value) -> Value {
             "sample",
             "sample/item",
             "US",
+            "US-CA",
             "USD",
             "Q1",
             "#123456",

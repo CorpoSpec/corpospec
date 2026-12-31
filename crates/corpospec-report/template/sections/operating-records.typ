@@ -1,5 +1,5 @@
-// Private evidence appendix. Values come from the registered operating
-// records only when the data-room profile includes this section.
+// Private evidence appendix. Registered operating records and selected links
+// are available only when the data-room profile includes this section.
 #import "../theme.typ": *
 
 // Keep integer coefficients exact, including fractional scales and zero.
@@ -50,7 +50,78 @@
 // table, while zero, false and unavailable readings retain their meaning.
 #let detail(slug, record) = {
   let cells = row("Entity", record.at("entity", default: none))
-  if slug == "company-model" {
+  if slug == "manifest" {
+    cells += row("Repository created", record.at("created"))
+    cells += row("Operating model", record.at("operating_model"))
+  }
+  else if slug == "brand-foundation" {
+    cells += row("Colors", record.at("colors_ref", default: none))
+    cells += row("Typography", record.at("typography_ref", default: none))
+    cells += row("Logo", record.at("logo_ref", default: none))
+    cells += row("Iconography", record.at("iconography_ref", default: none))
+    cells += row("Writing guidance", record.at("voice_ref", default: none))
+  }
+  else if slug == "option-plan" {
+    cells += row("Effective from", record.at("effective_from"))
+    cells += row("Pool policy decision", record.at("pool_decision"))
+  }
+  else if slug == "legal-action-item" {
+    cells += row("Owner", record.at("owner", default: none))
+    cells += row("Due", record.at("due_date", default: none))
+    cells += row("Current status", record.at("status"))
+    cells += row("Filing", record.at("filing", default: none))
+    for action in record.at("depends_on", default: ()) {
+      cells += row("Prerequisite", action)
+    }
+  }
+  else if slug == "tax-profile" {
+    for schedule in record.at("contribution_schedules") {
+      cells += group("Employer reference schedule")
+      cells += row("Employer", schedule.at("employer"))
+      cells += row("Jurisdiction", schedule.at("jurisdiction"))
+      cells += row("Assessment currency", schedule.at("assessment_currency"))
+      cells += row("Effective year", schedule.at("effective_year"))
+      for rule in schedule.at("rules") {
+        cells += row("Contribution rule", rule)
+      }
+    }
+  }
+  else if slug == "statutory-contribution" {
+    cells += row("Rule code", record.at("kind"))
+    cells += row("Jurisdiction", record.at("jurisdiction"))
+    cells += row("Subdivision", record.at("subdivision"))
+    cells += row("Assessment currency", record.at("assessment_currency"))
+    cells += row("Effective year", record.at("effective_year"))
+  }
+  else if slug == "market-sizing" {
+    cells += row("As of", record.at("as_of", default: none))
+    for profile in record.at("icps") {
+      cells += row("Customer profile", profile)
+    }
+  }
+  else if slug == "gtm-strategy" {
+    cells += row("As of", record.at("as_of", default: none))
+    cells += row("Market estimate", record.at("market_sizing", default: none))
+    for profile in record.at("competitive_landscape", default: ()) {
+      cells += row("Market participant", profile)
+    }
+  }
+  else if slug == "cohort" {
+    cells += row("Product", record.at("product", default: none))
+    cells += row("Acquisition date", record.at("period"))
+    cells += row("Cohort size", record.at("size"))
+    cells += row("Retention decimals (fraction)", record.at("retention_decimals", default: none))
+  }
+  else if slug == "financial-model" {
+    let period = record.at("period")
+    cells += row("Period start", period.at("start"))
+    cells += row("Period end", period.at("end", default: none))
+    for line in record.at("revenue_breakdown") {
+      cells += group(line.at("stream"))
+      cells += row("Revenue", amount(line.at("amount")))
+    }
+  }
+  else if slug == "company-model" {
     cells += row("Reviewed", record.at("as_of", default: none))
     for plan in record.at("pillars") {
       cells += group(upper(plan.at("pillar")) + "  /  " + plan.at("mode").replace("_", " "))
@@ -386,16 +457,25 @@
 }
 
 #let kinds = (
+    ("manifest", "Operating model reference"),
     ("company-model", "Company scope"),
     ("ownership-link", "Ownership"),
+    ("option-plan", "Option pool policy"),
     ("work-assignment", "Work assignments"),
     ("leave-policy", "Leave policies"),
     ("payroll-batch", "Payroll batches"),
     ("delegation", "Delegated authority"),
     ("approval-decision", "Approval decisions"),
     ("agreement-obligation", "Agreement obligations"),
+    ("legal-action-item", "Legal action links"),
+    ("tax-profile", "Contribution reference schedules"),
+    ("statutory-contribution", "Regional contribution rules"),
     ("cash-account", "Cash accounts"),
     ("settlement", "Settlements"),
+    ("financial-model", "Revenue by stream"),
+    ("market-sizing", "Market sizing inputs"),
+    ("gtm-strategy", "Go-to-market references"),
+    ("cohort", "Acquisition cohorts"),
     ("location", "Locations"),
     ("item-revision", "Item revisions"),
     ("offer", "Offers"),
@@ -406,6 +486,7 @@
     ("integration-run", "Integration receipts"),
     ("metric-observation", "Scoped measurements"),
     ("metric-snapshot", "Company snapshots"),
+    ("brand-foundation", "Brand references"),
     ("brand-use", "Brand permissions"),
     ("publication-outlet", "Publication outlets"),
     ("publication", "Publications"),
@@ -432,7 +513,7 @@
     if entries.len() == 0 { continue }
     subsection-heading(title + "  ·  " + str(entries.len()))
     for record in entries {
-      let identifier = record.at("id", default: none)
+      let identifier = if key == "manifest" { "manifest.yaml" } else { record.at("id", default: none) }
       if identifier == none {
         identifier = record.at("metric") + " · " + record.at("date")
       }

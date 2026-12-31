@@ -39,15 +39,45 @@ fn check_owner(index: &Index<'_>, stream: &Value, owner: &Value, credits: &[Reco
         check(index.target(stream, "channel", "channel")?)?;
     }
     if !stream["digital_product"].is_null() {
-        check(index.target(stream, "digital_product", "digital-product")?)?;
+        let product = index.target(stream, "digital_product", "digital-product")?;
+        check(product)?;
+        let declarations = list(product, "associated_revenue_streams");
+        require(
+            declarations.is_empty()
+                || declarations.iter().any(|reference| {
+                    reference
+                        .as_str()
+                        .and_then(|id| index.lookup(id, "revenue-stream").ok())
+                        .is_some_and(|resolved| std::ptr::eq(resolved, stream))
+                }),
+            "product and revenue stream links disagree",
+        )?;
     }
     // The channel earns the sponsorship. Its sponsor is the counterparty.
     if !stream["sponsorship"].is_null() {
         let deal = index.target(stream, "sponsorship", "sponsorship")?;
         check(index.target(deal, "channel", "channel")?)?;
+        require(
+            deal["associated_revenue_stream"].is_null()
+                || std::ptr::eq(
+                    index.target(deal, "associated_revenue_stream", "revenue-stream")?,
+                    stream,
+                ),
+            "sponsorship and revenue stream links disagree",
+        )?;
     }
     // Both product and sponsorship links may be declared on just one side.
     for credit in credits {
+        let field = if credit.slug == "sponsorship" {
+            "sponsorship"
+        } else {
+            "digital_product"
+        };
+        require(
+            stream[field].is_null()
+                || std::ptr::eq(index.target(stream, field, credit.slug)?, credit.value),
+            "revenue breakdown and credited source disagree",
+        )?;
         check(if credit.slug == "sponsorship" {
             index.target(credit.value, "channel", "channel")?
         } else {
@@ -384,6 +414,44 @@ mod tests {
             assert_eq!(errors(&books), Vec::<String>::new());
             change(&mut books, owner, "/entity_id", json!("entity/other"));
             assert!(!errors(&books).is_empty(), "accepted a foreign {key}");
+        }
+    }
+
+    #[test]
+    fn matching_owner_cannot_hide_crossed_stream_links() {
+        for (field, source, inverse, other) in [
+            (
+                "sponsorship",
+                SPONSORSHIP,
+                "associated_revenue_stream",
+                "creator/sponsorships/other.yaml",
+            ),
+            (
+                "digital_product",
+                PRODUCT,
+                "associated_revenue_streams",
+                "creator/digital-products/other.yaml",
+            ),
+        ] {
+            let mut books = month();
+            books.get_mut(ADS).unwrap()[field] = json!(source.trim_end_matches(".yaml"));
+            let reference = |s: &str| {
+                if field == "sponsorship" {
+                    json!(s)
+                } else {
+                    json!([s])
+                }
+            };
+            books.get_mut(source).unwrap()[inverse] = reference("creator/revenue-streams/ad");
+            assert!(errors(&books).is_empty());
+            books.get_mut(source).unwrap()[inverse] = reference("creator/revenue-streams/shop");
+            assert!(!errors(&books).is_empty());
+            books.get_mut(source).unwrap()[inverse] = Value::Null;
+            let mut other_doc = books[source].clone();
+            other_doc["id"] = json!(other.trim_end_matches(".yaml"));
+            other_doc[inverse] = reference("creator/revenue-streams/ad-sales");
+            books.insert(other, other_doc);
+            assert!(!errors(&books).is_empty());
         }
     }
 
