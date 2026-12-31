@@ -107,6 +107,18 @@ pub struct Boundary {
     pub target: Option<String>,
 }
 
+impl Boundary {
+    fn historical_citation(&self) -> bool {
+        self.kind == Kind::Missing
+            && self
+                .field
+                .strip_prefix("related[")
+                .and_then(|s| s.strip_suffix(']'))
+                .is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
+            && corpospec_types::root_for_path(&self.source).is_some_and(|r| r.slug == "bdr")
+    }
+}
+
 #[derive(Serialize, Debug)]
 pub struct Report {
     pub scope: Option<Scope>,
@@ -123,6 +135,15 @@ impl Report {
     /// Index the whole company. The result contains filenames and field names.
     pub fn all(snapshot: &Snapshot) -> Result<Self> {
         graph::Graph::index(snapshot)?.report(None)
+    }
+
+    /// Operational checks follow validation policy for old background
+    /// citations. The strict link audit below still reports every missing
+    /// reference. Never excuse supersession links or ambiguous identities.
+    pub(crate) fn has_blocking_references(&self) -> bool {
+        self.boundaries
+            .iter()
+            .any(|b| b.kind.broken() && !b.historical_citation())
     }
 
     pub fn enforce(&self) -> Result<()> {
@@ -187,5 +208,34 @@ impl Options {
             report.write_html(path)?;
         }
         Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod citations {
+    use super::*;
+
+    #[test]
+    fn only_a_missing_background_decision_citation_is_nonblocking() {
+        let path = "governance/decisions/0001-heat-origin.md";
+        for (kind, field, source, allowed) in [
+            (Kind::Missing, "related[0]", path, true),
+            (Kind::Missing, "related[10]", path, true),
+            (Kind::WrongType, "related[0]", path, false),
+            (Kind::InvalidReference, "related[0]", path, false),
+            (Kind::Missing, "related[]", path, false),
+            (Kind::Missing, "related[0].owner", path, false),
+            (Kind::Missing, "supersedes[0]", path, false),
+            (Kind::Missing, "related[0]", "entity/company.yaml", false),
+        ] {
+            let b = Boundary {
+                source: source.into(),
+                field: field.into(),
+                kind,
+                target: None,
+            };
+            assert!(b.kind.broken());
+            assert_eq!(b.historical_citation(), allowed);
+        }
     }
 }

@@ -1,0 +1,187 @@
+{
+  "version": "corpospec.lifecycle/v1",
+  "stages": [
+    {
+      "id": "restore-drill",
+      "title": "Inspect the separate April 1 database exercise",
+      "checks": [
+        {
+          "schema": "disaster-recovery-plan",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/dr/postgres-prod"}],
+          "tests": [
+            {"test": "equals", "field": "status", "value": "approved"},
+            {"test": "equals", "field": "failover_runbook", "value": "operations/runbooks/postgres-failover"},
+            {"test": "equals", "field": "tests.conducted_on", "value": "2026-04-01"},
+            {"test": "equals", "field": "tests.outcome", "value": "passed_with_observations"}
+          ]
+        },
+        {
+          "schema": "runbook",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/runbooks/postgres-failover"}],
+          "tests": [
+            {"test": "equals", "field": "owner", "value": "people/team/raj-patel"},
+            {"test": "equals", "field": "system", "value": "operations/services/api"},
+            {"test": "equals", "field": "last_drilled", "value": "2026-04-01"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notice-drill",
+      "title": "Find the communications rehearsal and draft procedure",
+      "checks": [
+        {
+          "schema": "business-continuity-plan",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/bcp/customer-comms-outage"}],
+          "tests": [
+            {"test": "equals", "field": "owner", "value": "people/team/erin-foster"},
+            {"test": "equals", "field": "business_process", "value": "operations/processes/incident-response-drill"},
+            {"test": "equals", "field": "runbook_ref", "value": "operations/runbooks/customer-comms"},
+            {"test": "equals", "field": "tests.conducted_on", "value": "2026-04-08"},
+            {"test": "equals", "field": "tests.objectives_met", "value": true},
+            {"test": "equals", "field": "tests.report_ref", "value": "operations/bcp/2026-04-08-tabletop.md"}
+          ]
+        },
+        {
+          "schema": "process-map",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/processes/incident-response-drill"}],
+          "tests": [
+            {"test": "equals", "field": "owner", "value": "people/team/erin-foster"},
+            {"test": "equals", "field": "last_modeled_on", "value": "2026-04-09"}
+          ]
+        },
+        {
+          "schema": "runbook",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/runbooks/customer-comms"}],
+          "tests": [
+            {"test": "equals", "field": "owner", "value": "people/team/erin-foster"},
+            {"test": "equals", "field": "system", "value": "operations/services/api"},
+            {"test": "equals", "field": "last_drilled", "value": "2026-04-08"},
+            {"test": "equals", "field": "status", "value": "draft"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "respond",
+      "title": "Trace the degradation to the verified index change",
+      "after": ["notice-drill"],
+      "checks": [
+        {
+          "schema": "service-catalog-entry",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/services/api"}],
+          "tests": [
+            {"test": "equals", "field": "owner", "value": "people/team/raj-patel"},
+            {"test": "equals", "field": "bcp_ref", "value": "operations/bcp/customer-comms-outage"},
+            {"test": "equals", "field": "dr_plan_ref", "value": "operations/dr/postgres-prod"},
+            {"test": "equals", "field": "sla_ref", "value": "operations/slas/enterprise-2026"}
+          ]
+        },
+        {
+          "schema": "incident",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/incidents/2026-04-015-api-degradation"}],
+          "tests": [
+            {"test": "equals", "field": "affected_services", "value": "operations/services/api"},
+            {"test": "equals", "field": "affected_customers", "value": 12},
+            {"test": "equals", "field": "status", "value": "closed"},
+            {"test": "equals", "field": "status_page_updated", "value": true},
+            {"test": "equals", "field": "corrective_actions.completed", "value": true},
+            {"test": "equals", "field": "postmortem_ref", "value": "governance/decisions/0032-run-latency-check.md"}
+          ]
+        },
+        {
+          "schema": "change-request",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/changes/cr-2026-04-001"}],
+          "tests": [
+            {"test": "equals", "field": "triggering_incident", "value": "operations/incidents/2026-04-015-api-degradation"},
+            {"test": "equals", "field": "status", "value": "verified"},
+            {"test": "equals", "field": "implemented_at", "value": "2026-04-15T09:45:00Z"},
+            {"test": "equals", "field": "verified_at", "value": "2026-04-15T09:55:00Z"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Identify the release threshold adopted on April 29",
+      "after": ["respond"],
+      "checks": [
+        {
+          "schema": "meeting-record",
+          "scope": "all",
+          "select": [{"field": "id", "value": "knowledge/meetings/2026-04-29-run-creation"}],
+          "tests": [
+            {"test": "equals", "field": "held_on", "value": "2026-04-29"},
+            {"test": "equals", "field": "resolutions.bdr_ref", "value": "governance/decisions/0032-run-latency-check"},
+            {"test": "equals", "field": "resolutions.outcome", "value": "passed"}
+          ]
+        },
+        {
+          "schema": "bdr",
+          "scope": "all",
+          "select": [{"field": "id", "value": "governance/decisions/0032-run-latency-check"}],
+          "tests": [
+            {"test": "equals", "field": "status", "value": "accepted"},
+            {"test": "equals", "field": "date", "value": "2026-04-29"}
+          ]
+        },
+        {
+          "schema": "kpi-definition",
+          "scope": "all",
+          "select": [{"field": "id", "value": "metrics/kpis/run-creation-p99"}],
+          "tests": [
+            {"test": "equals", "field": "unit", "value": "ms"},
+            {"test": "equals", "field": "target_value", "value": 350},
+            {"test": "equals", "field": "effective_from", "value": "2026-04-29"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "credits",
+      "title": "Locate the April results and the recorded Enterprise credit",
+      "after": ["review"],
+      "checks": [
+        {
+          "schema": "service-level-agreement",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/slas/enterprise-2026"}],
+          "tests": [
+            {"test": "equals", "field": "owner", "value": "people/team/erin-foster"},
+            {"test": "equals", "field": "service", "value": "product/features/api"},
+            {"test": "present", "field": "period_history.actual_pct"},
+            {"test": "present", "field": "period_history.breached"}
+          ]
+        },
+        {
+          "schema": "service-level-agreement",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/slas/pro-2026"}],
+          "tests": [
+            {"test": "equals", "field": "owner", "value": "people/team/erin-foster"},
+            {"test": "equals", "field": "service", "value": "product/features/api"},
+            {"test": "present", "field": "period_history.actual_pct"},
+            {"test": "present", "field": "period_history.breached"}
+          ]
+        },
+        {
+          "schema": "incident",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/incidents/2026-04-015-api-degradation"}],
+          "tests": [
+            {"test": "equals", "field": "sla_credit_triggered", "value": true},
+            {"test": "equals", "field": "sla_credit_pct", "value": 10}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -13,6 +13,6 @@ owner: people/team/raj-patel
 rollout_pct: 100.0
 targeting_rules: []
 created_at: "2026-01-10"
-decision_ref: governance/decisions/0025-onboarding-flow
+decision_ref: operations/experiments/checkout-flow-v2
 platform: growthbook
 max_age_warning_days: 90

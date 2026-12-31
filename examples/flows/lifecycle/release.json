@@ -11,10 +11,30 @@
     },
     {
       "id": "build",
-      "title": "Trace the release to product and components",
+      "title": "Trace ACME server 1.8.0 to its product and component inventory",
       "after": ["service"],
       "checks": [
-        {"schema": "release-record", "scope": "all", "tests": [{"test": "links_to", "field": "product", "target": "product"}, {"test": "links_to", "field": "sbom_ref", "target": "software-bill-of-materials"}, {"test": "links_to", "field": "release_manager", "target": "person"}, {"test": "present", "field": "git_ref"}]}
+        {"schema": "release-record", "scope": "all", "tests": [{"test": "links_to", "field": "product", "target": "product"}, {"test": "links_to", "field": "sbom_ref", "target": "software-bill-of-materials"}, {"test": "links_to", "field": "release_manager", "target": "person"}, {"test": "present", "field": "git_ref"}]},
+        {
+          "schema": "release-record",
+          "scope": "all",
+          "select": [{"field": "id", "value": "operations/releases/server-1-8-0"}],
+          "tests": [
+            {"test": "equals", "field": "version", "value": "1.8.0"},
+            {"test": "equals", "field": "product", "value": "product/overview"},
+            {"test": "equals", "field": "sbom_ref", "value": "legal/security/sbom/server-1-8-0"}
+          ]
+        },
+        {
+          "schema": "software-bill-of-materials",
+          "scope": "all",
+          "select": [{"field": "id", "value": "legal/security/sbom/server-1-8-0"}],
+          "tests": [
+            {"test": "equals", "field": "subject", "value": "product/overview"},
+            {"test": "equals", "field": "subject_version", "value": "1.8.0"},
+            {"test": "present", "field": "components.name"}
+          ]
+        }
       ]
     },
     {

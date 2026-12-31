@@ -2,6 +2,7 @@
 //! Layer 2 validates shapes, dates and scales. Layer 3 resolves typed edges.
 
 use super::foundation::Record;
+use super::stock::visible_label;
 use chrono::{Months, NaiveDate};
 use corpospec_types::common::{IsoCountry, PathRef};
 use corpospec_types::consent_record::{ConsentState, StandaloneConsentRecord};
@@ -17,7 +18,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 /// Use either a declared identity or a local, suffixless file path.
-struct Graph<'a>(HashMap<&'a str, &'a Value>);
+struct Graph<'a>(HashMap<&'a str, Record<'a>>);
 
 impl<'a> Graph<'a> {
     fn new(records: &[Record<'a>]) -> Self {
@@ -28,24 +29,27 @@ impl<'a> Graph<'a> {
                 .strip_suffix(".yaml")
                 .or_else(|| r.path.strip_suffix(".yml"))
                 .unwrap_or(r.path);
-            map.insert(path, r.value);
+            map.insert(path, *r);
         }
         for r in records {
             if let Some(id) = r.value["id"].as_str() {
-                map.insert(id, r.value);
+                map.insert(id, *r);
             }
         }
         Self(map)
     }
 
+    fn record(&self, key: &str) -> Option<Record<'a>> {
+        self.0.get(key).copied()
+    }
+
     fn get(&self, key: &PathRef) -> Option<&'a Value> {
-        self.0.get(key.0.as_str()).copied()
+        self.record(&key.0).map(|r| r.value)
     }
 
     fn canonical<'b>(&'b self, key: &'b str) -> &'b str {
-        self.0
-            .get(key)
-            .and_then(|v| v["id"].as_str())
+        self.record(key)
+            .and_then(|r| r.value["id"].as_str())
             .unwrap_or(key)
     }
 
@@ -77,6 +81,80 @@ fn duplicate_territory(territories: &[IsoCountry]) -> bool {
     duplicate(territories.iter().map(|region| region.0.as_str()))
 }
 
+// A work can be syndicated. The channel earning a campaign must be the
+// publishing channel or the channel of the original video when both are
+// known. A mailing list or a draft need not supply either.
+fn publication_credit(
+    graph: &Graph<'_>,
+    p: &Publication,
+    outlet: &PublicationOutlet,
+    fail: &mut impl FnMut(&str),
+) {
+    let deal = p.sponsorship.as_ref().and_then(|key| graph.get(key));
+    let stream = p.revenue_stream.as_ref().and_then(|key| graph.get(key));
+    let video = p
+        .work
+        .as_ref()
+        .and_then(|key| graph.record(&key.0))
+        .filter(|record| record.slug == "video");
+
+    // Platform ad revenue can coexist with a sponsorship on the same work.
+    // Compare the credited bucket only when it represents a sponsorship.
+    let sponsored =
+        stream.is_some_and(|s| s["kind"] == "sponsorship" || !s["sponsorship"].is_null());
+    if sponsored
+        && let Some(key) = &p.revenue_stream
+        && let Some(declared) = deal.and_then(|v| v["associated_revenue_stream"].as_str())
+        && graph.canonical(declared) != graph.canonical(&key.0)
+    {
+        fail("publication and sponsorship identify different revenue streams");
+    }
+    if let Some(key) = &p.sponsorship
+        && let Some(declared) = stream.and_then(|v| v["sponsorship"].as_str())
+        && graph.canonical(declared) != graph.canonical(&key.0)
+    {
+        fail("publication and revenue stream identify different sponsorships");
+    }
+    // A list of delivered videos may legitimately omit a future placement.
+    if p.published_on.is_some()
+        && let Some(work) = video.and_then(|r| r.value["id"].as_str())
+        && let Some(videos) = deal.and_then(|v| v["associated_videos"].as_array())
+        && !videos.is_empty()
+        && !videos
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|id| graph.canonical(id) == graph.canonical(work))
+    {
+        fail("publication work is missing from the sponsorship's associated videos");
+    }
+
+    let original = video.and_then(|r| r.value["channel"].as_str());
+    let channel = outlet.channel.as_ref().map(|r| graph.canonical(&r.0));
+    let mut credited = None;
+    for key in [deal, stream]
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v["channel"].as_str())
+    {
+        let id = graph.canonical(key);
+        if sponsored && credited.replace(id).is_some_and(|prior| prior != id) {
+            fail("sponsorship and revenue stream credit different channels");
+        }
+        if channel.is_some_and(|outlet| outlet != id)
+            && !original.is_some_and(|source| graph.canonical(source) == id)
+        {
+            fail("credited channel differs from the publication outlet and original video");
+        }
+        if let Some(owner) = graph
+            .record(key)
+            .and_then(|r| r.value["entity_id"].as_str())
+            && graph.canonical(owner) != graph.canonical(&p.entity.0)
+        {
+            fail("publication credits a channel belonging to another entity");
+        }
+    }
+}
+
 fn publication(graph: &Graph<'_>, p: &Publication, fail: &mut impl FnMut(&str)) {
     // A published date supersedes the plan, which may legitimately have moved.
     let release = p.published_on.as_ref().or(p.scheduled_for.as_ref());
@@ -93,6 +171,9 @@ fn publication(graph: &Graph<'_>, p: &Publication, fail: &mut impl FnMut(&str)) 
     let mut seen = HashSet::new();
     let mut units = HashMap::new();
     for m in &p.measurements {
+        if let Some(definition) = &m.definition {
+            graph.check_entity(&p.entity, definition, "entity", fail);
+        }
         if m.period_start.0 > m.period_end.0
             || p.published_on
                 .as_ref()
@@ -128,6 +209,7 @@ fn publication(graph: &Graph<'_>, p: &Publication, fail: &mut impl FnMut(&str)) 
         fail("release requires a readable publication outlet");
         return;
     };
+    publication_credit(graph, p, &outlet, fail);
     if let Some(day) = release
         && (outlet.opened_on.is_some_and(|open| day.0 < open.0)
             || outlet.closed_on.is_some_and(|close| day.0 > close.0))
@@ -158,6 +240,15 @@ fn publication(graph: &Graph<'_>, p: &Publication, fail: &mut impl FnMut(&str)) 
 }
 
 fn retention(graph: &Graph<'_>, a: &RetentionAction, fail: &mut impl FnMut(&str)) {
+    // Reasons can include line breaks and combining or joining characters.
+    // Require at least one visible character without repeating private text.
+    static VISIBLE_TEXT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"[^\p{Cc}\p{Cf}\p{Z}\p{M}\p{Default_Ignorable_Code_Point}\u{2800}]")
+            .expect("visible reason character classes")
+    });
+    if !visible_label(&a.batch) {
+        fail("a retention action needs a visible batch identifier");
+    }
     graph.check_entity(&a.entity, &a.asset, "entity", fail);
     graph.check_entity(&a.entity, &a.schedule, "entity", fail);
     if let Some(key) = &a.processing_record {
@@ -169,12 +260,26 @@ fn retention(graph: &Graph<'_>, a: &RetentionAction, fail: &mut impl FnMut(&str)
     if a.triggered_on.0 > a.due_on.0 {
         fail("due_on is before triggered_on");
     }
-    if let Some(done) = &a.completion
-        && done.completed_on.0 < a.due_on.0
-    {
-        fail("completion predates the retention deadline");
+    if let Some(done) = &a.completion {
+        if done.completed_on.0 < a.due_on.0 {
+            fail("completion predates the retention deadline");
+        }
+        if !visible_label(&done.evidence.0) {
+            fail("disposition needs a visible completion evidence reference");
+        }
     }
     for hold in &a.holds {
+        if !VISIBLE_TEXT.is_match(&hold.reason) {
+            fail("a hold needs a visible reason");
+        }
+        if !visible_label(&hold.evidence.0)
+            || hold
+                .release_evidence
+                .as_ref()
+                .is_some_and(|e| !visible_label(&e.0))
+        {
+            fail("placement and release need visible hold evidence references");
+        }
         if hold.released_on.is_some() != hold.release_evidence.is_some()
             || hold
                 .released_on
@@ -625,6 +730,139 @@ mod tests {
     }
 
     #[test]
+    fn sponsored_placements_follow_the_actual_video_and_reciprocal_stream_links() {
+        let load = |id| example("creator-acme", id);
+        let release = load("creator/publications/trial-cohorts");
+        let outlet = load("creator/outlets/main-video");
+        let video = load("creator/videos/trial-cohorts");
+        let deal = load("creator/sponsorships/2026-q3-pipeline-deal");
+        let stream = load("creator/revenue-streams/pipeline-campaign");
+        passes(&[&release, &outlet, &video, &deal, &stream]);
+
+        let mut wrong = deal.clone();
+        wrong["associated_videos"] = json!(["creator/videos/refund-ledger"]);
+        fails(
+            &[&release, &outlet, &video, &wrong, &stream],
+            "associated videos",
+        );
+        wrong["associated_videos"] = json!([]);
+        // Incomplete or planned deliveries need not have an association list.
+        passes(&[&release, &outlet, &video, &wrong, &stream]);
+        wrong["associated_revenue_stream"] = "creator/revenue-streams/sponsorships-q2".into();
+        fails(
+            &[&release, &outlet, &video, &wrong, &stream],
+            "revenue stream",
+        );
+
+        let mut wrong = stream.clone();
+        wrong["sponsorship"] = "creator/sponsorships/2026-q2-techbrand".into();
+        fails(&[&release, &outlet, &video, &deal, &wrong], "sponsorship");
+        wrong["sponsorship"] = Value::Null;
+        passes(&[&release, &outlet, &video, &deal, &wrong]);
+        wrong["channel"] = "creator/channels/other".into();
+        fails(&[&release, &outlet, &video, &deal, &wrong], "channel");
+    }
+
+    #[test]
+    fn planned_episodes_and_parallel_ad_revenue_are_valid() {
+        let load = |id| example("creator-acme", id);
+        let mut release = load("creator/publications/trial-cohorts");
+        let outlet = load("creator/outlets/main-video");
+        let video = load("creator/videos/trial-cohorts");
+        let mut deal = load("creator/sponsorships/2026-q3-pipeline-deal");
+        let ads = load("creator/revenue-streams/ads");
+        release["revenue_stream"] = ads["id"].clone();
+        passes(&[&release, &outlet, &video, &deal, &ads]);
+        release["scheduled_for"] = release["published_on"].take();
+        release["measurements"] = json!([]);
+        deal["associated_videos"] = json!(["creator/videos/refund-ledger"]);
+        passes(&[&release, &outlet, &video, &deal, &ads]);
+    }
+
+    #[test]
+    fn placement_links_resolve_a_video_by_id_and_registered_path() {
+        let mut release = example("creator-acme", "creator/publications/trial-cohorts");
+        let outlet = example("creator-acme", "creator/outlets/main-video");
+        let video = example("creator-acme", "creator/videos/trial-cohorts");
+        let deal = example("creator-acme", "creator/sponsorships/2026-q3-pipeline-deal");
+        release["work"] = "creator/videos/copied".into();
+        let records = [
+            Record {
+                path: "creator/publications/trial-cohorts.yaml",
+                value: &release,
+                slug: "publication",
+            },
+            Record {
+                path: "creator/outlets/main-video.yaml",
+                value: &outlet,
+                slug: "publication-outlet",
+            },
+            Record {
+                path: "creator/videos/copied.yaml",
+                value: &video,
+                slug: "video",
+            },
+            Record {
+                path: "creator/sponsorships/2026-q3-pipeline-deal.yaml",
+                value: &deal,
+                slug: "sponsorship",
+            },
+        ];
+        let mut out = Vec::new();
+        validate(&records, &mut out);
+        assert!(out.is_empty(), "{out:?}");
+    }
+
+    #[test]
+    fn cross_posts_may_reuse_work_but_cannot_claim_an_unrelated_channel() {
+        let load = |id| example("creator-acme", id);
+        let mut release = load("creator/publications/trial-cohorts");
+        let mut outlet = load("creator/outlets/main-video");
+        let video = load("creator/videos/trial-cohorts");
+        let mut deal = load("creator/sponsorships/2026-q3-pipeline-deal");
+        let mut channel = load("creator/channels/main-channel");
+        outlet["channel"] = "creator/channels/second".into();
+        release["published_on"] = "2026-09-11".into();
+        release["measurements"] = json!([]);
+        // A later distribution does not change the original video's channel or date.
+        passes(&[&release, &outlet, &video, &deal, &channel]);
+        channel["entity_id"] = "entity/other".into();
+        fails(
+            &[&release, &outlet, &video, &deal, &channel],
+            "another entity",
+        );
+        deal["channel"] = "creator/channels/unrelated".into();
+        fails(&[&release, &outlet, &video, &deal], "channel");
+        release["sponsorship"] = Value::Null;
+        release["revenue_stream"] = Value::Null;
+        passes(&[&release, &outlet, &video, &channel]);
+    }
+
+    #[test]
+    fn sponsorship_context_for_an_email_need_not_appear_in_a_video_list() {
+        let mut letter = example("creator-acme", RELEASE);
+        let grant = example("creator-acme", USE);
+        let outlet = example("creator-acme", OUTLET);
+        let product = example("creator-acme", "creator/digital-products/agentic-os-cohort");
+        let deal = example("creator-acme", "creator/sponsorships/2026-q3-pipeline-deal");
+        letter["sponsorship"] = deal["id"].clone();
+        letter["revenue_stream"] = Value::Null;
+        passes(&[&letter, &grant, &outlet, &product, &deal]);
+    }
+
+    #[test]
+    fn publication_measurements_are_local_to_the_kpi_owner() {
+        let mut issue = example("creator-acme", RELEASE);
+        let grant = example("creator-acme", USE);
+        let outlet = example("creator-acme", OUTLET);
+        let mut kpi = json!({"id":"metrics/kpis/deliveries","entity":"entity/creator-acme"});
+        issue["measurements"][0]["definition"] = kpi["id"].clone();
+        passes(&[&issue, &grant, &outlet, &kpi]);
+        kpi["entity"] = "entity/other".into();
+        fails(&[&issue, &grant, &outlet, &kpi], "another entity");
+    }
+
+    #[test]
     fn definitions_resolve_by_entity_context_language_and_date() {
         let mut a = example("acme", TERM);
         let mut b = a.clone();
@@ -641,6 +879,34 @@ mod tests {
         passes(&[&a, &b]);
         a["aliases"] = json!(["ARR", "arr"]);
         fails(&[&a], "overlaps");
+    }
+
+    #[test]
+    fn retention_requires_visible_identifiers_evidence_and_hold_reasons() {
+        let mut a = example("swim", ACTION);
+        let s = example("swim", SCHEDULE);
+        let c = example("swim", CONSENT);
+        a["holds"] = json!([{
+            "placed_on":"2027-04-08","evidence":"evidence/holds/start",
+            "reason":"Review acknowledgement.\n\nAwait operator’s response.",
+            "released_on":"2027-04-13","release_evidence":"evidence/holds/end"
+        }]);
+        a["completion"] = json!({"completed_on":"2027-04-14","disposition":"secure_wipe",
+            "performed_by":"people/team/ella-reed","evidence":"evidence/logs/done"});
+        passes(&[&a, &s, &c]);
+        for (path, message) in [
+            ("/batch", "visible batch"),
+            ("/holds/0/reason", "visible reason"),
+            ("/holds/0/evidence", "visible hold evidence"),
+            ("/holds/0/release_evidence", "visible hold evidence"),
+            ("/completion/evidence", "visible completion evidence"),
+        ] {
+            let mut hidden = a.clone();
+            *hidden.pointer_mut(path).unwrap() = " \n\u{200b}\u{2800}\u{0301} ".into();
+            fails(&[&hidden, &s, &c], message);
+        }
+        a["batch"] = "receipt-\u{200b}042".into();
+        fails(&[&a, &s, &c], "visible batch");
     }
 
     #[test]

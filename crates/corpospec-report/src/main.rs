@@ -34,6 +34,13 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Review retention holds, deadlines and completions as of a date (private)
+    Retention {
+        #[command(flatten)]
+        options: corpospec_report::retention::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Trace typed record references and find evidence paths (private)
     Links {
         #[command(flatten)]
@@ -158,6 +165,18 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Some(CliCommand::Stock { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Retention { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
                 println!();

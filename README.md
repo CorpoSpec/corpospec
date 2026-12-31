@@ -134,6 +134,23 @@ Relay received USD 1,710 after refunds. The creator earned USD 18,500 after
 the September placement and collected the invoice in October. Both examples
 distinguish the customer’s purchase from cash received by the operator.
 
+## Follow an incident or a customer request
+
+[ACME’s April incident](examples/flows/continuity/README.md) connects the
+runbook to an 11-minute notice, service restoration and a monthly credit
+review. Read the availability commitments for each plan before applying
+a credit. The records alone cannot establish that cash was refunded.
+
+[Swim’s withdrawal receipt](examples/flows/retention/README.md) has its own
+schedule after an image is removed. Review what was due on a particular
+day, including time on hold and elapsed days after release.
+
+```sh
+corpospec lifecycle . --corpospec-dir examples/acme \
+  --plan examples/flows/continuity/plan.json --require credits
+corpospec report retention . --corpospec-dir examples/swim --as-of 2026-06-01 --check
+```
+
 ## Find a disconnected record
 
 Run `corpospec report links . --corpospec-dir examples/acme --require-connected --html connections.html`
