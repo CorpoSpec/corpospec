@@ -1,0 +1,27 @@
+{
+  "version": "corpospec.trust/v1",
+  "book": "fieldwork-readings",
+  "start": "2026-01-01",
+  "end": "2026-03-31",
+  "entities": [
+    "entity/fieldwork"
+  ],
+  "quorum": 2,
+  "maximum_age_days": 14,
+  "authorities": [
+    {
+      "id": "trust",
+      "organization": "fieldwork-trust",
+      "public_key_hex": "80f3d124ae9007dea493fbb7c3b16caf9fd8712c7018c941b17eaf8fa35fccfe",
+      "valid_from": "2026-01-01",
+      "valid_through": "2026-12-31"
+    },
+    {
+      "id": "landholder",
+      "organization": "fieldwork-landholder",
+      "public_key_hex": "18847980501d612a69f4fa460cbb33e550681030e9049b4b60183efd4c4a1765",
+      "valid_from": "2026-01-01",
+      "valid_through": "2026-12-31"
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 #[cfg(feature = "close")]
 pub mod close;
 pub mod config;
+#[cfg(feature = "confirmations")]
+pub mod confirmations;
 pub mod coverage;
 pub mod error;
 pub mod generate;

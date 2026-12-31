@@ -198,6 +198,8 @@ pub(crate) fn checked_snapshot(root: &std::path::Path, corpospec_dir: &str) -> R
         &[
             ("operations/stock-movements/", "stock-movement"),
             ("operations/returns/", "customer-return"),
+            ("metrics/observations/", "metric-observation"),
+            ("sustainability/observations/", "impact-observation"),
             ("operations/executions/", "execution"),
             ("operations/locations/", "location"),
             ("commercial/subscriptions/", "subscription"),

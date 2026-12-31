@@ -1,0 +1,27 @@
+{
+  "version": "corpospec.trust/v1",
+  "book": "roastery-readings",
+  "start": "2026-09-01",
+  "end": "2026-09-30",
+  "entities": [
+    "entity/company"
+  ],
+  "quorum": 2,
+  "maximum_age_days": 14,
+  "authorities": [
+    {
+      "id": "roaster",
+      "organization": "roastery-roaster",
+      "public_key_hex": "2c4388a9f60d916dcb4899ef971f56337bada80aef9e3474211b3d4d86b8e2ec",
+      "valid_from": "2026-09-01",
+      "valid_through": "2026-12-31"
+    },
+    {
+      "id": "assessor",
+      "organization": "roastery-assessor",
+      "public_key_hex": "67372ab9690b8c5947936129669bcee6c747569a2b506560af299ab8406b2535",
+      "valid_from": "2026-09-01",
+      "valid_through": "2026-12-31"
+    }
+  ]
+}

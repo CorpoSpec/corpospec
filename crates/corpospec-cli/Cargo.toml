@@ -20,7 +20,7 @@ path = "src/main.rs"
 corpospec-types.workspace = true
 corpospec-ontology = { workspace = true, features = ["schema", "evidence"] }
 corpospec-validate.workspace = true
-corpospec-report = { workspace = true, features = ["close"] }
+corpospec-report = { workspace = true, features = ["close", "confirmations"] }
 corpospec-bridge.workspace = true
 corpospec-tui.workspace = true
 serde.workspace = true

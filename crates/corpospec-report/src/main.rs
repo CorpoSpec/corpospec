@@ -20,6 +20,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum CliCommand {
+    #[cfg(feature = "confirmations")]
+    /// Compare local measurements with trusted signed observations (private)
+    Confirmations {
+        #[command(flatten)]
+        options: corpospec_report::confirmations::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Replay dated entity changes and review outstanding handoffs (private)
     Transition {
         #[command(flatten)]
@@ -176,6 +184,19 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     let result = match cli.command {
+        #[cfg(feature = "confirmations")]
+        Some(CliCommand::Confirmations { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
         Some(CliCommand::Transition { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;

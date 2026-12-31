@@ -1,0 +1,15 @@
+{
+  "version": "corpospec.evidence/v1",
+  "envelopes": [
+    {
+      "source": "publisher",
+      "payload": "{\"book\":\"creator-acme-readings\",\"end\":\"2026-10-31\",\"issued_on\":\"2026-11-02\",\"observations\":[{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-10-31\",\"entity\":\"entity/creator-acme\",\"id\":\"reading-368eebcc5d4fd2ba96ed6d84e177f61708225fecb9b8eacfc934c7ae0b71ea80\",\"quantity\":1,\"subject\":\"reading/v1/sha256:8b58279509c02c39dab813ebfd850faff0638e90efb777f8cb639bced1e7c3ef\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"publisher/reading-1\"}],\"source\":\"publisher\",\"start\":\"2026-10-01\",\"version\":\"corpospec.observations/v1\"}",
+      "signature_hex": "4e76cdac64f753dfff59d55817e99114c969c17d99e3d993ecff31872d93b305ede682cdc3693f12debab776c9416d38f1af368bbd1d5321c143cd416b314c08"
+    },
+    {
+      "source": "platform",
+      "payload": "{\"book\":\"creator-acme-readings\",\"end\":\"2026-10-31\",\"issued_on\":\"2026-11-02\",\"observations\":[{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-10-31\",\"entity\":\"entity/creator-acme\",\"id\":\"reading-368eebcc5d4fd2ba96ed6d84e177f61708225fecb9b8eacfc934c7ae0b71ea80\",\"quantity\":1,\"subject\":\"reading/v1/sha256:8b58279509c02c39dab813ebfd850faff0638e90efb777f8cb639bced1e7c3ef\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"platform/reading-1\"}],\"source\":\"platform\",\"start\":\"2026-10-01\",\"version\":\"corpospec.observations/v1\"}",
+      "signature_hex": "c475b463a9b90ba284a56ba3488db71c4e4491ce7a2b856a374c29223372da9990b7f29bbfb793107c9415e360b2e4316c77a5691a04a94444cf3aecd2cb8105"
+    }
+  ]
+}

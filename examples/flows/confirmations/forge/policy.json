@@ -1,0 +1,27 @@
+{
+  "version": "corpospec.trust/v1",
+  "book": "forge-readings",
+  "start": "2026-05-01",
+  "end": "2026-05-31",
+  "entities": [
+    "entity/company"
+  ],
+  "quorum": 2,
+  "maximum_age_days": 14,
+  "authorities": [
+    {
+      "id": "workshop",
+      "organization": "forge-workshop",
+      "public_key_hex": "d93e067c63410f5d39c00f411a1ba01b3c462a8a65ec5c8858e3ae9ad52f0ad2",
+      "valid_from": "2026-05-01",
+      "valid_through": "2026-12-31"
+    },
+    {
+      "id": "inspector",
+      "organization": "forge-inspector",
+      "public_key_hex": "ca9585b8d3689a67d569613c76cd110a84be90b9ada48202a9a1e9266fb8faf1",
+      "valid_from": "2026-05-01",
+      "valid_through": "2026-12-31"
+    }
+  ]
+}

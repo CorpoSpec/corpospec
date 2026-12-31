@@ -176,6 +176,16 @@ Review the March interval with the evidence recorded on April 1.
 corpospec report subscriptions . --corpospec-dir examples/acme --from 2026-03-01 --as-of 2026-03-31 --known-on 2026-04-01 --check --html pilot.html
 ```
 
+[Check the readings](examples/flows/confirmations/README.md) against
+synthetic statements from two authorities. Swap two customers’ workflow
+counts. The total stays at 86 and the confirmations identify both changes.
+
+```sh
+dir=examples/flows/confirmations/acme
+corpospec report confirmations . --corpospec-dir examples/acme --subscriptions \
+  --as-of 2026-04-01 --policy "$dir/policy.json" --evidence "$dir/evidence.json" --check
+```
+
 ## Find a disconnected record
 
 Run `corpospec report links . --corpospec-dir examples/acme --require-connected --html connections.html`

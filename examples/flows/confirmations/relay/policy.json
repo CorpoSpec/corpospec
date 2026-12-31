@@ -1,0 +1,27 @@
+{
+  "version": "corpospec.trust/v1",
+  "book": "relay-readings",
+  "start": "2026-05-01",
+  "end": "2026-05-31",
+  "entities": [
+    "entity/company"
+  ],
+  "quorum": 2,
+  "maximum_age_days": 14,
+  "authorities": [
+    {
+      "id": "market",
+      "organization": "relay-market",
+      "public_key_hex": "66fc7534123ef620bd957ea85b4e3cc4c2e21ed74a373735b4e2a3363dda7ea2",
+      "valid_from": "2026-05-01",
+      "valid_through": "2026-12-31"
+    },
+    {
+      "id": "reviewer",
+      "organization": "relay-reviewer",
+      "public_key_hex": "0e6b75df41a7763e35c5fb282bd32ee58badab390078ecb51fe6533a29920bdd",
+      "valid_from": "2026-05-01",
+      "valid_through": "2026-12-31"
+    }
+  ]
+}

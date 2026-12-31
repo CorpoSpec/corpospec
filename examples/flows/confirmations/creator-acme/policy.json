@@ -1,0 +1,27 @@
+{
+  "version": "corpospec.trust/v1",
+  "book": "creator-acme-readings",
+  "start": "2026-10-01",
+  "end": "2026-10-31",
+  "entities": [
+    "entity/creator-acme"
+  ],
+  "quorum": 2,
+  "maximum_age_days": 14,
+  "authorities": [
+    {
+      "id": "publisher",
+      "organization": "creator-acme-publisher",
+      "public_key_hex": "b722b76f8e5f98e77265b92ccefe2c6292df82d83a0153fa91feef54c4cf4cb2",
+      "valid_from": "2026-10-01",
+      "valid_through": "2026-12-31"
+    },
+    {
+      "id": "platform",
+      "organization": "creator-acme-platform",
+      "public_key_hex": "5f1e5341d0371527127f0850dc130be2aff8cfe7da50cf67895ccae4e0b84fa9",
+      "valid_from": "2026-10-01",
+      "valid_through": "2026-12-31"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "version": "corpospec.evidence/v1",
+  "envelopes": [
+    {
+      "source": "operator",
+      "payload": "{\"book\":\"acme-readings\",\"end\":\"2026-03-31\",\"issued_on\":\"2026-04-01\",\"observations\":[{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-03-31\",\"entity\":\"entity/acme-corp\",\"id\":\"reading-4de50785b3b2365daf6d1203732d6c0e43a1bd0770eec2b32f060dccd05f8432\",\"quantity\":1,\"subject\":\"reading/v1/sha256:c24a8164794f05ad7f73780d22c3c42d45a759fda30d22f43e6997f4f16d113b\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"operator/reading-1\"},{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-03-31\",\"entity\":\"entity/acme-corp\",\"id\":\"reading-ed2b7fcf000987b2762a625b6e31ddc40d41136810c3c6a92265641bb206aa60\",\"quantity\":1,\"subject\":\"reading/v1/sha256:82e510fea7011729c4d7290df476780b50d35ae954dfe813ca5bc3d293149c8f\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"operator/reading-2\"},{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-03-31\",\"entity\":\"entity/acme-corp\",\"id\":\"reading-b0e7cf7a78798510286110cbf38f9867a7b7a23d35c950583905da2b98b3bc18\",\"quantity\":1,\"subject\":\"reading/v1/sha256:2f504df1a3e5de535601db86f582226efd74a4f1eee7e5631b42d5a772269fd1\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"operator/reading-3\"}],\"source\":\"operator\",\"start\":\"2026-03-01\",\"version\":\"corpospec.observations/v1\"}",
+      "signature_hex": "0ea4eaaa6673658450f4c2db5203767788e7926114a7040d27a34fa8bec70dd10873d67b3e33ede11eaba4be5c9a2323acc8f6e334da6a3c3f357b82b7e24007"
+    },
+    {
+      "source": "reviewer",
+      "payload": "{\"book\":\"acme-readings\",\"end\":\"2026-03-31\",\"issued_on\":\"2026-04-01\",\"observations\":[{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-03-31\",\"entity\":\"entity/acme-corp\",\"id\":\"reading-4de50785b3b2365daf6d1203732d6c0e43a1bd0770eec2b32f060dccd05f8432\",\"quantity\":1,\"subject\":\"reading/v1/sha256:c24a8164794f05ad7f73780d22c3c42d45a759fda30d22f43e6997f4f16d113b\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"reviewer/reading-1\"},{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-03-31\",\"entity\":\"entity/acme-corp\",\"id\":\"reading-ed2b7fcf000987b2762a625b6e31ddc40d41136810c3c6a92265641bb206aa60\",\"quantity\":1,\"subject\":\"reading/v1/sha256:82e510fea7011729c4d7290df476780b50d35ae954dfe813ca5bc3d293149c8f\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"reviewer/reading-2\"},{\"event\":{\"action\":\"observe-reading\",\"date\":\"2026-03-31\",\"entity\":\"entity/acme-corp\",\"id\":\"reading-b0e7cf7a78798510286110cbf38f9867a7b7a23d35c950583905da2b98b3bc18\",\"quantity\":1,\"subject\":\"reading/v1/sha256:2f504df1a3e5de535601db86f582226efd74a4f1eee7e5631b42d5a772269fd1\",\"type\":\"activity\",\"unit\":\"record\"},\"reference\":\"reviewer/reading-3\"}],\"source\":\"reviewer\",\"start\":\"2026-03-01\",\"version\":\"corpospec.observations/v1\"}",
+      "signature_hex": "3608029e8beead39b8e31260e668b3a6be77f9c2368ed8ff9b30b7296f775248513720cada7e7c5007f3818a3276197e403a192a0f9c10eb1d0b75f2533a630e"
+    }
+  ]
+}
