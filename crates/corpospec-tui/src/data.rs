@@ -53,6 +53,9 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
     }
     let snapshot = corpospec_report::inventory::Snapshot::load(&dir)
         .map_err(|e| format!("{e} Press 7 then Enter for details."))?;
+    // Link failures do not remove access to raw data or validation.
+    app.data_browser.links.index(&snapshot);
+    let records: std::collections::BTreeMap<_, _> = snapshot.records().collect();
     let inventory = snapshot.inventory();
     app.data_browser.excluded = inventory.invalid;
     app.data_browser.unmapped = inventory.unmapped;
@@ -81,13 +84,21 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         if path.starts_with(dir.join(".git")) {
             continue;
         }
-        let Ok(value) = load_record(&path, &mut budget) else {
-            errors += 1;
-            continue;
-        };
         let rel = path
             .strip_prefix(&dir)
             .map_err(|_| "Unexpected document path")?;
+        let relative = rel
+            .to_str()
+            .ok_or("Expected UTF-8 document names")?
+            .replace('\\', "/");
+        let value = if let Some(record) = records.get(relative.as_str()) {
+            (*record).clone()
+        } else if let Ok(local) = load_record(&path, &mut budget) {
+            local
+        } else {
+            errors += 1;
+            continue;
+        };
         if let Some(id) = value["id"].as_str()
             && (rel.starts_with("entity") || rel.starts_with("people/team"))
         {
@@ -124,8 +135,20 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         }
         *dest = value;
     }
+    // Decision front matter participates in the same graph as YAML records.
+    // Keep the dashboard's YAML file totals separate from decisions.
+    for (path, document) in records {
+        if path.ends_with(".md") {
+            let mut dest = &mut source;
+            for key in path.split('/') {
+                dest = &mut dest[key];
+            }
+            *dest = document.clone();
+        }
+    }
+    drop(snapshot);
     if errors > 0 {
-        app.data_browser.load(source, None, metadata);
+        app.data_browser.load(source, None, metadata)?;
         return Err(format!(
             "{} unreadable YAML files. Press 7 then Enter for details.",
             errors
@@ -134,7 +157,7 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
     let mut data = match load_company_data(&dir) {
         Ok(data) => data,
         Err(e) => {
-            app.data_browser.load(source, None, metadata);
+            app.data_browser.load(source, None, metadata)?;
             return Err(e.to_string());
         }
     };
@@ -169,7 +192,7 @@ fn load_snapshot(app: &mut App) -> Result<(), String> {
         }
         Err(e) => app.financial_note = e.to_string(),
     }
-    app.data_browser.load(source, Some(report), metadata);
+    app.data_browser.load(source, Some(report), metadata)?;
     app.data = Some(data);
     select_issuer(app, None);
     recompute_simulation(app);

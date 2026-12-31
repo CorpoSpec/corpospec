@@ -40,28 +40,28 @@ boundary for further work. Companies choose applicable records individually.
 | Pillar | Types before → now | Used types · fields | What can now be checked | What still requires separate work |
 | --- | ---: | ---: | --- | --- |
 | Entity | 18 → 18 | 18 · 375/618 | Issuer, person or institution, dated share register, posted acquisitions and reserved units | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
-| People | 22 → 23 | 23 · 342/466 | Service periods, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
+| People | 22 → 23 | 23 · 343/466 | Service periods, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
 | Governance | 10 → 10 | 10 · 149/161 | Operating scope, delegation terms, separation of duties and spending decisions | Identity of actual signers, collective consent and informal authority |
-| Financials | 29 → 29 | 29 · 479/698 | Posted journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
+| Financials | 29 → 29 | 29 · 480/698 | Posted journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
 | Legal | 22 → 22 | 22 · 399/480 | Obligations, responsible parties, due dates, one-time ceilings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
 | Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return rules |
 | Market | 14 → 14 | 14 · 367/580 | Offers, purchase and sale commitments, prices, totals and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
-| Operations | 18 → 18 | 18 · 366/415 | Work performed, locations, lots, rework, transfers, shipments and negative stock | Physical counts, costing, scheduling and independent inspection |
+| Operations | 18 → 18 | 18 · 367/415 | Work performed, locations, lots, rework, transfers, shipments and negative stock | Physical counts, costing, scheduling and independent inspection |
 | Metrics | 5 → 5 | 5 · 59/77 | Exact observations, dimensions, production rates, monthly records, zero and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
 | Integrations | 4 → 5 | 5 · 104/158 | Server and tool agreement, source and destination bindings, run keys, row counts and provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
 | Brand | 11 → 11 | 11 · 261/282 | Permission to use an asset revision for a medium, territory and time | Actual creative content, implied permissions and continuing display rights |
 | Creator | 9 → 9 | 9 · 156/191 | Publishing outlets, placements and audience measurements independent of platform | Platform-specific attribution, duplicate viewers and collection from sponsors |
 | Knowledge | 4 → 4 | 4 · 83/89 | Owned definitions, aliases, effective dates and links to operational records | Tacit expertise, conflicting interpretations and quality of the underlying guidance |
-| Privacy | 8 → 8 | 8 · 139/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
+| Privacy | 8 → 8 | 8 · 140/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
 | Sustainability | 4 → 4 | 4 · 71/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The eight companies together use **193 of 193 types** and 3,495 of 4,678
-field paths across 829 registered documents. The manifest contributes one type
+The eight companies together use **193 of 193 types** and 3,499 of 4,678
+field paths across 833 registered documents. The manifest contributes one type
 and 5 of 11 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
 
-**Gaps in the examples.** The companies leave 1,183 paths unused. Many are
+**Gaps in the examples.** The companies leave 1,179 paths unused. Many are
 alternative states such as an unsuccessful close or a superseded agreement.
 An unused field deserves review before adding it as a requirement. ACME still
 has 38 local records, including investor communications, playbooks and pricing.
@@ -69,6 +69,32 @@ Some overlap a registered concept but use different keys or disagree on facts.
 Read the [capitalization reconciliation](crates/corpospec-bridge/CAPITALIZATION.md)
 before moving the investor records. The separate [program inputs](examples/flows)
 do not count as company evidence.
+
+## Can a reviewer follow the relationships?
+
+Run `corpospec report links . --corpospec-dir examples/forge --html forge.html`.
+The dispatch count cites both a transfer of 396 sleeves and a shipment of 360.
+It records 36 on the rack. A separate yield observation points to the production
+run. These two observations serve different purposes. A linked movement helps
+explain the count, but cannot independently confirm a physical inspection.
+
+Across the eight companies, 2,203 fields connect 1,941 ordered pairs of files.
+The report groups repeated references to one file and preserves each field
+and array index. Three fields lead to company-specific files and 52 identify
+artifacts. The examples demonstrate 513 of 762 declared pairs of record types.
+A pair can be possible in the format without applying to these companies.
+
+All **183 types with a declared incoming or outgoing relationship** occur on
+at least one such connection. The remaining ten have no typed relationship in
+the current schemas. They cover the manifest, brand colors, iconography, logo
+and typography, cohorts, competitors, market sizing, legal action items and
+statutory contributions. Treat these as separate records until a model can
+specify the actual relationship, such as an action fulfilling an obligation.
+
+Of the 833 registered records, 57 have no incoming or outgoing typed reference.
+Forty-seven belong to those ten types. The others are seven decisions and one
+each of a revenue stream, a classification and a brand voice. Prose mentions
+and coincident filenames do not establish an ownership or evidence link.
 
 ## Define and test the scope
 

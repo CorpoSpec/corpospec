@@ -252,6 +252,8 @@ enum Commands {
 enum ReportCommand {
     /// Compare trial balances with the posted journal by account (private)
     TrialBalance(corpospec_report::trial_balance::Options),
+    /// Trace typed record references and find evidence paths (private)
+    Links(corpospec_report::links::Options),
     /// Compare all pillars with governance/model.yaml and the declared manifest
     Pillars {
         #[arg(default_value = ".")]
@@ -385,6 +387,7 @@ fn main() -> ExitCode {
                 format,
             ),
             ReportCommand::TrialBalance(options) => cmd::report::trial_balance(&options, format),
+            ReportCommand::Links(options) => cmd::report::links(&options, format),
             ReportCommand::Pillars {
                 root,
                 corpospec_dir,

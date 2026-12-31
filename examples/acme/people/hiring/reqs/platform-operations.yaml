@@ -15,6 +15,7 @@ salary_disclosed_band:
   frequency: annual
   basis: Base salary for a 40-hour week.
 equity_disclosed_band:
+  option_plan_ref: entity/equity/option-plans/2025-incentives
   low_pct: 0.1
   high_pct: 0.3
   reference_basis: Percentage of fully diluted shares at the grant date, subject to approval.

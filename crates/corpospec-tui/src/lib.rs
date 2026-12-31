@@ -3,6 +3,7 @@ mod browser;
 pub mod data;
 pub mod error;
 pub mod event;
+mod links;
 pub mod ui;
 
 use std::io;

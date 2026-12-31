@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Record connections · CorpoSpec</title>
+<style>
+:root{color-scheme:light;--ink:#122f34;--muted:#4a6369;--line:#cad9d6;--teal:#086556;--wash:#e6f4ec;--paper:#f4f6f3;--sheet:#fff;--warn:#914006;--focus:#bc4f12}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.5 system-ui,sans-serif}
+header{background:#102e34;color:white}
+.wrap,main,footer{max-width:1392px;margin:auto;padding:24px clamp(14px,4vw,56px)}
+.wrap{display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap}
+h1,h2,h3,p,dl,dd,ul{margin:0}
+.eyebrow,dt{font-size:.77rem;letter-spacing:.085em;text-transform:uppercase;font-weight:650}
+.eyebrow{color:#a7e8d1}h1{font-size:clamp(23px,3vw,34px);line-height:1.25;font-weight:600;letter-spacing:-.03em}
+dl{display:flex;gap:clamp(12px,2.4vw,32px);flex-wrap:wrap}dt{color:#b4d2d3}dd{font-size:24px;line-height:1.3;font-variant-numeric:tabular-nums}
+main{display:grid;grid-template-columns:minmax(230px,26%) minmax(0,1fr);gap:22px;align-items:start}
+aside,article,.route{background:var(--sheet);border:1px solid var(--line);border-radius:12px;min-width:0}
+aside{padding:16px;position:sticky;top:12px}
+h2{font-size:1.38rem;line-height:1.26;letter-spacing:-.02em}h3{font-size:1rem}
+label{display:block;font-weight:650;margin-bottom:8px}
+input,select,button{font:inherit;color:inherit;background:var(--sheet);border-radius:6px;border:1px solid var(--line);padding:10px}
+input,select{width:100%;margin-bottom:8px}
+button{cursor:pointer;min-height:44px}
+button:hover,a:hover{color:var(--teal);background:var(--wash)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+a{display:block;color:var(--ink);text-decoration:none;padding:11px 12px;border-radius:6px}
+a[aria-current]{background:var(--wash);box-shadow:inset 4px 0 var(--teal)}
+a:focus-visible{outline-offset:-3px}
+#count,small,footer,article p,#file,.hint{color:var(--muted);font-size:.86rem}
+#count{margin:4px 0 8px}#index{max-height:calc(100dvh - 245px);min-height:150px;overflow:auto;scrollbar-gutter:stable;border-top:1px solid var(--line)}
+#index a{border-bottom:1px solid var(--line);border-radius:0}
+b,small,code{display:block;overflow-wrap:anywhere;white-space:normal}
+b{font-size:.94rem;font-weight:620}code,#file{font: .84rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+article{overflow:hidden}
+.heading{padding:20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.heading>div{min-width:0}.hint{overflow-wrap:anywhere}#title{overflow-wrap:anywhere;margin:3px 0 5px}
+#kind{font-weight:640;color:var(--teal)}
+.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line)}
+.columns section+section{border-left:1px solid var(--line)}
+section{padding:18px}section p{margin:3px 0 12px}
+.link{border:1px solid var(--line);margin-top:8px}
+.link code{color:var(--teal);margin-top:6px}
+.link b,.route b{color:var(--teal);text-decoration:underline;text-underline-offset:.16em}
+.boundary{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,2fr);gap:4px}
+#stops{border-top:1px solid var(--line)}
+.warn{color:var(--warn)}
+.route{grid-column:1/-1}
+#trail{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:8px}
+#trail a{max-width:100%;border:1px solid var(--line)}
+footer{padding-top:0}noscript{display:block;padding:20px}
+@media(max-width:980px){
+  .columns{grid-template-columns:auto}
+  .columns section+section{border-left:0;border-top:1px solid var(--line)}
+  .columns section{min-width:0}
+}
+@media(max-width:720px){
+  main{grid-template-columns:minmax(0,1fr);gap:12px;padding-top:12px}
+  aside{position:static;padding:12px}#index{max-height:154px;min-height:0}
+  .wrap{padding-top:18px;padding-bottom:16px}
+  .heading,section{padding:14px}
+  .boundary{grid-template-columns:1fr}
+  dt{font-size:.68rem}dd{font-size:19px}
+}
+@media(prefers-color-scheme:dark){
+  :root{color-scheme:dark;--ink:#e0efed;--muted:#b3cbc9;--line:#395353;--teal:#95eac6;--wash:#173e37;--paper:#0e1e21;--sheet:#14292e;--warn:#ffbc7b;--focus:#ffab68}
+}
+@media print{
+  :root{color-scheme:light;--ink:#102e34;--muted:#365451;--line:#b7c8c3;--teal:#004b3f;--wash:#eff7ee;--paper:#fff;--sheet:#fff}
+  body{font-size:12px}header,.eyebrow,dt{background:white;color:var(--ink)}
+  main,.wrap{display:block;padding:8px}aside,button{display:none}
+  .route{margin-bottom:12px}.link,.boundary{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div><p class="eyebrow">CorpoSpec · Private report</p><h1>Record connections</h1></div>
+<dl>
+<div><dt>Records</dt><dd id="total"></dd></div>
+<div><dt>Connections</dt><dd id="pairs"></dd></div>
+<div><dt>Fields</dt><dd id="fields"></dd></div>
+<div><dt>Broken</dt><dd id="broken"></dd></div>
+</dl>
+</div></header>
+<noscript>Enable local JavaScript to explore this report, or use the text output of corpospec report links.</noscript>
+<main>
+<section class="route" id="route" hidden><h2 id="scope"></h2><p class="hint" id="limits"></p><div id="trail"></div></section>
+<aside aria-label="Record index">
+<label for="search">Find a record</label>
+<input id="search" type="search" placeholder="Filename, type or field">
+<select id="filter" aria-label="Filter by connections">
+<option value="all">All records</option>
+<option value="broken">Broken references</option>
+<option value="boundary">Evidence boundaries</option>
+<option value="alone">No typed connections</option>
+</select>
+<p id="count" role="status"></p><nav aria-label="Matching records" id="index"></nav>
+</aside>
+<article aria-labelledby="title">
+<div class="heading">
+<div><p id="kind"></p><h2 id="title" tabindex="-1"></h2><div id="file"></div></div>
+<button id="reset" type="button">Return to start</button>
+</div>
+<div class="columns">
+<section><h3 id="out-title"></h3><p>Fields on this record point to these files.</p><div id="out"></div></section>
+<section><h3 id="in-title"></h3><p>Fields on these files point here.</p><div id="in"></div></section>
+</div>
+<section id="stops" hidden>
+<h3>Where tracing stops</h3>
+<p>These fields do not lead to a typed local record. Check the original file for details.</p>
+<div id="bounds"></div>
+</section>
+</article>
+</main>
+<footer>Arrows follow declared references. A link alone cannot establish cause, prove an event or confirm payment. This private snapshot contains filenames and field names. It makes no network requests.</footer>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const report=JSON.parse($("data").textContent);
+const names={
+  artifact:"Artifact pointer",local:"Company-specific file",external:"External reference",
+  missing:"Missing target",wrong_type:"Wrong type",invalid_reference:"Malformed reference",
+  requires_local_type:"Typed local record required"
+};
+const broken=b=>!["artifact","local","external"].includes(b.kind);
+const rows=report.records.map((r,index)=>({...r,index,out:[],in:[],stop:[]}));
+const lookup=new Map(rows.map(r=>[r.path,r]));
+for(const link of report.links){
+  lookup.get(link.source).out.push(link);
+  lookup.get(link.target).in.push(link);
+}
+for(const edge of report.boundaries) lookup.get(edge.source).stop.push(edge);
+const plural=(n,noun)=>n+" "+noun+(n===1?"":"s");
+const label=r=>r.path.split("/").pop().replace(/\.(yaml|md)$/,"");
+const size=r=>r.out.length+r.in.length;
+const scope=report.scope;
+const first=scope?lookup.get(scope.from):rows.reduce((a,b)=>size(a)>=size(b)?a:b);
+let active=first;
+const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
+function anchor(r){
+  const a=document.createElement("a");
+  a.href="#record-"+r.index;
+  a.dataset.record=r.index;
+  a.append(node("b",r.schema+" · "+label(r)),node("small",r.path));
+  return a;
+}
+function current(){
+  for(const a of document.querySelectorAll("a[data-record]")){
+    if(Number(a.dataset.record)===active.index) a.setAttribute("aria-current","true");
+    else a.removeAttribute("aria-current");
+  }
+}
+$("total").textContent=rows.length;
+$("pairs").textContent=report.links.length;
+$("fields").textContent=report.typed_fields;
+$("broken").textContent=report.broken;
+if(scope){
+  $("route").hidden=false;
+  $("scope").textContent=scope.to?(scope.route?"Shortest route · "+plural(scope.route.length-1,"step"):"No route found"):"Selected neighbourhood";
+  $("limits").textContent="From "+scope.from+(scope.to?" to "+scope.to:"")+" · "+scope.direction+" · maximum "+plural(scope.depth,"step")+". Counts and connections are limited to this selection.";
+  if(scope.route) scope.route.forEach((path,i)=>{
+    const r=lookup.get(path);
+    if(i>0) $("trail").append(node("span",r.in.some(l=>l.source===scope.route[i-1])?"→":"←"));
+    $("trail").append(anchor(r));
+  });
+}
+function list(){
+  const q=$("search").value.trim().toLowerCase(), filter=$("filter").value;
+  const items=rows.filter(r=>{
+    if(filter==="broken"&&!r.stop.some(broken)) return false;
+    if(filter==="alone"&&size(r)) return false;
+    if(filter==="boundary"&&!r.stop.length) return false;
+    return !q||r.path.toLowerCase().includes(q)||r.schema.includes(q)
+      ||r.out.some(l=>l.fields.some(f=>f.toLowerCase().includes(q)))
+      ||r.stop.some(b=>b.field.toLowerCase().includes(q));
+  });
+  const nav=$("index");nav.replaceChildren();
+  $("count").textContent=items.length?items.length+" of "+rows.length+" records":"No match. Change the search or filter.";
+  let i=0;
+  function more(){
+    const end=Math.min(items.length,i+100);
+    while(i<end) {
+      const row=items[i++], a=anchor(row);
+      a.append(node("small",plural(size(row),"connection")+(row.stop.some(broken)?" · broken reference":"")));
+      nav.append(a);
+    }
+    if(i<items.length){
+      const btn=node("button","Show more records");
+      btn.onclick=()=>{btn.remove();const last=i;more();nav.children[last].focus()};
+      nav.append(btn);
+    }
+    current();
+  }
+  more();
+  nav.scrollTop=0;
+}
+function show(focus){
+  const match=location.hash.match(/^#record-(\d+)$/);
+  active=(match&&rows[Number(match[1])])||first;
+  $("title").textContent=label(active);
+  $("file").textContent=active.path;
+  $("kind").textContent=active.schema;
+  $("reset").disabled=active===first;
+  for(const key of ["out","in"]){
+    const out=key==="out", area=$(key);
+    $(key+"-title").textContent=(out?"Outgoing":"Incoming")+" · "+active[key].length;
+    area.replaceChildren();
+    if(!active[key].length) area.append(node("small","None in this view."));
+    let i=0;
+    function more(){
+      const end=Math.min(i+50,active[key].length);
+      while(i<end){
+        const edge=active[key][i++], a=anchor(lookup.get(out?edge.target:edge.source));
+        a.className="link";
+        a.append(node("code",edge.fields.join(" · ")));
+        area.append(a);
+      }
+      if(i<active[key].length){
+        const btn=node("button","Show more connections");
+        btn.onclick=()=>{btn.remove();const last=i;more();area.children[last].focus()};
+        area.append(btn);
+      }
+    }
+    more();
+  }
+  $("bounds").replaceChildren();
+  $("stops").hidden=!active.stop.length;
+  for(const b of active.stop){
+    const line=document.createElement("div");
+    line.className="boundary"+(broken(b)?" warn":"");
+    line.append(node("b",names[b.kind]),node("code",b.field+(b.target?" → "+b.target:"")));
+    $("bounds").append(line);
+  }
+  current();
+  if(focus) $("title").focus();
+}
+$("search").addEventListener("input",list);
+$("filter").addEventListener("change",list);
+$("reset").onclick=()=>{location.hash="record-"+first.index};
+window.addEventListener("hashchange",()=>show(true));
+list();
+show(false);
+</script>
+</body>
+</html>

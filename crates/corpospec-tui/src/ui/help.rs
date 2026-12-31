@@ -11,7 +11,7 @@ pub fn draw_help_overlay(frame: &mut Frame) {
             "4 Equity   5 Rules  6 Checks",
             "7 Validate 8 Data   9 Report",
             "/ search   r reload   q quit",
-            "Tab cycle   Enter open",
+            "Tab links in Data  Enter open",
             "? or Esc closes help",
         ]
     } else {
@@ -27,13 +27,37 @@ pub fn draw_help_overlay(frame: &mut Frame) {
             "8 Data        / search fields and values, Enter reveal",
             "              ← parent, → open, Home/End, PgUp/PgDn",
             "              y YAML, a aggregate, i inventory",
+            "              Tab links, f fields, Enter follow",
             "9 Report      c coverage, g generate PDF, o open",
-            "",
             "[ ] screen   r reload   q quit   ? or Esc close help",
         ]
     };
     frame.render_widget(
         Paragraph::new(lines.join("\n")).block(section_block(" Keyboard shortcuts ")),
+        area,
+    );
+}
+
+pub(super) fn draw_links_help(frame: &mut Frame) {
+    let area = frame.area();
+    frame.render_widget(Clear, area);
+    let lines = [
+        "↑↓ move   Enter follow / read",
+        "o out   i in   b boundaries",
+        "f fields   Space details",
+        "Esc back   Tab return to Data",
+        "? help   q quit   r reload",
+        "Home End PgUp PgDn move",
+        "",
+        "Only typed records can open.",
+        "Outgoing fields belong here.",
+        "Incoming fields belong to",
+        "the referring record.",
+        "Broken links are included",
+        "in the boundary count.",
+    ];
+    frame.render_widget(
+        Paragraph::new(lines.join("\n")).block(section_block(" Record links · Esc closes ")),
         area,
     );
 }

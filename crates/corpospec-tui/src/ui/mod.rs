@@ -9,11 +9,34 @@ pub mod dashboard;
 pub mod data_browser;
 pub mod dilution;
 pub mod help;
+mod links;
 pub mod report;
 pub mod runway;
 pub mod simulation;
 pub mod validation;
 mod widgets;
+
+pub(crate) fn unsafe_character(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{206f}')
+}
+
+fn safe(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains(unsafe_character) {
+        text.replace(unsafe_character, "�").into()
+    } else {
+        text.into()
+    }
+}
+
+fn multiline(text: &str) -> std::borrow::Cow<'_, str> {
+    let disallowed = |c| c != '\n' && unsafe_character(c);
+    if text.contains(disallowed) {
+        text.replace(disallowed, "�").into()
+    } else {
+        text.into()
+    }
+}
 
 /// Draw the entire UI frame.
 pub fn draw(frame: &mut Frame, app: &App) {
@@ -96,11 +119,35 @@ pub fn draw(frame: &mut Frame, app: &App) {
     }
     let hint = match app.screen {
         Screen::Dashboard => "Tab panel  Enter open  / search  7 validation",
-        Screen::DataBrowser if app.data_browser.query.is_some() => {
-            "Type to filter  ↑↓ select  Enter reveal  Esc clear"
+        Screen::DataBrowser if app.data_browser.links.active => {
+            match app.data_browser.links.current() {
+                Some((visit, _)) if visit.scroll.is_some() => "↑↓ scroll  Esc back  Tab close",
+                Some((visit, _)) if visit.field.is_some() => {
+                    "Enter read  f links  Esc back  Tab close"
+                }
+                Some((visit, node))
+                    if node
+                        .entries
+                        .get(visit.edge)
+                        .and_then(|e| e.relation.neighbor())
+                        .is_none() =>
+                {
+                    "Space details  f fields  Esc back  Tab close  ? keys"
+                }
+                Some(_) if area.width < 52 => "Enter go  f fields  Esc back  ?",
+                Some(_) => {
+                    "Enter follow  f fields  Esc back  Tab close  Space details  o out  i in  b boundary"
+                }
+                None => "Esc back  7 validation",
+            }
         }
-        Screen::DataBrowser if app.data_browser.reading => "↑↓ scroll  Home top  Esc return",
-        Screen::DataBrowser => "/ search  ←→ tree  y YAML  a report  i inventory",
+        Screen::DataBrowser if app.data_browser.query.is_some() => {
+            "Tab links  ↑↓ select  Enter reveal  Esc clear"
+        }
+        Screen::DataBrowser if app.data_browser.reading => {
+            "Tab links  ↑↓ scroll  Home top  Esc return"
+        }
+        Screen::DataBrowser => "/ search  Tab links  ←→ tree  y YAML  a report  i inventory",
         Screen::Simulation => "v table  Tab events  e add  d remove  ←→ months",
         Screen::Dilution if app.dilution.issuers.len() > 1 => {
             "i issuer  ↑↓ field  Enter edit/save  Esc cancel"
@@ -112,12 +159,30 @@ pub fn draw(frame: &mut Frame, app: &App) {
         Screen::Validation => "Enter run  ↑↓ layer  PgUp/PgDn details",
         Screen::Report => "c coverage  ↑↓ scroll  g generate  o open",
     };
-    let status = app
-        .status_text()
-        .map_or_else(|| format!(" ? help  q quit  {hint}"), |s| format!(" {s}"));
+    let status = app.status_text().map_or_else(
+        || {
+            if app.screen == Screen::DataBrowser {
+                format!(" {hint}  ? help")
+            } else {
+                format!(" ? help  q quit  {hint}")
+            }
+        },
+        |s| format!(" {s}"),
+    );
     frame.render_widget(Paragraph::new(status).style(bar), footer);
     if app.show_help {
-        help::draw_help_overlay(frame);
+        if app.screen == Screen::DataBrowser && app.data_browser.links.active {
+            help::draw_links_help(frame);
+        } else {
+            help::draw_help_overlay(frame);
+        }
+    }
+    // Cover every screen, including validation diagnostics and company names.
+    // Never pass repository-supplied terminal commands or bidi controls to the backend.
+    for cell in &mut frame.buffer_mut().content {
+        if cell.symbol().contains(unsafe_character) {
+            cell.set_symbol("�");
+        }
     }
 }
 

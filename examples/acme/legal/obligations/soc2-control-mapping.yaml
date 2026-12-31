@@ -19,6 +19,7 @@ evidence_refs:
   - legal/security/audit-evidence/2026-ac1-mfa-config
   - legal/security/audit-evidence/2026-sc1-kms-config
 control_refs:
+  - legal/compliance/corporate
   - legal/security/controls/access-management
   - legal/security/controls/encryption-at-rest
   - legal/security/controls/backup-recovery

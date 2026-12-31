@@ -65,6 +65,8 @@ impl Usage {
 /// A single read of a stable company checkout. Private record data stays in memory.
 pub struct Snapshot {
     sources: Vec<Source>,
+    /// Unmapped records are boundaries for local tracing. Discard their payloads.
+    pub(crate) local_records: BTreeMap<String, Option<String>>,
     paths: Vec<(String, &'static str, usize)>,
     pub(crate) inventory: Inventory,
     pub(crate) documents: BTreeMap<&'static str, Vec<Value>>,
@@ -202,7 +204,7 @@ pub(crate) fn matches_path<F: Fn(&Value) -> bool>(
 
 impl Snapshot {
     /// Relative registered paths and their validated values from a single scan.
-    pub(crate) fn records(&self) -> impl Iterator<Item = (&str, &Value)> {
+    pub fn records(&self) -> impl Iterator<Item = (&str, &Value)> {
         self.paths
             .iter()
             .map(|(path, slug, i)| (path.as_str(), &self.documents[slug][*i]))
@@ -239,6 +241,7 @@ impl Snapshot {
         let mut unmapped = 0;
         let mut total = 0;
         let mut sources = Vec::new();
+        let mut local_records = BTreeMap::new();
         let mut index_budget = 64 * 1024 * 1024;
         let mut seen = BTreeSet::new();
         for path in files {
@@ -283,7 +286,7 @@ impl Snapshot {
                 let mut fields = BTreeSet::new();
                 index_fields(&doc, "", &mut fields, &mut index_budget)?;
                 sources.push(Source {
-                    file: relative,
+                    file: relative.clone(),
                     schema: mapped.map(|r| r.slug),
                     status: if mapped.is_some() {
                         "valid"
@@ -295,6 +298,10 @@ impl Snapshot {
             }
             if mapped.is_none() {
                 unmapped += 1;
+                local_records.insert(
+                    relative,
+                    doc.get("id").and_then(Value::as_str).map(str::to_owned),
+                );
                 continue;
             }
             parsed.push((path, doc));
@@ -380,6 +387,7 @@ impl Snapshot {
         Ok(Self {
             paths,
             sources,
+            local_records,
             inventory: Inventory {
                 directories: 1,
                 usage: FieldCounts::count(&roots),
