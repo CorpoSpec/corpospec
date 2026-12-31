@@ -22,6 +22,7 @@ can be a customer on a sale or a vendor on a purchase.
 | Offer | `market/offers/` | Item, direction, channel, net price per unit, validity and optional minimum |
 | Trade order | `market/orders/` | Accepted offers, quantities, line amounts, net subtotal and optional invoice |
 | Execution | `operations/executions/` | Completed work, location, operator, dates, disposition and evidence |
+| Customer return | `operations/returns/` | Authorization, custody and disposition for a previously shipped lot |
 | Stock movement | `operations/stock-movements/` | Dated lot movement or opening quantity at a location |
 | Integration binding | `integrations/bindings/` | Direction, non-secret account alias, dataset, key fields and local schema |
 | Integration run | `integrations/runs/` | Idempotency key, disposition, counts and links to accepted records |
@@ -59,7 +60,42 @@ leaving 36. Its [sales order](../../examples/forge/market/orders/cedar-bend.yaml
 also ships all 120 opening rings. The two lines reconcile to
 [USD 29,520 net](../../examples/forge/financials/subledger/invoices-issued/ff-0521.yaml).
 The movement ledger checks quantities only. Opening values, costing, taxes,
-returns and independent inspection of physical inventory require separate work.
+and independent inspection of physical inventory require separate work.
+
+## Return a shipped item
+
+A [customer return](../../examples/forge/operations/returns/cedar-bend.yaml)
+references the original `ship` movement. Its delivery identifies the exact sales
+order and line. The case must agree on customer, company, item revision, lot
+and unit. It can name another receiving bin of the same company. An in-house
+owner or operator must serve that company on the day of their action.
+
+1. Open a case on or after shipment. The positive authorized quantity reserves
+   part of that shipment. It does not change stock. Give the authorization,
+   each event and any claim their own `evidence/` pointers, unique per entity
+   across returns. Use a separate line reference for each part of a shared
+   document. The validator checks the pointers and never opens an artifact.
+2. Append positive quantities in increasing `(date, sequence)` order after the
+   shipment. All stock and return postings of an entity share the day's sequence
+   numbers. A case permits at most 4,096 events and a company permits 200,000
+   return events. A `receive` adds physical units on hold. A `release` makes held
+   units usable without changing physical quantity. A `write_off` removes held
+   units. Dispositions draw only from the same case. Other stock movements draw
+   only from usable units. Move a released item elsewhere with a normal transfer.
+3. Close physical handling only when no units remain held. An unused authorization
+   expires at the end of `closed_on`. Across all cases for one shipment, units
+   already received and remaining live authorizations together cannot exceed the
+   original shipment. This includes units subsequently written off or resold.
+4. An optional dated request during handling can specify a repair, replacement,
+   refund or credit. Only the last two take a positive net amount, in the order
+   currency and scale, capped by authorized quantity times the agreed unit price.
+   Taxes, fees, decisions, credit notes, replacement shipments, payments and
+   accounting entries require separate records. Closing the case says nothing
+   about whether the request succeeded.
+
+The [stock report](../corpospec-report/STOCK.md#follow-a-customer-return)
+replays these events by day. A period-specific data-room appendix includes
+overlapping cases and their custody history through the period end.
 
 ## Price and deliver a commitment
 

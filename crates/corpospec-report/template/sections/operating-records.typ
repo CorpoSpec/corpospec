@@ -144,6 +144,15 @@
     cells += row("Through", record.at("effective_through", default: none))
     cells += row("Basis", record.at("basis", default: none))
   }
+  else if slug == "workforce-entry" {
+    cells += group("Starts by hiring route")
+    cells += row("Requisition", record.at("requisition"))
+    cells += row("Direct hire", record.at("direct"))
+    cells += group("Mandatory onboarding tasks")
+    cells += row("Reviewed through", record.at("through", default: none))
+    cells += row("Completed", str(record.at("completed")) + " of " + str(record.at("required")))
+    cells += row("Completed late", record.at("completed_late"))
+  }
   else if slug == "work-assignment" {
     cells += row("Person", record.at("person", default: none))
     cells += row("Role", record.at("role", default: none))
@@ -338,6 +347,37 @@
     cells += row("To", record.at("to", default: none))
     cells += row("Execution", record.at("execution", default: none))
     cells += row("Evidence", record.at("evidence", default: none))
+  }
+  else if slug == "customer-return" {
+    cells += row("Customer", record.at("customer"))
+    cells += row("Sales order", record.at("order"))
+    cells += row("Original shipment", record.at("shipment"))
+    cells += row("Revision", record.at("item"))
+    cells += row("Lot", record.at("lot"))
+    cells += row("Return location", record.at("location"))
+    cells += row("Opened", record.at("opened_on"))
+    cells += row("Owner", record.at("owner"))
+    cells += row("Authorization", record.at("authorization"))
+    cells += row("Authorized quantity", amount(record.at("quantity")))
+    cells += row("Reason", record.at("reason"))
+    for event in record.at("events", default: ()) {
+      cells += group("Custody · " + event.at("date") + " · #" + str(event.at("sequence")))
+      let action = event.at("kind")
+      cells += row("Disposition", if action == "receive" { "Received on hold" }
+        else if action == "release" { "Returned to usable stock" } else { "Written off" })
+      cells += row("Quantity", amount(event.at("quantity")))
+      cells += row("Operator", event.at("operator"))
+      cells += row("Evidence", event.at("evidence"))
+    }
+    cells += row("Handling closed", record.at("closed_on", default: none))
+    let claim = record.at("claim", default: none)
+    if claim != none {
+      cells += group("Customer request · settlement unverified")
+      cells += row("Requested", claim.at("requested_on"))
+      cells += row("Remedy", claim.at("kind"))
+      cells += row("Net amount requested", amount(claim.at("amount", default: none)))
+      cells += row("Request evidence", claim.at("evidence"))
+    }
   }
   else if slug == "integration-binding" {
     cells += row("Integration", record.at("integration", default: none))
@@ -538,6 +578,7 @@
     ("ownership-link", "Ownership"),
     ("option-plan", "Option pool policy"),
     ("work-assignment", "Work assignments"),
+    ("workforce-entry", "Workforce entry by employer"),
     ("leave-policy", "Leave policies"),
     ("payroll-batch", "Payroll batches"),
     ("delegation", "Delegated authority"),
@@ -568,6 +609,7 @@
     ("execution", "Completed work"),
     ("service-series", "Service sessions"),
     ("stock-movement", "Stock movements"),
+    ("customer-return", "Customer returns"),
     ("integration", "Connector configuration summary"),
     ("integration-binding", "Integration bindings"),
     ("subscription", "Recurring service decisions and intervals"),

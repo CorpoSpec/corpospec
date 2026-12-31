@@ -134,6 +134,18 @@ Relay received USD 1,710 after refunds. The creator earned USD 18,500 after
 the September placement and collected the invoice in October. Both examples
 distinguish the customer’s purchase from cash received by the operator.
 
+## Check when an operator was ready
+
+ACME's new operator restored a test database two days after the deadline.
+Review the outstanding tasks on January 26 and repeat the check when the
+release rehearsal was complete. The [workforce guide](crates/corpospec-report/WORKFORCE.md)
+also follows a direct hire through a fixed-term assignment in Berlin.
+
+```sh
+corpospec report workforce . --corpospec-dir examples/acme --as-of 2026-01-26
+corpospec report workforce . --corpospec-dir examples/acme --as-of 2026-02-13 --check
+```
+
 ## Follow an incident or a customer request
 
 [ACME’s April incident](examples/flows/continuity/README.md) connects the
@@ -297,6 +309,15 @@ corpospec report stock . --corpospec-dir examples/roastery --as-of 2026-09-30 --
 
 [Review a discrepancy](crates/corpospec-report/STOCK.md) or inspect a single
 observation. The report keeps lots and locations separate and never changes stock.
+
+Forge shipped 360 sleeves and had 36 left. A [customer return](examples/forge/operations/returns/cedar-bend.yaml)
+brings five back in June. Compare the count on arrival, when all five are
+held, to the count after inspection, when four are usable and one is scrapped.
+
+```sh
+corpospec report stock . --corpospec-dir examples/forge --as-of 2026-06-10 --counts examples/flows/inventory/dispatch-hold.json --check
+corpospec report stock . --corpospec-dir examples/forge --as-of 2026-06-12 --counts examples/flows/inventory/dispatch-inspected.json --check
+```
 
 ## Verify a shipment
 

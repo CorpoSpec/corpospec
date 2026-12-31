@@ -41,6 +41,13 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Review funded appointments, due tasks and workforce readiness (private)
+    Workforce {
+        #[command(flatten)]
+        options: corpospec_report::workforce::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Review retention holds, deadlines and completions as of a date (private)
     Retention {
         #[command(flatten)]
@@ -198,6 +205,18 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Some(CliCommand::Stock { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Workforce { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
                 println!();

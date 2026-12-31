@@ -209,6 +209,8 @@ class Matrix:
         hot = {(p["location"], p["item"], p["lot"], p["unit"]): p["book"]
                for p in rows if p["book"] != "0"}
         if self.context == "forge":
+            require(not report["returns"], "June returns changed May stock")
+            self.return_cases(scope)
             expected = {("operations/locations/dispatch", "product/revisions/m42", "FF-0507", "piece"): "36"}
             positions, postings, sheets, reading = 4, 8, ["dispatch"], "sleeves-dispatch"
         else:
@@ -230,6 +232,32 @@ class Matrix:
                     and full == json.loads(self.run("corpospec-report", "stock", *check, "--json")),
                     "Full count did not reconcile across interfaces")
         return len(rows)
+
+    def return_cases(self, scope):
+        for day, book, held, usable, sheet in [
+            ("2026-06-10", "41", "5", "36", "dispatch-hold"),
+            ("2026-06-11", "41", "1", "40", None),
+            ("2026-06-12", "40", "0", "40", "dispatch-inspected"),
+        ]:
+            args = [*scope, "--as-of", day, "--location", "operations/locations/dispatch"]
+            if sheet:
+                args += ["--counts", ROOT / "examples/flows/inventory" / f"{sheet}.json", "--check"]
+            html = self.temp / f"return-{day}.html"
+            report = self.cli("report", "stock", *args, "--html", html)
+            require(report == explorer(html) == json.loads(self.run("corpospec-report", "stock", *args, "--json")),
+                    "Return reconciliation differs across interfaces")
+            case, = report["returns"]
+            sleeve, = [p for p in report["positions"] if p["lot"] == "FF-0507"]
+            require(sleeve["book"] == book and sleeve["held"] == case["held"] == held
+                    and sleeve["usable"] == usable and case["received"] == "5",
+                    "Inspection hold or disposition changed physical or usable stock")
+            if day == "2026-06-12":
+                require(case["claim"]["kind"] == "credit" and case["claim"]["amount"]["minor"] == 6800
+                        and case["closed_on"] == day and case["released"] == "4" and case["written_off"] == "1",
+                        "Check the final inspection and customer request")
+            else:
+                require(case["closed_on"] is None and case["claim"] is None,
+                        "The report disclosed a later outcome")
 
     def sessions(self, scope):
         args = [*scope, "--as-of", "2026-05-18"]
@@ -274,6 +302,15 @@ class Matrix:
         else:
             require(not ledger["reconciled"] and ledger["trials"] == [],
                     "An absent trial balance cannot be reported as reconciled")
+        review = [*scope, "--as-of", "2026-04-07"]
+        if name == "acme":
+            review.append("--check")
+        hires = self.cli("report", "workforce", *review)
+        other = json.loads(self.run("corpospec-report", "workforce", *review, "--json"))
+        require(hires == other and hires["passed"] == (name == "acme")
+                and hires["ready"] == hires["active"] == (2 if name == "acme" else 0)
+                and hires["unlinked_contracts"] == hires["unmatched_seats"] == 0,
+                "Workforce entry reports differ or misstate active mandatory completion")
         fields = self.cli("report", "fields", *scope)
         standalone = json.loads(self.run("corpospec-report", "fields", *scope, "--json"))
         require(standalone == fields and fields["records"] > 0 and not fields["invalid"],

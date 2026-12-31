@@ -144,6 +144,11 @@ li::after{content:"";position:absolute;left:-5px;top:19px;width:8px;height:8px;b
 <div><b>Location</b><span id="location"></span></div>
 </div>
 <p class="note" id="context"></p>
+<details id="cases" hidden>
+<summary id="case-count"></summary>
+<p class="note">Count all physical units, including those held for inspection. A remedy request does not establish a refund or credit.</p>
+<div id="returns"></div>
+</details>
 <div id="filters" role="group" aria-label="Filter positions by finding">
 <button type="button" data-filter="all">All positions<strong></strong></button>
 <button type="button" data-filter="review">Needs review<strong></strong></button>
@@ -199,6 +204,28 @@ $("context").textContent={
 // Show the report's exact decimal strings. Only the decorative bar widths
 // are rounded, using integer arithmetic within a single position and unit.
 const quantity=(v,unit,signed=false)=>v===null?"—":(signed&&/^[0-9]/.test(v)&&/[1-9]/.test(v)?"+":"")+v+" "+(unit==="piece"&&!["-1","1"].includes(v)?"pieces":unit);
+if(report.returns.length){
+  $("cases").hidden=false;
+  $("cases").open=true;
+  $("case-count").textContent=plural(report.returns.length,"customer return")+" in scope";
+  for(const item of report.returns){
+    const row=node("div",undefined,"events");
+    row.append(node("h3",item.customer+" · "+item.lot),
+      node("p",item.id+" · "+item.order+" · "+item.shipment+" · "+item.location),
+      node("p","Opened "+item.opened_on+" · "+(item.closed_on?"Closed "+item.closed_on:"Open")),
+      node("p","Authorized "+quantity(item.authorized,item.unit)+" · Received "+item.received+" · Held "+item.held+" · Released "+item.released+" · Written off "+item.written_off));
+    if(item.claim){
+      const a=item.claim.amount;
+      let amount="";
+      if(a){
+        const n=String(a.minor).padStart(a.scale+1,"0");
+        amount=" · "+a.currency+" "+(a.scale?n.slice(0,-a.scale)+"."+n.slice(-a.scale):n);
+      }
+      row.append(node("p","Requested "+item.claim.kind+" · "+item.claim.requested_on+amount));
+    }
+    $("returns").append(row);
+  }
+}
 function scaled(v){
   if(v===null) return 0n;
   const [whole,fraction=""]=v.split(".");
@@ -242,7 +269,7 @@ function timeline(p,print){
       info.append(node("b",kind.charAt(0).toUpperCase()+kind.slice(1)),node("p",m.date+" · #"+m.sequence),node("small",m.id));
       const change=node("div",undefined,"amount"),balance=node("div",undefined,"amount");
       change.append(node("small","Change"),node("b",quantity(m.delta,p.unit,true)));
-      balance.append(node("small","Balance"),node("b",quantity(m.balance,p.unit)));
+      balance.append(node("small","Balance"),node("b",quantity(m.balance,p.unit)),node("small","Held "+quantity(m.held,p.unit)));
       if(!print) bar(balance,m.balance,max);
       content.append(info,change,balance);
       row.append(content);
@@ -271,6 +298,7 @@ function position(p,print=false){
   fact(meta,"Location",p.location);
   fact(meta,"Unit",p.unit);
   identity.append(row,node("p",p.item),meta);
+  if(p.book!==null) identity.append(node("p","Held "+quantity(p.held,p.unit)+" · Usable "+quantity(p.usable,p.unit)));
   const amounts=node("dl",undefined,"amounts");
   const book=fact(amounts,"Book",quantity(p.book,p.unit));
   const counted=fact(amounts,"Counted",quantity(p.counted,p.unit));
@@ -379,6 +407,7 @@ refresh();
 
 // Printing always includes the original scope, regardless of search or paging.
 function paper(){
+  $("cases").open=true;
   if($("paper").childElementCount) return;
   $("paper").append(node("h2",plural(positions.length,"position")+" in scope"));
   for(const p of positions) $("paper").append(position(p,true));

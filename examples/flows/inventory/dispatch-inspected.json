@@ -1,0 +1,20 @@
+{
+  "format_version": 1,
+  "entity": "entity/company",
+  "location": "operations/locations/dispatch",
+  "counted_on": "2026-06-12",
+  "scope": "full",
+  "evidence": "training/dispatch-rack-sheet-2026-06-12",
+  "lines": [
+    {
+      "item": "product/revisions/m42",
+      "lot": "FF-0507",
+      "quantity": { "units": 40, "scale": 0, "unit": "piece" }
+    },
+    {
+      "item": "product/revisions/wr80",
+      "lot": "WR-0418",
+      "quantity": { "units": 0, "scale": 0, "unit": "piece" }
+    }
+  ]
+}

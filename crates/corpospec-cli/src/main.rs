@@ -258,6 +258,8 @@ enum ReportCommand {
     Sessions(corpospec_report::sessions::Options),
     /// Replay recurring terms, service activity and billing through a date (private)
     Subscriptions(corpospec_report::subscriptions::Options),
+    /// Review funded appointments, due tasks and workforce readiness (private)
+    Workforce(corpospec_report::workforce::Options),
     /// Compare all pillars with governance/model.yaml and the declared manifest
     Pillars {
         #[arg(default_value = ".")]
@@ -398,6 +400,7 @@ fn main() -> ExitCode {
             ReportCommand::Retention(options) => cmd::report::retention(&options, format),
             ReportCommand::Sessions(options) => cmd::report::sessions(&options, format),
             ReportCommand::Subscriptions(options) => cmd::report::subscriptions(&options, format),
+            ReportCommand::Workforce(options) => cmd::report::workforce(&options, format),
             ReportCommand::Pillars {
                 root,
                 corpospec_dir,

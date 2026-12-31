@@ -29,16 +29,23 @@ pub struct Options {
     /// Require at least one series and delivery of every booked visit
     #[arg(long)]
     pub check: bool,
+    /// Save a new private offline review, including when a coverage check fails
+    #[arg(long)]
+    html: Option<PathBuf>,
 }
 
 impl Options {
     pub fn run(&self) -> Result<Report> {
-        Report::review(
+        let report = Report::review(
             &self.root,
             &self.corpospec_dir,
             &self.as_of,
             self.entity.as_deref(),
-        )
+        )?;
+        if let Some(path) = &self.html {
+            crate::private_html::write(include_str!("delivery.html"), &report, path)?;
+        }
+        Ok(report)
     }
 }
 

@@ -94,6 +94,7 @@ pub struct OnboardingPlan {
 /// Per-person executed task.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct OnboardingTaskExecution {
@@ -111,6 +112,55 @@ pub struct OnboardingTaskExecution {
     pub evidence_ref: Option<PathRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+}
+
+/// How the funded position was filled. A direct appointment is explicit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum HiringRoute {
+    Requisition,
+    Direct,
+}
+
+/// A funded appointment and its onboarding record. The linked contract
+/// identifies the person, start day and role. A signed offer, a funded
+/// position and completion of mandatory tasks are separate assertions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(deny_unknown_fields)]
+pub struct WorkforceEntry {
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
+    pub id: PathRef,
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["entity"])))]
+    pub entity: PathRef,
+    pub route: HiringRoute,
+    /// Required for the requisition route. Omit for a direct appointment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["job-requisition"])))]
+    pub requisition: Option<PathRef>,
+    /// One-based position within this requisition. Use 1 for a direct hire.
+    #[cfg_attr(feature = "schema", schemars(range(min = 1)))]
+    pub seat: u32,
+    pub approved_on: IsoDate,
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["person"])))]
+    pub approved_by: PathRef,
+    /// Seat funding authorization in the private evidence register. Never a pay statement.
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["artefact"])))]
+    pub funding_ref: PathRef,
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["employment-contract"])))]
+    pub contract: PathRef,
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["work-assignment"])))]
+    pub assignment: PathRef,
+    #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["onboarding-plan"])))]
+    pub plan: PathRef,
+    /// Unrecorded mandatory tasks remain outstanding. Completion requires
+    /// a date and a separate private evidence pointer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<OnboardingTaskExecution>,
+    pub pii_class: PiiClass,
 }
 
 /// Per-person onboarding execution.

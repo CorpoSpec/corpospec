@@ -31,6 +31,7 @@ mod stewardship;
 pub mod subscriptions;
 pub mod transition;
 mod workforce;
+pub mod workforce_entry;
 pub mod yaml_syntax;
 
 pub use bdr_completeness::layer5_bdr_completeness;

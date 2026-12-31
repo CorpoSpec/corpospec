@@ -174,6 +174,18 @@ pub(super) fn check(plan: &Plan, slug: &str, data: &Value, pointer: &str) -> Res
     match slug {
         "journal" => during(&data["effective_date"])?,
         "execution" => during(&data["completed_on"])?,
+        "customer-return" => {
+            available(plan, &data["opened_on"])?;
+            if pointer.starts_with("/events/") {
+                during(&selected_row(data, pointer)?["date"])?;
+            } else if pointer.starts_with("/claim/") {
+                during(&data["claim"]["requested_on"])?;
+            } else if pointer == "/closed_on" {
+                during(&data["closed_on"])?;
+            } else if pointer == "/quantity" || pointer.starts_with("/quantity/") {
+                during(&data["opened_on"])?;
+            }
+        }
         "settlement" => during(&data["value_date"])?,
         "cash-position" | "trial-balance" => during(&data["as_of"])?,
         "metric-snapshot" if data["values"].is_array() => during(&data["recorded_at"])?,
@@ -314,6 +326,23 @@ mod tests {
             inputs: vec![],
             steps: vec![],
             checks: vec![],
+        }
+    }
+
+    #[test]
+    fn return_quantities_and_requests_use_their_own_dates() {
+        let p = plan();
+        let data = json!({"opened_on":"2028-01-30","closed_on":"2028-03-01",
+            "events":[{"date":"2028-02-20"},{"date":"2028-03-01"}],
+            "claim":{"requested_on":"2028-03-01"}});
+        assert!(check(&p, "customer-return", &data, "/events/0/quantity").is_ok());
+        for pointer in [
+            "/quantity",
+            "/events/1/quantity",
+            "/claim/amount",
+            "/closed_on",
+        ] {
+            assert!(check(&p, "customer-return", &data, pointer).is_err());
         }
     }
 

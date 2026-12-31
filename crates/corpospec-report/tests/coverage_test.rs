@@ -297,6 +297,7 @@ fn all_schema_fields_rendered_in_templates() {
         "performance-review",
         "performance-review-cycle",
         "onboarding-plan",
+        "workforce-entry",
         "compensation-history",
         "termination",
         // commercial

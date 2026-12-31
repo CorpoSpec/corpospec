@@ -149,7 +149,7 @@ deliberately before sharing.
 ## Replay booked sessions and attendance
 
 ```sh
-corpospec-report sessions . --corpospec-dir examples/swim --as-of 2026-05-18 --check
+corpospec-report sessions . --corpospec-dir examples/swim --as-of 2026-05-18 --check --html visits.html
 ```
 
 [Service delivery](SESSIONS.md) explains how a replacement fulfils the
@@ -164,6 +164,15 @@ when the history records a termination.
 ```sh
 corpospec report transition . --corpospec-dir examples/acme --entity entity/company-eu-gmbh --as-of 2025-09-18 --known-on 2025-09-19 --check
 ```
+## Review appointments and onboarding
+
+```sh
+corpospec-report workforce . --corpospec-dir examples/acme --as-of 2026-04-07 --check --json --html tasks.html
+```
+
+The [workforce review](WORKFORCE.md) checks dated task completion against
+the plan in force for each appointment. The data-room appendix groups starts
+and completed mandatory tasks by employer.
 
 ## Compare inventory to a counted quantity
 

@@ -115,7 +115,10 @@ entity ownership. The report flags these. The reader still checks known
 owners through bank accounts, channels, sponsorships and products.
 Duplicate readings, overlapping stock positions, missing fields, extension
 data and cross-company references cannot supply a second independent input.
-A closing quantity inherits the contributing movement IDs. An opening
+A closing physical quantity includes held customer returns. It inherits the
+contributing movement and return posting IDs. Use the date of the selected
+event for a receipt or disposition, the opening date for the authorization
+and the request date for any claimed amount. A claim is not cash. An opening
 posting alone cannot confirm an independent physical count. Use a separate
 count observation for that claim.
 

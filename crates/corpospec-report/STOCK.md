@@ -15,6 +15,45 @@ prints the transfer, shipment and running balances. Review the shipment,
 count time and bin before entering a correction. Running a report cannot
 post an adjustment or change a company file.
 
+## Follow a customer return
+
+Forge's [authorization](../../examples/forge/operations/returns/cedar-bend.yaml)
+covers five sleeves from one earlier shipment. The original delivery,
+invoice and payment remain intact. Each event changes the FF-0507 position
+in the dispatch bin. Count **all physical units**, including those on hold.
+
+| End of day | Event | Physical book | Held | Usable |
+| --- | --- | ---: | ---: | ---: |
+| May 24 | May count | 36 | 0 | 36 |
+| June 8 | Authorization | 36 | 0 | 36 |
+| June 10 | Five received for inspection | 41 | 5 | 36 |
+| June 11 | Four released | 41 | 1 | 40 |
+| June 12 | One written off | 40 | 0 | 40 |
+
+The case owner and each operator need a recorded service start on or
+before their action. Planned appointments cannot support a handoff.
+Departed operators need a dated end covering the action. These bounds
+also apply when no employer is listed. An explicit employer must match
+the entity. Service dates alone cannot prove attendance or authority.
+
+```sh
+corpospec-report stock . --corpospec-dir examples/forge --as-of 2026-06-10 --counts examples/flows/inventory/dispatch-hold.json --check --json
+corpospec report stock . --corpospec-dir examples/forge --as-of 2026-06-12 --counts examples/flows/inventory/dispatch-inspected.json --check --html inspection.html
+```
+
+The `returns` list shows each authorization, receipt and disposition through
+the selected day. A release has zero physical delta. The running `held`
+balance falls when goods become usable. A count of 36 on June 10 would be
+five pieces short despite agreeing with the usable balance. A full count
+checks physical totals only. It cannot verify inspection status, case
+completeness or the value of the goods. The USD 68 claim dated June 12
+is a customer request. It provides no evidence of a credit or a cash refund.
+
+The Rust SDK exposes cases and positions together via
+`corpospec_validate::layers::stock::inventory`. Existing `reconstruct` callers
+receive the same physical positions. Each has a `held` quantity and a
+`usable()` accessor at the same scale. See the [custody rules](../corpospec-types/COMMERCE.md#return-a-shipped-item).
+
 ## How to read the result
 
 - **Book only** reconstructs transactions through the end of the selected
@@ -80,7 +119,7 @@ rights, completeness of receipts or whether a reported inspection took place.
 
 ## Source boundaries
 
-Use the registered paths and lowercase `.yaml` extension for movements,
+Use the registered paths and lowercase `.yaml` extension for movements, returns,
 executions, locations and revisions. The stock report stops if it encounters
 a YAML file in one of these collections that it would otherwise skip.
 Local notes outside those collections remain available to the field inventory.
