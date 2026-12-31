@@ -46,22 +46,22 @@ boundary for further work. Companies choose applicable records individually.
 | Legal | 22 → 22 | 22 · 402/484 | Obligations, action prerequisites, entity assignments, filings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
 | Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return rules |
 | Market | 14 → 14 | 14 · 370/583 | Dated market segments, competitor comparisons, commitments, prices and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
-| Operations | 18 → 18 | 18 · 367/415 | Replayed work, lots, rework, transfers, shipments and comparison to end-of-day bin counts | Authenticating counts, costing, scheduling and independent inspection |
-| Metrics | 5 → 5 | 5 · 62/79 | Scoped observations, evidence dates, production rates, cohort retention and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
+| Operations | 18 → 18 | 18 · 371/415 | Replayed work, lots, rework, transfers, shipments and comparison to end-of-day bin counts | Authenticating counts, costing, scheduling and independent inspection |
+| Metrics | 5 → 5 | 5 · 72/79 | Scoped observations, evidence dates, production rates, cohort retention and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
 | Integrations | 4 → 5 | 5 · 104/158 | Server and tool agreement, source and destination bindings, run keys, row counts and provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
 | Brand | 11 → 11 | 11 · 266/287 | Palette, typography, logo, icons, voice and asset permission by territory, medium and time | Actual creative content, implied permissions and continuing display rights |
-| Creator | 9 → 9 | 9 · 156/191 | Publishing outlets, placements and audience measurements independent of platform | Platform-specific attribution, duplicate viewers and collection from sponsors |
+| Creator | 9 → 9 | 9 · 161/191 | Publishing outlets, placements and audience measurements independent of platform | Platform-specific attribution, duplicate viewers and collection from sponsors |
 | Knowledge | 4 → 4 | 4 · 83/89 | Owned definitions, aliases, effective dates and links to operational records | Tacit expertise, conflicting interpretations and quality of the underlying guidance |
 | Privacy | 8 → 8 | 8 · 140/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
 | Sustainability | 4 → 4 | 4 · 71/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The eight companies together use **193 of 193 types** and 3,525 of 4,704
-field paths across 938 registered documents. The manifest contributes one type
+The eight companies together use **193 of 193 types** and 3,544 of 4,704
+field paths across 945 registered documents. The manifest contributes one type
 and 6 of 12 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
 
-**Gaps in the examples.** The companies leave 1,179 paths unused. Many are
+**Gaps in the examples.** The companies leave 1,160 paths unused. Many are
 alternative states such as an unsuccessful close or a superseded agreement.
 An unused field deserves review before adding it as a requirement. ACME still
 has 38 local records, including investor communications, playbooks and pricing.
@@ -78,13 +78,13 @@ It records 36 on the rack. A separate yield observation points to the production
 run. These two observations serve different purposes. A linked movement helps
 explain the count, but cannot independently confirm a physical inspection.
 
-Across the eight companies, 2,730 fields connect 2,465 ordered pairs of files.
+Across the eight companies, 2,760 fields connect 2,494 ordered pairs of files.
 The report groups repeated references to one file and preserves each field
-and array index. Three fields lead to company-specific files and 52 identify
-artifacts. The examples demonstrate 534 of 779 declared pairs of record types.
+and array index. Three fields lead to company-specific files and 59 identify
+artifacts. The examples demonstrate 539 of 779 declared pairs of record types.
 A pair can be possible in the format without applying to these companies.
 
-All **193 types** appear in at least one typed connection. All 938 registered
+All **193 types** appear in at least one typed connection. All 945 registered
 documents have a typed incoming or outgoing link. Use
 `corpospec report links . --corpospec-dir examples/acme --require-connected`
 to apply the stronger test to one company. It verifies that every record

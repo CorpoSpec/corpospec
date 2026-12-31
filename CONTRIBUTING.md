@@ -29,6 +29,8 @@ cargo build --locked --workspace --bins
 python3 scripts/check_companies.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_programs.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_creator.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
+python3 scripts/check_continuity.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
+python3 scripts/check_retention.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_relay.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_measures.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 cargo test --locked -p corpospec-tui --test terminal
@@ -50,7 +52,10 @@ expired active contracts are expected findings. Inspect changes to these
 findings before adjusting tests. The program matrix checks separate executable
 inputs alongside the company records. The creator and marketplace scripts
 also change individual source facts, sale prices and settlement timing in
-disposable copies. Each script checks that the corresponding claim fails.
+disposable copies. The continuity replay checks notice, restoration and
+monthly service credits separately. The retention replay compares dated
+reviews with histories truncated on the same day. Each script also checks
+that inconsistent evidence fails.
 
 The close integration tests adapt a synthetic Atlas scenario to the entity,
 jurisdiction, currency and a cash assumption from each company. They use

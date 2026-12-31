@@ -48,11 +48,15 @@ pillars:
   - pillar: operations
     mode: maintained
     owner: people/roles/vp-engineering
-    rationale: Identify the service behind the API and retain its release and recovery records.
+    rationale: Retain the API release, recovery exercises, incident review and both monthly service credit decisions.
     requirements:
-      - { schema: service-catalog-entry, minimum: 1, fields: [name, owner] }
+      - { schema: service-catalog-entry, minimum: 1, fields: [name, owner, bcp_ref, dr_plan_ref, sla_ref] }
       - { schema: release-record, minimum: 1, fields: [artefact_ref, changelog.summary] }
-      - { schema: runbook, minimum: 1, fields: [owner, last_drilled] }
+      - { schema: runbook, minimum: 2, fields: [owner, system, steps.expected_observable, last_drilled] }
+      - { schema: business-continuity-plan, minimum: 1, fields: [runbook_ref, tests.report_ref] }
+      - { schema: disaster-recovery-plan, minimum: 1, fields: [tests.measured_rto_hours, tests.measured_rpo_minutes, tests.outcome] }
+      - { schema: incident, minimum: 1, fields: [affected_services, timeline.at, postmortem_ref, corrective_actions.completed_on] }
+      - { schema: service-level-agreement, minimum: 2, fields: [slos.target_pct, period_history.actual_pct, period_history.breached] }
   - pillar: metrics
     mode: maintained
     owner: people/roles/data-analyst

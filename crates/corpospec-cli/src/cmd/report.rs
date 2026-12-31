@@ -167,3 +167,15 @@ pub fn measures(options: &corpospec_report::measures::Options, format: OutputFor
     }
     Ok(())
 }
+
+pub fn retention(options: &corpospec_report::retention::Options, format: OutputFormat) -> Result<()> {
+    let report = options.run()?;
+    match format {
+        OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
+        _ => crate::output::render(&report, format)?,
+    }
+    if options.check {
+        report.enforce()?;
+    }
+    Ok(())
+}

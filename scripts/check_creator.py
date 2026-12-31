@@ -20,6 +20,9 @@ CONTRACT = "legal/contracts/agreements/pipelineco"
 CUSTOMER = "commercial/customers/pipelineco"
 SERIES = "creator/content-series/weekly-deepdive"
 CHANNEL = "creator/channels/main-channel"
+OUTLET = "creator/outlets/main-video"
+VIEWS = "metrics/definitions/video-views"
+READING = "metrics/snapshots/pipelineco-october"
 OWNER = "entity/creator-acme"
 INVOICE = "financials/subledger/invoices-issued/pipelineco-q3"
 BANK = "financials/subledger/bank-transactions/pipelineco-q3"
@@ -34,6 +37,10 @@ EPISODES = {
 }
 
 
+def placement(video):
+    return f"creator/publications/{video.rsplit('/', 1)[-1]}"
+
+
 def plan():
     last_release = max(day for day, _, _ in EPISODES.values())
     due = (date.fromisoformat(last_release) + timedelta(days=45)).isoformat()
@@ -44,14 +51,38 @@ def plan():
               associated_revenue_stream=STREAM, **{"period.start": START, "period.end": END,
                                                    "deal_value.currency": "USD"}),
     ]
-    published = [check("channel", CHANNEL, entity_id=OWNER),
-                 check("content-series", SERIES, channel=CHANNEL)]
+    published = [
+        check("channel", CHANNEL, entity_id=OWNER, platform="youtube"),
+        check("publication-outlet", OUTLET, entity=OWNER, medium="video",
+              channel=CHANNEL, platform="youtube", opened_on="2025-04-20"),
+        check("content-series", SERIES, channel=CHANNEL),
+    ]
+    audience = [
+        check("metric", VIEWS, unit="count", **{"source.integration": "integrations/sources/youtube"}),
+        check("metric-snapshot", READING, period=SNAPSHOT[:7], recorded_at=SNAPSHOT[:10],
+              provenance="derived", **{"values.metric": VIEWS, "values.unit": "count",
+                                      "values.value": sum(v for _, _, v in EPISODES.values())}),
+    ]
     for video, (day, platform_id, views) in EPISODES.items():
         published.append(check(
             "video", video, channel=CHANNEL, content_series=SERIES, published_at=f"{day}T16:00:00Z",
             platform_video_id=platform_id, has_paid_product_placement=True,
             privacy_status="public", upload_status="processed",
+        ))
+        published.append(check(
+            "publication", placement(video), work=video, outlet=OUTLET, entity=OWNER,
+            published_on=day, sponsorship=DEAL, revenue_stream=STREAM, invoice=INVOICE,
+        ))
+        audience.append(check(
+            "video", video,
             **{"provenance.synced_at": SNAPSHOT, "statistics.view_count": views},
+        ))
+        audience.append(check(
+            "publication", placement(video),
+            **{"measurements.definition": VIEWS, "measurements.evidence": f"{video}.yaml",
+               "measurements.period_start": day, "measurements.period_end": SNAPSHOT[:10],
+               "measurements.value.units": views, "measurements.value.scale": 0,
+               "measurements.value.unit": "count"},
         ))
     settlement = [
         check("invoice-issued", INVOICE, customer=CUSTOMER, entity=OWNER, currency="USD",
@@ -64,8 +95,10 @@ def plan():
     ]
     return dict(version="corpospec.lifecycle/v1", stages=[
         dict(id="agree", title="Identify the sponsor and contract window", checks=agreement),
-        dict(id="publish", title="Confirm paid placements and dated views", after=["agree"],
+        dict(id="publish", title="Match the three introductions to their releases", after=["agree"],
              checks=published),
+        dict(id="audience", title="Compare view counters on the same day", after=["publish"],
+             checks=audience),
         dict(id="settle", title="Locate the invoice and its payment", after=["publish"],
              checks=settlement),
     ])
@@ -74,15 +107,42 @@ def plan():
 def targets(links, source, field):
     # Keep one occurrence per array index, including repeated references.
     return sorted(edge["target"] for edge in links["links"] if edge["source"] == f"{source}.yaml"
-                  for path in edge["fields"] if path.startswith(field + "["))
+                  for path in edge["fields"] if path == field or path.startswith(field + "["))
 
 
 def campaign_matches(links):
     return targets(links, DEAL, "associated_videos") == sorted(f"{video}.yaml" for video in EPISODES)
 
 
+def placements_match(links):
+    # Resolve canonical filenames. A single invoice referenced by three
+    # publications contributes to the receivable only once.
+    credited = {edge["source"] for edge in links["links"]
+                if edge["target"] == f"{DEAL}.yaml" and "sponsorship" in edge["fields"]
+                and edge["source"].startswith("creator/publications/")}
+    if credited != {f"{placement(video)}.yaml" for video in EPISODES}:
+        return False
+    invoices = set()
+    for video in EPISODES:
+        release = placement(video)
+        if any(targets(links, release, field) != [f"{target}.yaml"] for field, target in [
+            ("work", video), ("outlet", OUTLET), ("revenue_stream", STREAM),
+            ("measurements[0].definition", VIEWS),
+        ]):
+            return False
+        billed = targets(links, release, "invoice")
+        if len(billed) != 1:
+            return False
+        invoices.update(billed)
+    return invoices == {f"{INVOICE}.yaml"}
+
+
 def check_links(links):
     require(campaign_matches(links), "Campaign deliverables differ")
+    require(placements_match(links), "Expected three distinct placements on one invoice")
+    require(targets(links, OUTLET, "channel") == [f"{CHANNEL}.yaml"] and
+            targets(links, READING, "values") == [f"{VIEWS}.yaml"],
+            "Outlet or aggregate measurement lost its source")
     series = targets(links, SERIES, "episodes")
     require(all(series.count(f"{video}.yaml") == 1 for video in EPISODES),
             "Series is missing an episode or repeats it")
@@ -126,7 +186,17 @@ def replay(matrix, company):
     scope = ["--corpospec-dir", company]
     matrix.context = "company"
     require(cli("validate", *scope)["passed"], "Invalid company")
-    check_links(cli("report", "links", *scope, "--check"))
+    require(cli("report", "pillars", *scope, "--check")["requirements_met"],
+            "The company's declared requirements are unmet")
+    check_links(cli("report", "links", *scope, "--require-connected"))
+    fields = cli("report", "fields", *scope)["roots"]
+    for schema, paths, count in [
+        ("publication-outlet", ["platform", "channel"], 1),
+        ("publication", ["sponsorship", "invoice", "measurements.definition"], len(EPISODES)),
+        ("metric-snapshot", ["period", "recorded_at", "values.metric", "values.value"], 1),
+    ]:
+        require(all(fields[schema]["fields"][key] == count for key in paths),
+                f"Expected {count} campaign records with {schema} fields")
     controls = write(matrix.temp / "plan.json", plan())
     review = cli("lifecycle", *scope, "--plan", controls, "--require", "settle")
     require(all(c["matched"] == c["selected"] == 1 for stage in review["stages"]
@@ -191,19 +261,63 @@ def challenges(matrix, company, paid):
             path.write_text(original, encoding="utf-8")
 
     final = "creator/videos/trial-cohorts"
+
+    def drift(field, stage="settle"):
+        held = matrix.cli("lifecycle", *scope, "--plan", matrix.temp / "plan.json",
+                          "--require", stage, code=1)
+        require(any(field in c["failed_fields"] for s in held["stages"] for c in s["checks"]),
+                f"Did not detect {field} drift")
+        if stage == "audience":
+            require(any(s["id"] == "settle" and s["status"] == "observed" for s in held["stages"]),
+                    "A change in view counts affected the fixed-price settlement")
+
     for document, field, before, after in [
         (DEAL, "deal_value.currency", "currency: USD", "currency: EUR"),
         (BANK, "account_key", "account_key: operating", "account_key: tax-reserve"),
         (INVOICE, "due_at", "2026-10-24", "2026-10-25"),
-        (final, "provenance.synced_at", SNAPSHOT, "2026-10-02T03:14:00Z"),
+        (placement(final), "published_on", 'published_on: "2026-09-09"', 'published_on: "2026-09-08"'),
         (final, "has_paid_product_placement", "has_paid_product_placement: true",
          "has_paid_product_placement: false"),
     ]:
         with replace(document, before, after):
-            held = matrix.cli("lifecycle", *scope, "--plan", matrix.temp / "plan.json",
-                              "--require", "settle", code=1)
-            require(any(field in c["failed_fields"] for s in held["stages"] for c in s["checks"]),
-                    f"Did not detect {field} drift")
+            drift(field)
+
+    for document, field, before, after in [
+        (final, "provenance.synced_at", SNAPSHOT, "2026-10-02T03:14:00Z"),
+        (placement(final), "measurements.value.unit", "unit: count", "unit: hours"),
+        (READING, "values.value", "value: 106049", "value: 106050"),
+    ]:
+        with replace(document, before, after):
+            drift(field, "audience")
+
+    # Swapping observations preserves the sum but breaks both work-level checks.
+    with replace(placement(final), "units: 29814", "units: 42107"), \
+            replace(placement("creator/videos/refund-ledger"), "units: 42107", "units: 29814"):
+        drift("measurements.value.units", "audience")
+
+    with replace(placement(final), DEAL, "creator/sponsorships/2026-q2-techbrand"):
+        invalid = matrix.cli("validate", *scope, code=1)
+        require(any("associated videos" in e for layer in invalid["layers"] for e in layer["errors"]),
+                "Unrelated sponsor accepted a placement")
+
+    with replace(placement(final), f"work: {final}", "work: creator/videos/refund-ledger"):
+        require(not placements_match(matrix.cli("report", "links", *scope, "--check")),
+                "A repeated placement completed the campaign")
+        drift("work")
+
+    # The newsletter needs no invoice. The three sponsored placements do.
+    with replace(placement(final), f"invoice: {INVOICE}\n", ""):
+        report = matrix.cli("report", "pillars", *scope, "--check", code=1)
+        require(any(c["schema"] == "publication" and "invoice" in c["fields"]
+                    and not c["passed"] and c["qualifying"] == 2
+                    for c in report["pillars"]["creator"]["checks"]),
+                "The required placement-to-invoice link was optional")
+
+    # A billed amount per publication would triple the shared invoice.
+    with replace(INVOICE, f"total_gross: {paid}", f"total_gross: {paid * len(EPISODES)}"):
+        result = matrix.cli("flow", "compare", FLOW, *scope, code=1)
+        require(any(c["stock"] == "receivable" and not c["passed"] for c in result["runs"][0]["checks"]),
+                "The same invoice was billed for each placement")
 
     for document, field, amount, stock in [
         (BANK, "amount", paid, "cash"),

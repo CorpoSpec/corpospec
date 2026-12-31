@@ -250,6 +250,8 @@ enum ReportCommand {
     Measures(corpospec_report::measures::Options),
     /// Reconstruct and compare end-of-day stock by owner, location, item and lot (private)
     Stock(corpospec_report::stock::Options),
+    /// Review retention holds, deadlines and completions as of a date (private)
+    Retention(corpospec_report::retention::Options),
     /// Compare all pillars with governance/model.yaml and the declared manifest
     Pillars {
         #[arg(default_value = ".")]
@@ -386,6 +388,7 @@ fn main() -> ExitCode {
             ReportCommand::Links(options) => cmd::report::links(&options, format),
             ReportCommand::Measures(options) => cmd::report::measures(&options, format),
             ReportCommand::Stock(options) => cmd::report::stock(&options, format),
+            ReportCommand::Retention(options) => cmd::report::retention(&options, format),
             ReportCommand::Pillars {
                 root,
                 corpospec_dir,
