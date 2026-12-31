@@ -186,6 +186,17 @@ corpospec report confirmations . --corpospec-dir examples/acme --subscriptions \
   --as-of 2026-04-01 --policy "$dir/policy.json" --evidence "$dir/evidence.json" --check
 ```
 
+## Review a field project
+
+[Fieldwork’s disclosure](crates/corpospec-report/DISCLOSURE.md) links a
+quarterly emissions estimate to three activities. The April 9 review
+also compares four field shifts with 288 recorded volunteer hours.
+
+```sh
+corpospec report disclosure . --corpospec-dir examples/fieldwork --as-of 2026-04-09 \
+  --sum-impact metrics/observations/volunteer-hours-march --check --html hours.html
+```
+
 ## Find a disconnected record
 
 Run `corpospec report links . --corpospec-dir examples/acme --require-connected --html connections.html`

@@ -107,6 +107,16 @@ corpospec-report subscriptions . --corpospec-dir examples/acme --from 2026-03-01
 [Subscription history](SUBSCRIPTIONS.md) separates closing commitments
 by currency, dated access, activity readings and billed intervals.
 
+## Review a disclosure
+
+[Fieldwork’s draft](DISCLOSURE.md) covers 1.20 tonnes CO2e from three activities.
+Check its scope coverage and compare the March field shifts with the April 9 record.
+
+```sh
+corpospec-report disclosure . --corpospec-dir examples/fieldwork --as-of 2026-04-09 \
+  --sum-impact metrics/observations/volunteer-hours-march --check --json
+```
+
 ## Review the operating model
 
 [Measure plans](MEASURES.md) trace business outcomes through dated evidence,

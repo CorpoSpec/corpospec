@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Private disclosure review · CorpoSpec</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#142f32;background:#f3f6f4;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+main{width:min(93%,66rem);margin:auto;padding:2rem 0}
+header,.pair,.source{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem}
+header{padding-bottom:.8rem;border-bottom:1px solid #bfcdca;color:#355451}
+button{color:inherit;background:white;padding:.5rem 1rem;cursor:pointer;font:inherit;border:1px solid #7d9690;border-radius:.5rem}
+h1{font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.13;letter-spacing:-.04em;margin:1.5rem 0 .4rem}
+h2{font-size:1.18rem;line-height:1.3;margin:.3rem 0}
+h3{font-size:1rem;margin:1.4rem 0 .4rem}
+p,small,code{color:#3f5959;margin:.3rem 0;display:block}
+small,code{font-size:.875rem}
+p{max-width:84ch}
+strong{color:#076552}
+.warn{color:#8e3918;font-weight:625;margin:.7rem 0}
+article{background:white;border:1px solid #c8d5d2;border-radius:1rem;margin-top:1.5rem;padding:clamp(.8rem,3vw,1.5rem)}
+.source{padding:.75rem 0;border-top:1px solid #dfe9e6;break-inside:avoid}
+.source>*{min-width:0}
+.source .units{font-weight:650}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:.75rem 0;break-inside:avoid}
+.cell{padding:.65rem .85rem;background:#eef5f2;border-radius:.55rem}
+.cell small{margin:0}
+.cell strong{font-size:1.4rem;line-height:1.4}
+.summary .cell{background:#124a44}
+.summary strong{font-size:1.7rem;color:white}
+.summary small{color:#daeeea}
+@media(min-width:660px){.scopes{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:475px){main{padding-top:.8rem}.cell{padding:.65rem}.summary{grid-template-columns:1fr}}
+@media print{body{background:white;font-size:10pt}button{display:none}main{width:100%;padding:0}article{padding:.7rem}h2,h3{break-after:avoid}.cell{border:1px solid #bbc6c6}.summary .cell{background:white}.summary small,.summary strong{color:#142f32}}
+</style></head>
+<body><main>
+<header><span>CorpoSpec &nbsp; / &nbsp; Private review</span><button type="button" id="print">Print report</button></header>
+<div class="pair"><h1>Disclosure review</h1><strong id="verdict"></strong></div>
+<p id="date"></p><p id="basis"></p>
+<section id="sheets" aria-label="Disclosed estimates"></section>
+<section id="impact" aria-label="Additive metric"></section>
+<section id="findings" aria-label="Items for review"></section>
+<noscript>Enable JavaScript locally to view this offline report.</noscript>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+const byId=id=>document.getElementById(id);
+const report=JSON.parse(byId('data').textContent);
+function add(parent,tag,text='',cls=''){
+  const node=document.createElement(tag);node.textContent=text;node.className=cls;parent.append(node);return node;
+}
+function assurance(a){
+  const level='Declared assurance '+a.level;
+  const provider=a.provider_named?'provider named':'provider absent';
+  const opinion=a.opinion_referenced===null?'':a.opinion_referenced?' · opinion referenced':' · opinion absent';
+  return level+' · '+provider+opinion;
+}
+function interval(source){return source.start===source.end?source.start:source.start+' to '+source.end}
+function grid(parent,kind,values){
+  const row=add(parent,'div','','grid '+kind);
+  for(const [label,value] of values){
+    const cell=add(row,'div','','cell');
+    add(cell,'small',label);add(cell,'strong',value??'—');
+  }
+}
+function scopes(t){
+  return [['Scope 1',t.scope1],['Scope 2 · Location',t.location],['Scope 2 · Market',t.market],['Scope 3',t.scope3]];
+}
+byId('print').addEventListener('click',()=>window.print());
+byId('date').textContent='Through '+report.as_of+' · Tonnes CO2e · A dash means no comparable value.';
+byId('basis').textContent=report.basis;
+byId('verdict').textContent=report.passed?'Checks pass':'Review needed';
+if(!report.passed)byId('verdict').className='warn';
+for(const d of report.disclosures){
+  const box=add(byId('sheets'),'article');
+  add(box,'code',d.entity+' · '+interval(d));
+  add(box,'h2',d.id);
+  add(box,'small','Created '+d.created+(d.declared_status?' · Checkout status '+d.declared_status.replaceAll('_',' '):'')+(d.filed?' · Filed '+d.filed:' · No filing date through this cutoff'));
+  add(box,'small',assurance(d.assurance));
+  for(const f of d.findings)add(box,'p',f,'warn');
+  grid(box,'summary',[['Total with location method',d.location_total],['Total with market method',d.market_total]]);
+  grid(box,'scopes',scopes(d.totals));
+  add(box,'small','Each total uses Scope 1 and Scope 3 with one Scope 2 method. Keep the two total estimates separate.');
+  add(box,'h3','Available inventories');
+  if(!d.inventories.length)add(box,'p','No available inventory.');
+  for(const i of d.inventories){
+    const row=add(box,'div','','source'),left=add(row,'div');
+    add(left,'b',i.id);
+    add(left,'small',interval(i)+' · Created '+i.created+' · '+i.lines+' lines');
+    add(left,'small',i.boundary.replaceAll('_',' ')+' · '+assurance(i.assurance));
+    add(row,'small',scopes(i.totals).map(([k,v])=>k+'  '+(v??'—')).join('   /   '));
+  }
+}
+if(report.impact){
+  const box=add(byId('impact'),'article'),i=report.impact;
+  add(box,'code',interval(i)+' · Recorded '+i.recorded_on);
+  add(box,'h2',i.observation);
+  grid(box,'summary',[['Component sum · '+i.unit,i.sum],['Aggregate record · '+i.unit,i.recorded]]);
+  add(box,'p',i.basis);
+  add(box,'h3','Component periods');
+  for(const p of i.parts){
+    const row=add(box,'div','','source');
+    add(row,'span',interval(p));add(row,'code',p.id);add(row,'span',p.value+' '+i.unit,'units');
+  }
+}
+for(const f of report.findings)add(byId('findings'),'p',f,'warn');
+</script>
+</body></html>
