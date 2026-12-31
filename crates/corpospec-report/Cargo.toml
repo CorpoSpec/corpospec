@@ -21,6 +21,7 @@ include = [
     "src/lifecycle/explorer.html",
     "src/links/explorer.html",
     "src/stock/explorer.html",
+    "src/measures/explorer.html",
     "template/**",
     "fonts/**",
     "Cargo.toml",

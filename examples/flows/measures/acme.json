@@ -1,0 +1,508 @@
+{
+  "version": "corpospec.measures/v1",
+  "title": "ACME March close and operating liquidity",
+  "entity": "entity/acme-corp",
+  "start": "2026-03-01",
+  "end": "2026-03-31",
+  "as_of": "2026-04-03",
+  "inputs": [
+    {
+      "id": "opening",
+      "label": "Operating cash brought forward",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/01-opening",
+        "schema": "journal",
+        "pointer": "/lines/0/debit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "opening" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/0/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/0/account_code", "equals": "1000" }
+        ]
+      }
+    },
+    {
+      "id": "opening-reserve",
+      "label": "Restricted cash brought forward",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/01-opening",
+        "schema": "journal",
+        "pointer": "/lines/1/debit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "opening" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/1/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/1/account_code", "equals": "1010" }
+        ]
+      }
+    },
+    {
+      "id": "deferred",
+      "label": "Deferred revenue brought forward",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/01-opening",
+        "schema": "journal",
+        "pointer": "/lines/4/credit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "opening" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/4/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/4/account_code", "equals": "2100" }
+        ]
+      }
+    },
+    {
+      "id": "collections",
+      "label": "March customer collections",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/02-receipts",
+        "schema": "journal",
+        "pointer": "/lines/0/debit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "bank_import" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/0/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/0/account_code", "equals": "1000" }
+        ]
+      }
+    },
+    {
+      "id": "outside-berlin",
+      "label": "Service income outside the Berlin pilot",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/02-receipts",
+        "schema": "journal",
+        "pointer": "/lines/1/credit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "bank_import" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/1/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/1/account_code", "equals": "4000" }
+        ]
+      }
+    },
+    {
+      "id": "advances",
+      "label": "Net customer advances",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/02-receipts",
+        "schema": "journal",
+        "pointer": "/lines/2/credit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "bank_import" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/2/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/2/account_code", "equals": "2100" }
+        ]
+      }
+    },
+    {
+      "id": "berlin",
+      "label": "Berlin pilot revenue in reporting currency",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/03-berlin",
+        "schema": "journal",
+        "pointer": "/lines/1/credit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "accrual_release" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/1/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/1/account_code", "equals": "4000" },
+          { "pointer": "/lines/1/dimension/segment", "equals": "financials/segments/berlin-pilot" },
+          { "pointer": "/lines/1/original_currency", "equals": "EUR" }
+        ]
+      }
+    },
+    {
+      "id": "cash-admin",
+      "label": "Administration before tax accrual",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/04-payments",
+        "schema": "journal",
+        "pointer": "/lines/3/debit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "bank_import" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/3/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/3/account_code", "equals": "6300" }
+        ]
+      }
+    },
+    {
+      "id": "paid-down",
+      "label": "Trade payables reduction",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/04-payments",
+        "schema": "journal",
+        "pointer": "/lines/4/debit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "bank_import" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/4/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/4/account_code", "equals": "2000" }
+        ]
+      }
+    },
+    {
+      "id": "disbursements",
+      "label": "Operating payments",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/04-payments",
+        "schema": "journal",
+        "pointer": "/lines/5/credit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "bank_import" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/5/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/5/account_code", "equals": "1000" }
+        ]
+      }
+    },
+    {
+      "id": "use-tax",
+      "label": "Use tax accrued in March",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/05-use-tax",
+        "schema": "journal",
+        "pointer": "/lines/0/debit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "adjustment" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/0/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/0/account_code", "equals": "6300" }
+        ]
+      }
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue recognized in March",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-03",
+        "schema": "financial-model",
+        "pointer": "/income_statement/revenue",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "admin",
+      "label": "Reported administration expense",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-03",
+        "schema": "financial-model",
+        "pointer": "/income_statement/operating_expenses/general_and_administrative",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "income",
+      "label": "March net income",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-03",
+        "schema": "financial-model",
+        "pointer": "/income_statement/net_income",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "operating",
+      "label": "Net operating cash flow",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-03",
+        "schema": "financial-model",
+        "pointer": "/cash_flow/operating",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "liabilities",
+      "label": "Closing liabilities",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-03",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/liabilities/total_liabilities",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "cash",
+      "label": "Balance sheet cash",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-03",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/assets/cash_and_equivalents",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "account-operating",
+      "label": "Operating account",
+      "source": {
+        "kind": "field",
+        "record": "financials/cash-positions/2026-03-31",
+        "schema": "cash-position",
+        "pointer": "/balances/0/reporting_balance",
+        "during": "/as_of",
+        "currency": "/balances/0/reporting_currency",
+        "require": [
+          { "pointer": "/as_of", "equals": "2026-03-31" },
+          { "pointer": "/trial_balance", "equals": "financials/trial-balances/2026-03" },
+          { "pointer": "/generated_at", "equals": "2026-04-03" },
+          { "pointer": "/balances/0/account_ref", "equals": "financials/bank-accounts" },
+          { "pointer": "/balances/0/account_key", "equals": "operating" },
+          { "pointer": "/balances/0/classification", "equals": "operating" }
+        ]
+      }
+    },
+    {
+      "id": "account-tax-reserve",
+      "label": "Tax reserve account",
+      "source": {
+        "kind": "field",
+        "record": "financials/cash-positions/2026-03-31",
+        "schema": "cash-position",
+        "pointer": "/balances/1/reporting_balance",
+        "during": "/as_of",
+        "currency": "/balances/1/reporting_currency",
+        "require": [
+          { "pointer": "/as_of", "equals": "2026-03-31" },
+          { "pointer": "/trial_balance", "equals": "financials/trial-balances/2026-03" },
+          { "pointer": "/generated_at", "equals": "2026-04-03" },
+          { "pointer": "/balances/1/account_ref", "equals": "financials/bank-accounts" },
+          { "pointer": "/balances/1/account_key", "equals": "tax-reserve" },
+          { "pointer": "/balances/1/classification", "equals": "tax_reserve" }
+        ]
+      }
+    },
+    {
+      "id": "account-savings",
+      "label": "On-demand savings",
+      "source": {
+        "kind": "field",
+        "record": "financials/cash-positions/2026-03-31",
+        "schema": "cash-position",
+        "pointer": "/balances/2/reporting_balance",
+        "during": "/as_of",
+        "currency": "/balances/2/reporting_currency",
+        "require": [
+          { "pointer": "/as_of", "equals": "2026-03-31" },
+          { "pointer": "/trial_balance", "equals": "financials/trial-balances/2026-03" },
+          { "pointer": "/generated_at", "equals": "2026-04-03" },
+          { "pointer": "/balances/2/account_ref", "equals": "financials/bank-accounts" },
+          { "pointer": "/balances/2/account_key", "equals": "savings" },
+          { "pointer": "/balances/2/classification", "equals": "operating" }
+        ]
+      }
+    },
+    {
+      "id": "account-backup",
+      "label": "Backup operating account",
+      "source": {
+        "kind": "field",
+        "record": "financials/cash-positions/2026-03-31",
+        "schema": "cash-position",
+        "pointer": "/balances/3/reporting_balance",
+        "during": "/as_of",
+        "currency": "/balances/3/reporting_currency",
+        "require": [
+          { "pointer": "/as_of", "equals": "2026-03-31" },
+          { "pointer": "/trial_balance", "equals": "financials/trial-balances/2026-03" },
+          { "pointer": "/generated_at", "equals": "2026-04-03" },
+          { "pointer": "/balances/3/account_ref", "equals": "financials/bank-accounts" },
+          { "pointer": "/balances/3/account_key", "equals": "backup" },
+          { "pointer": "/balances/3/classification", "equals": "operating" }
+        ]
+      }
+    },
+    {
+      "id": "account-travel",
+      "label": "Travel account",
+      "source": {
+        "kind": "field",
+        "record": "financials/cash-positions/2026-03-31",
+        "schema": "cash-position",
+        "pointer": "/balances/4/reporting_balance",
+        "during": "/as_of",
+        "currency": "/balances/4/reporting_currency",
+        "require": [
+          { "pointer": "/as_of", "equals": "2026-03-31" },
+          { "pointer": "/trial_balance", "equals": "financials/trial-balances/2026-03" },
+          { "pointer": "/generated_at", "equals": "2026-04-03" },
+          { "pointer": "/balances/4/account_ref", "equals": "financials/bank-accounts" },
+          { "pointer": "/balances/4/account_key", "equals": "travel" },
+          { "pointer": "/balances/4/classification", "equals": "operating" }
+        ]
+      }
+    },
+    {
+      "id": "restricted",
+      "label": "Total restricted cash",
+      "source": {
+        "kind": "field",
+        "record": "financials/cash-positions/2026-03-31",
+        "schema": "cash-position",
+        "pointer": "/restricted_cash_total",
+        "during": "/as_of",
+        "require": [
+          { "pointer": "/as_of", "equals": "2026-03-31" },
+          { "pointer": "/trial_balance", "equals": "financials/trial-balances/2026-03" },
+          { "pointer": "/generated_at", "equals": "2026-04-03" }
+        ]
+      }
+    },
+    {
+      "id": "position",
+      "label": "Total cash across accounts",
+      "source": {
+        "kind": "field",
+        "record": "financials/cash-positions/2026-03-31",
+        "schema": "cash-position",
+        "pointer": "/total_reporting_currency",
+        "during": "/as_of",
+        "require": [
+          { "pointer": "/as_of", "equals": "2026-03-31" },
+          { "pointer": "/trial_balance", "equals": "financials/trial-balances/2026-03" },
+          { "pointer": "/generated_at", "equals": "2026-04-03" }
+        ]
+      }
+    },
+    {
+      "id": "reported-runway",
+      "label": "Reported runway in months",
+      "source": {
+        "kind": "field",
+        "record": "financials/cash-positions/2026-03-31",
+        "schema": "cash-position",
+        "pointer": "/runway_months_at_position",
+        "during": "/as_of",
+        "unit": "1",
+        "require": [
+          { "pointer": "/as_of", "equals": "2026-03-31" },
+          { "pointer": "/trial_balance", "equals": "financials/trial-balances/2026-03" },
+          { "pointer": "/generated_at", "equals": "2026-04-03" }
+        ]
+      }
+    },
+    {
+      "id": "payables",
+      "label": "Closing accounts payable",
+      "source": {
+        "kind": "field",
+        "record": "financials/actuals/2026-03",
+        "schema": "financial-model",
+        "pointer": "/balance_sheet/liabilities/accounts_payable",
+        "currency": "/currency"
+      }
+    },
+    {
+      "id": "opening-payables",
+      "label": "Trade payables brought forward",
+      "source": {
+        "kind": "field",
+        "record": "financials/journal/2026-03/01-opening",
+        "schema": "journal",
+        "pointer": "/lines/3/credit",
+        "currency": "/currency",
+        "during": "/effective_date",
+        "require": [
+          { "pointer": "/period", "equals": "financials/accounting-periods/2026-03" },
+          { "pointer": "/source", "equals": "opening" },
+          { "pointer": "/status", "equals": "posted" },
+          { "pointer": "/lines/3/account", "equals": "financials/chart-of-accounts" },
+          { "pointer": "/lines/3/account_code", "equals": "2000" }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    { "id": "service", "label": "Recognized service revenue including Berlin", "op": "add", "left": "outside-berlin", "right": "berlin" },
+    { "id": "collected", "label": "Recognized fees plus net advances", "op": "add", "left": "revenue", "right": "advances" },
+    { "id": "deferred-roll", "label": "Deferred revenue after new advances", "op": "add", "left": "deferred", "right": "advances" },
+    { "id": "admin-total", "label": "Administration including tax accrual", "op": "add", "left": "cash-admin", "right": "use-tax" },
+    { "id": "after-advances", "label": "Net income plus advance collections", "op": "add", "left": "income", "right": "advances" },
+    { "id": "after-tax", "label": "Income after adding back unpaid tax and advances", "op": "add", "left": "after-advances", "right": "use-tax" },
+    { "id": "cash-from-income", "label": "Income adjusted for advances and payables", "op": "subtract", "left": "after-tax", "right": "paid-down" },
+    { "id": "cash-change", "label": "Collections less payments", "op": "subtract", "left": "collections", "right": "disbursements" },
+    { "id": "opening-cash", "label": "Total opening cash", "op": "add", "left": "opening", "right": "opening-reserve" },
+    { "id": "closing-cash", "label": "Opening cash plus bank movements", "op": "add", "left": "opening-cash", "right": "cash-change" },
+    { "id": "main-balances", "label": "Operating and savings balances", "op": "add", "left": "account-operating", "right": "account-savings" },
+    { "id": "other-balances", "label": "Backup and travel balances", "op": "add", "left": "account-backup", "right": "account-travel" },
+    { "id": "operating-balances", "label": "Four operating balances", "op": "add", "left": "main-balances", "right": "other-balances" },
+    { "id": "available", "label": "Balance sheet cash excluding restricted funds", "op": "subtract", "left": "cash", "right": "restricted" },
+    { "id": "burn", "label": "Cash used in one month", "op": "subtract", "left": "disbursements", "right": "collections" },
+    {
+      "id": "runway",
+      "label": "Months covered at the March operating burn",
+      "op": "divide",
+      "left": "available",
+      "right": "burn",
+      "round_to": 2
+    },
+    { "id": "trade-payables", "label": "Trade payables after supplier payments", "op": "subtract", "left": "opening-payables", "right": "paid-down" },
+    { "id": "payable-roll", "label": "Trade and tax payables at close", "op": "add", "left": "trade-payables", "right": "use-tax" },
+    { "id": "debt-and-advances", "label": "Payables and deferred revenue", "op": "add", "left": "payables", "right": "deferred-roll" }
+  ],
+  "checks": [
+    { "label": "Revenue includes the Berlin release once", "left": "service", "comparison": "equals", "right": "revenue" },
+    { "label": "Earned fees plus net advances explain customer receipts", "left": "collected", "comparison": "equals", "right": "collections" },
+    { "label": "Payables plus deferred revenue explain all closing liabilities", "left": "debt-and-advances", "comparison": "equals", "right": "liabilities" },
+    { "label": "The tax adjustment completes administration expense", "left": "admin-total", "comparison": "equals", "right": "admin" },
+    { "label": "Income plus working capital changes explains operating cash", "left": "cash-from-income", "comparison": "equals", "right": "operating" },
+    { "label": "Receipts less payments match operating cash", "left": "cash-change", "comparison": "equals", "right": "operating" },
+    { "label": "The opening entry and March bank journals explain closing cash", "left": "closing-cash", "comparison": "equals", "right": "cash" },
+    { "label": "The cash position agrees with the balance sheet", "left": "position", "comparison": "equals", "right": "cash" },
+    { "label": "The tax reserve accounts for the restricted balance", "left": "account-tax-reserve", "comparison": "equals", "right": "restricted" },
+    { "label": "Four operating accounts explain available cash", "left": "operating-balances", "comparison": "equals", "right": "available" },
+    { "label": "Runway excludes the reserve and uses March cash burn", "left": "runway", "comparison": "equals", "right": "reported-runway" },
+    { "label": "Lower trade payables and tax accrual explain closing payables", "left": "payable-roll", "comparison": "equals", "right": "payables" }
+  ]
+}

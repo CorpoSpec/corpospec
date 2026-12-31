@@ -126,46 +126,52 @@ fn decimal(n: i128) -> String {
     result
 }
 
+/// Perform the same file, schema, identity and posting checks before
+/// reconstructing stock or including stock in a measurement plan.
+pub(crate) fn checked_snapshot(root: &std::path::Path, corpospec_dir: &str) -> Result<Snapshot> {
+    let snapshot = Snapshot::load_guarded(&root.join(corpospec_dir), |path| {
+        let lower = path.to_ascii_lowercase();
+        for (prefix, slug) in [
+            ("operations/stock-movements/", "stock-movement"),
+            ("operations/executions/", "execution"),
+            ("operations/locations/", "location"),
+            ("product/revisions/", "item-revision"),
+        ] {
+            if lower.starts_with(prefix) {
+                ensure!(
+                    path.ends_with(".yaml")
+                        && path.starts_with(prefix)
+                        && corpospec_types::root_for_path(path)
+                            .is_some_and(|root| root.slug == slug),
+                    "Use registered .yaml files in {prefix} before reconciling stock."
+                );
+            }
+        }
+        Ok(())
+    })?;
+    ensure!(
+        snapshot.inventory().invalid == 0,
+        "Invalid records. Run corpospec validate before measuring outcomes."
+    );
+    let validation = run_structured_with_dir(root, None, corpospec_dir, InsightFilter::All)?;
+    ensure!(
+        validation.total_errors == 0,
+        "Company validation failed. Run corpospec validate before measuring outcomes."
+    );
+    // Check collisions with local files too. Neither an untyped ID nor a
+    // filename alias may shadow an item, owner or bin used by this report.
+    let links = crate::links::Report::all(&snapshot)?;
+    ensure!(
+        links.broken == 0,
+        "Fix broken references with corpospec report links before measuring outcomes."
+    );
+    drop(links);
+    Ok(snapshot)
+}
+
 impl Options {
     pub fn run(&self) -> Result<Report> {
-        let snapshot = Snapshot::load_guarded(&self.root.join(&self.corpospec_dir), |path| {
-            let lower = path.to_ascii_lowercase();
-            for (prefix, slug) in [
-                ("operations/stock-movements/", "stock-movement"),
-                ("operations/executions/", "execution"),
-                ("operations/locations/", "location"),
-                ("product/revisions/", "item-revision"),
-            ] {
-                if lower.starts_with(prefix) {
-                    ensure!(
-                        path.ends_with(".yaml")
-                            && path.starts_with(prefix)
-                            && corpospec_types::root_for_path(path)
-                                .is_some_and(|root| root.slug == slug),
-                        "Use registered .yaml files in {prefix} before reconciling stock."
-                    );
-                }
-            }
-            Ok(())
-        })?;
-        ensure!(
-            snapshot.inventory().invalid == 0,
-            "Invalid records. Run corpospec validate before reconstructing stock."
-        );
-        let validation =
-            run_structured_with_dir(&self.root, None, &self.corpospec_dir, InsightFilter::All)?;
-        ensure!(
-            validation.total_errors == 0,
-            "Company validation failed. Run corpospec validate before reconstructing stock."
-        );
-        // Check collisions with local files too. Neither an untyped ID nor a
-        // filename alias may shadow an item, owner or bin used by this report.
-        let links = crate::links::Report::all(&snapshot)?;
-        ensure!(
-            links.broken == 0,
-            "Fix broken references with corpospec report links before reconstructing stock."
-        );
-        drop(links);
+        let snapshot = checked_snapshot(&self.root, &self.corpospec_dir)?;
         let day = self.as_of.to_string();
         let catalog = counts::Catalog::build(&snapshot)?;
         let mut scope = catalog.scope(self.entity.as_deref(), self.location.as_deref())?;

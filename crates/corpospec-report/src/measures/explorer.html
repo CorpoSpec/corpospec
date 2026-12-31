@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Measure checks · CorpoSpec</title>
+<style>
+:root{
+  color-scheme:light;
+  --ink:#142e38;--muted:#4e646b;--canvas:#f3f5f4;--paper:#fff;--line:#cbd9d9;
+  --accent:#006754;--pale:#e5f4ee;--quiet:#f4f8f7;--bad:#9b341f;--alert:#fff0eb;
+  --note:#815010;--sand:#fff4d9;--focus:#116bb0;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+*{box-sizing:border-box}
+[hidden],#paper{display:none!important}
+body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.48 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,h3,h4,p,dl,dd,ol{margin:0}
+button,input,select{font:inherit;color:inherit;background:var(--paper);min-width:0;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:9px 13px}
+button,select{cursor:pointer}
+button:hover,select:hover{background:var(--quiet);border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+button{font-weight:620}
+code,.number{font:inherit;font-family:var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+code{font-size:.84rem;white-space:pre-wrap;unicode-bidi:isolate}
+small{font-size:.83rem;color:var(--muted)}
+main,.wrap,footer{max-width:1230px;margin:auto;padding:0 clamp(16px,4vw,48px)}
+header{background:#102e36;color:white}
+.wrap{padding-block:22px 30px}
+.bar,.overview,.tools,.controls,.head,.switch,.source-head,.caption,.print-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bar{margin-bottom:20px}
+.kicker,.tag,dt,.key{font-size:.72rem;letter-spacing:.085em;font-weight:720;text-transform:uppercase;line-height:1.45}
+.kicker{color:#a8e7d5}.bar button{font-size:.85rem;background:transparent;color:white;border-color:#78989f}
+.bar button:hover{background:#28505a}.bar button:focus-visible{outline-color:#a8e7d5}
+h1{font-size:clamp(1.65rem,3vw,2.4rem);line-height:1.15;letter-spacing:-.032em;font-weight:620;text-wrap:pretty}
+.overview{align-items:flex-start;gap:22px}
+.subject{flex:1 1 32rem;min-width:0}
+dl{margin-top:20px;display:flex;gap:14px 32px;flex-wrap:wrap}
+dl>div{min-width:0;max-width:100%}dt{color:#b4d2d3;margin-bottom:3px}
+dd{font-size:.9rem;font-variant-numeric:tabular-nums}
+#score{flex:1 1 15rem;max-width:22rem;align-self:center;min-width:0}
+#score h2{color:white;font-size:1.12rem;font-weight:600;letter-spacing:0}
+#score p{font-size:.88rem;color:#c5dddf}
+#rail{display:flex;gap:2px;height:9px;margin:12px 0 8px;border-radius:4px;overflow:hidden}
+#rail span{flex:1 1 0;background:#72dac0;min-width:0}
+#rail span.fail{background:repeating-linear-gradient(120deg,#ff997d 0 3px,#ffd1ba 3px 6px)}
+#rail.dense{gap:0}
+main{padding-block:25px 20px}
+.tools{align-items:end;margin-bottom:15px}
+h2{font-size:1.32rem;letter-spacing:-.025em;font-weight:660}
+.caption,main p,footer{color:var(--muted);font-size:.87rem}
+.controls{flex-wrap:nowrap;gap:8px;max-width:100%}
+.controls input{width:clamp(170px,20vw,260px)}input::placeholder{color:var(--muted)}
+#checks{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.check{border:1px solid var(--line);background:var(--paper);border-radius:12px;min-width:0}
+.check.open{border-color:var(--accent);box-shadow:0 3px 8px #132f3710}
+.check.open.fail{border-color:var(--bad)}
+.check-toggle{display:grid;width:100%;text-align:left;background:transparent;border-radius:11px;border:0;padding:19px 20px;gap:18px;align-items:center;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) 20px}
+.check-toggle>span,.summary{min-width:0}
+.summary{display:grid;gap:5px}
+.summary strong{font-size:1rem;font-weight:650;line-height:1.35}
+.status{color:var(--accent);font-size:.81rem;font-weight:680;display:block}
+.fail .status{color:var(--bad)}
+.key{display:block;color:var(--muted);margin-bottom:5px}
+.number{font-size:1.1rem;font-weight:600;line-height:1.36;letter-spacing:-.035em}
+.unit{font-size:.83rem;font-weight:530;line-height:1.4;margin-inline-start:.35em}
+.amount{display:block;min-width:0}
+.delta .amount{color:var(--accent)}
+.fail .delta .amount{color:var(--bad)}
+.chevron{border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);width:10px;height:10px;justify-self:center}
+.open .chevron{transform:rotate(225deg)}
+.flags{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.tag{display:inline-block;font-size:.67rem;font-weight:680;letter-spacing:.045em;border-radius:5px;padding:4px 7px;background:var(--pale);color:var(--accent)}
+.note{background:var(--sand);color:var(--note)}
+.panel{padding:18px 20px 20px;background:var(--quiet);border-top:1px solid var(--line);border-radius:0 0 11px 11px}
+.trace{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;margin-top:14px;align-items:start}
+h3{font-size:1rem;font-weight:650}
+.head{gap:8px}
+.switch{gap:6px;justify-content:start}
+.switch button,.back{font-size:.86rem}
+.switch button[aria-pressed=true]{color:var(--accent);background:var(--pale);border-color:var(--accent)}
+.work{min-width:0;background:var(--paper);border:1px solid var(--line);padding:16px;border-radius:10px}
+.inspect{margin-top:12px;min-width:0}
+.inspect h4{font-size:1.08rem;font-weight:650;line-height:1.35;margin-bottom:4px;scroll-margin-block:25px}
+.inspect .number{font-size:1.45rem}
+.inspect .caption{margin-bottom:10px;justify-content:flex-start;gap:8px}
+.inspect>.amount{margin-block:9px}
+.inspect p{margin-top:12px;white-space:pre-wrap}
+.formula{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;margin-top:14px}
+.operand,.answer{display:grid;grid-template-columns:20px minmax(0,1.4fr) minmax(0,1fr);align-items:center;gap:10px;text-align:left}
+.operand{padding:10px;background:var(--quiet)}
+.symbol{font-size:1.3rem;color:var(--accent);text-align:center;line-height:1.1}
+.operand .amount,.answer .amount{text-align:right}
+.operand .number,.source .number{font-size:.99rem}
+.operand code,.source code{display:block;color:var(--accent);font-size:.79rem}
+.operand .ref,.source .ref{display:block;font-size:.86rem;font-weight:600}
+.answer{border-top:1px solid var(--line);padding:10px 10px 0}
+.answer .number{font-size:1.12rem}
+.details{display:grid;gap:10px;margin-top:12px}
+.details>div{border-top:1px solid var(--line);padding-top:10px}
+.details dt{color:var(--muted)}
+.source-head{gap:5px;margin:0 0 8px}
+.sources{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);max-height:23rem;overflow:auto;scrollbar-gutter:stable;padding:4px}
+.source{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:center;text-align:left;gap:5px 10px;padding:10px 12px}
+.source .amount{text-align:right}
+.source .flags{grid-column:1/-1}
+.source[aria-current=true]{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent);background:var(--pale)}
+#empty{padding:24px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+footer{padding-bottom:30px}
+noscript{display:block;margin:20px}
+@media(max-width:940px){
+  .overview{display:grid;grid-template-columns:minmax(0,1fr)}
+  #score{width:100%;max-width:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+  #rail{margin:0}.bar{margin-bottom:12px}
+  .check-toggle{grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr)) 14px;gap:12px;padding:15px}
+  .trace{grid-template-columns:minmax(0,1fr)}
+  .sources{grid-template-columns:repeat(2,minmax(0,1fr));max-height:18rem}
+}
+@media(max-width:720px){
+  .wrap{padding-block:12px 20px}.tools{align-items:start}.controls{width:100%}.controls input{flex:1;width:100%}
+  #score{grid-template-columns:auto auto;gap:6px}#rail{grid-column:1/-1;grid-row:2}
+  .overview{gap:13px}dl{margin-top:14px;gap:10px 16px}.subject dd{font-size:.82rem}
+  main{padding-block:17px}
+  .check-toggle{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+  .check-toggle .summary{grid-column:1/4;padding-right:24px;grid-row:1}
+  .chevron{grid-column:3;grid-row:1;justify-self:end;margin-top:5px}
+  .number{font-size:1rem}.unit{font-size:.8rem}
+  .panel{padding:12px}.work{padding:12px}.trace{gap:13px}
+  .sources{grid-template-columns:minmax(0,1fr)}
+  .operand,.answer{grid-template-columns:18px minmax(0,1fr);gap:4px 9px}
+  .operand .amount,.answer .amount{grid-column:2;text-align:left}
+  .head{align-items:start}
+  .switch{width:100%}.switch button{flex:1}
+}
+@media(max-width:455px){
+  main,.wrap,footer{padding-inline:11px}
+  #score h2{font-size:.96rem}#score p{font-size:.78rem}
+  .controls{display:grid;grid-template-columns:minmax(0,1fr)}.controls select{width:100%}
+  .check-toggle{grid-template-columns:minmax(0,1fr);gap:9px}
+  .check-toggle .summary,.chevron{grid-column:1}
+  .check-toggle>.metric{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:baseline}
+  .metric .amount{text-align:right}.metric .key{margin:0}
+  .source{grid-template-columns:minmax(0,1fr);gap:6px}
+  .source .amount{text-align:left}
+}
+@media(prefers-color-scheme:dark){
+  :root{color-scheme:dark;--ink:#e7f2ef;--muted:#b3cbc9;--canvas:#0d2025;--paper:#142e34;--line:#415b5e;--accent:#8be3c6;--pale:#153f39;--quiet:#10262d;--bad:#ffae97;--alert:#482e25;--note:#ffcf80;--sand:#493817;--focus:#89cfff}
+}
+@media print{
+  :root{color-scheme:light;--ink:#102e36;--muted:#384e53;--accent:#005249;--bad:#862708;--line:#b8c6c6;--sand:#fff;--note:#68400a;--pale:#fff}
+  body{background:white;font-size:10pt}header{color:var(--ink);background:white}
+  main,button,#rail{display:none!important}#paper{display:block!important}
+  .wrap,footer{padding:0}.bar{margin-bottom:5pt}
+  .overview,#score{display:block;max-width:none}#score{margin:10pt 0}
+  .kicker,dt,#score h2,#score p{color:var(--ink)}
+  h1{font-size:18pt}dl{margin:8pt 0}
+  h2{font-size:14pt;break-after:avoid}
+  #paper section{border-top:1px solid var(--line);padding-block:8pt;break-inside:avoid}
+  #paper .details{margin-top:4pt;gap:3pt}#paper .details>div{padding-top:0;border:0}
+  #paper .number,code,.unit{font-size:9pt}
+  #paper .metric{display:grid;grid-template-columns:28% minmax(0,1fr);gap:5pt;align-items:baseline}
+  #paper .key{margin-bottom:0}
+  #paper p{font-size:9pt;color:var(--muted);white-space:pre-wrap}
+  #paper .paper-formula{margin:4pt 0;white-space:pre-wrap}
+  #paper .summary{margin-bottom:4pt}#paper h3{margin-bottom:3pt}
+  .tag{padding:1pt 0;margin-right:8pt}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="bar"><span class="kicker">CorpoSpec · Private measures</span><button id="print" type="button">Print report</button></div>
+<div class="overview">
+<div class="subject"><h1 id="title"></h1>
+<dl><div><dt>Entity</dt><dd id="entity"></dd></div><div><dt>Measurement period</dt><dd id="period"></dd></div><div><dt>As of</dt><dd id="asof"></dd></div></dl></div>
+<div id="score"><h2 id="outcome"></h2><div id="rail" aria-hidden="true"></div><p id="total"></p></div>
+</div></div></header>
+<noscript>Enable local JavaScript to inspect the calculations, or use the text report in the CLI.</noscript>
+<main>
+<div class="tools">
+<div><h2>Comparisons</h2><p>Difference is actual minus expected. Open a check to trace its inputs.</p></div>
+<div class="controls" id="controls">
+<input id="search" type="search" aria-label="Search checks, input IDs and records" placeholder="Find a check or input">
+<select id="filter" aria-label="Filter by result"><option value="all">All checks</option><option value="fail">Needs review</option><option value="pass">Passed</option></select>
+</div>
+</div>
+<p role="status" id="matches"></p>
+<div id="checks"></div>
+<p id="empty" hidden>No matching checks. Clear the search or change the result filter.</p>
+</main>
+<div id="paper"></div>
+<footer>Private offline report. Calculations use the listed values and assumptions. A passing comparison cannot establish that the source event occurred.</footer>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const report=JSON.parse($("data").textContent);
+const values=new Map(report.values.map(v=>[v.id,v]));
+const safe=s=>String(s??"").replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u206f]/g,"�");
+function node(tag,cls,text){
+  const n=document.createElement(tag);
+  if(cls) n.className=cls;
+  if(text!=null) n.textContent=safe(text);
+  return n;
+}
+function action(cls,label,fn){
+  const b=node("button",cls,label);
+  b.type="button";b.addEventListener("click",fn);
+  return b;
+}
+const comparison={equals:"Equals",at_least:"At least",at_most:"At most"};
+const symbol={add:"+",subtract:"−",multiply:"×",divide:"÷"};
+const kind={field:"Record field",stock:"Closing stock",assumption:"Assumption",add:"Addition",subtract:"Subtraction",multiply:"Multiplication",divide:"Division"};
+const plural=(n,label)=>n+" "+label+(n===1?"":"s");
+const signed=v=>v==="0"||/^[+\-−]/.test(v)?v:"+"+v;
+const round=v=>v.round_to==null?"":"Rounded to "+plural(v.round_to,"decimal place")+" at this step.";
+function amount(value,unit){
+  // Values may be larger than a safe JS integer or stored as exact fractions.
+  const n=node("span","amount");
+  n.append(node("span","number",value),node("span","unit",unit==="1"?"scalar (1)":unit));
+  return n;
+}
+function measure(key,value,unit,cls){
+  const n=node("span","metric "+cls);
+  n.append(node("span","key",key),amount(value,unit));
+  return n;
+}
+function tags(v){
+  const n=node("span","flags");
+  n.append(node("span","tag"+(v.kind==="assumption"?" note":""),kind[v.kind]));
+  if(v.company_scope) n.append(node("span","tag note","Company scope"));
+  return n;
+}
+function lineage(check){
+  // Visit a shared intermediate result just once, including when both sides use it.
+  const seen=new Set(),pending=[check.left,check.right];
+  while(pending.length){
+    const id=pending.pop();
+    if(seen.has(id)) continue;
+    seen.add(id);
+    pending.push(...values.get(id).inputs);
+  }
+  return report.values.filter(v=>seen.has(v.id));
+}
+function summary(check,inputs){
+  const left=values.get(check.left),right=values.get(check.right);
+  const title=node("span","summary");
+  title.append(node("span","status",check.passed?"✓ Passed":"! Needs review"),node("strong","",check.label));
+  const warnings=node("span","flags");
+  const assumed=inputs.filter(v=>v.kind==="assumption").length;
+  const shared=inputs.filter(v=>v.company_scope).length;
+  if(assumed) warnings.append(node("span","tag note",plural(assumed,"assumption")));
+  if(shared) warnings.append(node("span","tag note",plural(shared,"company input")));
+  if(warnings.childNodes.length) title.append(warnings);
+  return [
+    title,
+    measure("Actual",left.value,left.unit,"actual"),
+    measure("Expected · "+comparison[check.comparison],right.value,right.unit,"expected"),
+    measure("Difference",signed(check.difference),left.unit,"delta")
+  ];
+}
+function provenance(v){
+  const area=node("div","definition");
+  if(v.kind==="assumption") area.append(node("p","note","This value is a plan assumption. It has no supporting record."));
+  if(v.company_scope) area.append(node("p","note","The plan allows this company input without a direct entity field."));
+  if(v.kind==="stock") area.append(node("p","","This closing quantity is reconstructed from recorded stock movements."));
+  if(v.record||v.pointer){
+    const list=node("dl","details");
+    for(const [name,value] of [[v.kind==="stock"?"Item revision":"Source record",v.record],["Field pointer",v.pointer]]){
+      if(value==null) continue;
+      const row=node("div"),valueCell=node("dd");
+      valueCell.append(node("code","",value));
+      row.append(node("dt","",name),valueCell);
+      list.append(row);
+    }
+    area.append(list);
+  }
+  if(v.detail&&!(v.kind==="assumption"&&v.detail==="Declared in the plan")) area.append(node("p","",v.detail));
+  if(v.round_to!=null) area.append(node("p","",round(v)));
+  return area;
+}
+function card(v,cls,onClick){
+  const button=action(cls,null,onClick);
+  button.dataset.reading=safe(v.id);
+  const label=node("span","ref",v.label);
+  label.append(node("code","",v.id));
+  button.append(label,amount(v.value,v.unit));
+  return button;
+}
+function trace(entry){
+  const {check,inputs,panel,index}=entry;
+  const head=node("div","head");
+  const choices=node("div","switch");
+  choices.setAttribute("role","group");
+  choices.setAttribute("aria-label","Inspect a comparison value");
+  head.append(node("h3","","Trace the calculation"),choices);
+  const grid=node("div","trace");
+  const work=node("div","work");
+  const bar=node("div","caption");
+  const inspect=node("div","inspect");
+  work.append(bar,inspect);
+  const support=node("div"),caption=node("div","source-head");
+  caption.append(node("h3","","Supporting inputs"),node("small","",plural(inputs.length,"input")));
+  const list=node("div","sources");
+  list.setAttribute("role","group");
+  list.setAttribute("aria-label","Select an input to see its source");
+  support.append(caption,list);
+  grid.append(work,support);
+  panel.replaceChildren(head,grid);
+  const trail=[];
+  const sides=[["Actual",check.left],["Expected",check.right]];
+  function open(id,side){
+    if(side!=null) trail.length=0;
+    if(trail.at(-1)?.id!==id) trail.push({id,side});
+    inspectValue(true);
+  }
+  const sources=inputs.map(v=>{
+    const button=card(v,"source",()=>open(v.id,null));
+    button.append(tags(v));list.append(button);
+    return button;
+  });
+  const tabs=sides.map(([name,id],i)=>{
+    const button=action("",name,()=>open(id,i));
+    button.dataset.reading=safe(id);
+    choices.append(button);
+    return button;
+  });
+  function inspectValue(focus){
+    const current=trail.at(-1),v=values.get(current.id);
+    tabs.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===current.side)));
+    sources.forEach((b,i)=>{
+      if(inputs[i].id===v.id) b.setAttribute("aria-current","true");
+      else b.removeAttribute("aria-current");
+    });
+    bar.replaceChildren(tags(v));
+    if(trail.length>1){
+      bar.append(action("back","← Back one step",()=>{trail.pop();inspectValue(true)}));
+    }
+    const label=node("h4","",v.label);
+    label.tabIndex=-1;
+    label.id="value-"+index;
+    inspect.replaceChildren(label,node("code","",v.id));
+    if(v.inputs.length){
+      const formula=node("div","formula");
+      formula.setAttribute("role","group");
+      formula.setAttribute("aria-label",kind[v.kind]+" operands");
+      v.inputs.forEach((id,i)=>{
+        const child=values.get(id);
+        const b=card(child,"operand",()=>open(id,null));
+        b.prepend(node("span","symbol",i?symbol[v.kind]:""));
+        formula.append(b);
+      });
+      const total=node("div","answer");
+      total.append(node("span","symbol","="),node("strong","","Result"),amount(v.value,v.unit));
+      formula.append(total);
+      inspect.append(formula,node("p","","Select either input to follow the calculation."));
+    }else{
+      inspect.append(amount(v.value,v.unit));
+    }
+    inspect.append(provenance(v));
+    if(focus){
+      label.focus({preventScroll:true});
+      label.scrollIntoView({block:"nearest"});
+    }
+  }
+  trail.push({id:check.left,side:0});
+  inspectValue(false);
+}
+const failed=report.checks.filter(c=>!c.passed).length;
+$("title").textContent=safe(report.title);
+$("entity").textContent=safe(report.entity);
+$("period").textContent=safe(report.start===report.end?report.start:report.start+" to "+report.end);
+$("asof").textContent=safe(report.as_of);
+$("outcome").textContent=failed?plural(failed,"check")+(failed===1?" needs":" need")+" review":"All checks passed";
+$("total").textContent=(report.checks.length-failed)+" of "+report.checks.length+" passed";
+$("rail").classList.toggle("dense",report.checks.length>48);
+for(const c of report.checks) $("rail").append(node("span",c.passed?"":"fail"));
+let active=null;
+function toggle(entry){
+  if(active){
+    active.button.setAttribute("aria-expanded","false");
+    active.section.classList.remove("open");
+    active.panel.hidden=true;
+    active.panel.replaceChildren();
+  }
+  if(active===entry){active=null;return}
+  active=entry;
+  entry.button.setAttribute("aria-expanded","true");
+  entry.section.classList.add("open");
+  entry.panel.hidden=false;
+  trace(entry);
+}
+const entries=report.checks.map((check,index)=>{
+  const deps=lineage(check),inputs=deps.filter(v=>!v.inputs.length);
+  const section=node("section","check"+(check.passed?"":" fail"));
+  const button=action("check-toggle",null,()=>{
+    toggle(entry);
+    button.scrollIntoView({block:"nearest"});
+  });
+  const panel=node("div","panel");
+  const entry={section,button,panel,check,inputs,deps,index};
+  button.id="check-"+index;panel.id="trace-"+index;
+  button.setAttribute("aria-controls",panel.id);
+  button.setAttribute("aria-expanded","false");
+  panel.setAttribute("role","region");
+  panel.setAttribute("aria-labelledby",button.id);
+  panel.hidden=true;
+  const arrow=node("span","chevron");
+  arrow.setAttribute("aria-hidden","true");
+  button.append(...summary(check,inputs),arrow);
+  section.append(button,panel);$("checks").append(section);
+  return entry;
+});
+$("controls").hidden=entries.length===1;
+function filter(){
+  const q=$("search").value.trim().toLowerCase(),mode=$("filter").value;
+  const matches=text=>text&&text.toLowerCase().includes(q);
+  const readings=new Set(report.values.filter(v=>[v.label,v.id,v.record,v.pointer,v.unit].some(matches)).map(v=>v.id));
+  const visible=[];
+  for(const entry of entries){
+    const {check,deps,section}=entry;
+    const ok=(mode==="all"||check.passed===(mode==="pass"))&&(!q||matches(check.label)||deps.some(v=>readings.has(v.id)));
+    section.hidden=!ok;
+    if(ok) visible.push(entry);
+  }
+  $("matches").textContent=(mode==="all"&&!q)?"":visible.length+" of "+entries.length+" checks shown";
+  $("empty").hidden=visible.length!==0;
+  if(visible.length&&!visible.includes(active)) toggle(visible[0]);
+}
+$("search").addEventListener("input",filter);
+$("filter").addEventListener("change",filter);
+$("search").addEventListener("keydown",event=>{
+  if(event.key==="Enter"&&!event.isComposing){
+    event.preventDefault();
+    entries.find(e=>!e.section.hidden)?.button.focus();
+  }
+});
+$("checks").addEventListener("keydown",event=>{
+  if(event.key==="Escape"&&active){
+    const entry=active;toggle(entry);entry.button.focus();
+  }
+});
+$("print").addEventListener("click",()=>window.print());
+// The printed appendix lists each source and calculation once, even when
+// several checks reuse it. Active filters never narrow the printout.
+const paper=$("paper");
+paper.append(node("h2","","All comparisons"),node("p","","Difference is actual minus expected."));
+for(const {check,inputs} of entries){
+  const s=node("section",check.passed?"":"fail");
+  s.append(...summary(check,inputs),node("p","paper-formula","Actual · "+check.left+"    Expected · "+check.right));
+  paper.append(s);
+}
+paper.append(node("h2","","Inputs and calculations"));
+for(const v of report.values){
+  const s=node("section");
+  s.append(node("h3","",v.label),node("code","",v.id),tags(v));
+  if(v.inputs.length) s.append(node("p","paper-formula",v.inputs.join(" "+symbol[v.kind]+" ")+" = "+v.id));
+  s.append(amount(v.value,v.unit),provenance(v));
+  paper.append(s);
+}
+if(entries.length) toggle(entries.find(e=>!e.check.passed)||entries[0]);
+</script>
+</body>
+</html>

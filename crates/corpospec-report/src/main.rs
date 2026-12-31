@@ -20,6 +20,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum CliCommand {
+    /// Check company outcomes from dated source values, costs and quantities (private)
+    Measures {
+        #[command(flatten)]
+        options: corpospec_report::measures::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Reconstruct and compare end-of-day stock by owner, location, item and lot (private)
     Stock {
         #[command(flatten)]
@@ -134,6 +141,22 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     let result = match cli.command {
+        Some(CliCommand::Measures { options, .. }) if options.schema => {
+            println!("{}", corpospec_report::measures::Plan::schema());
+            Ok(())
+        }
+        Some(CliCommand::Measures { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
         Some(CliCommand::Stock { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;

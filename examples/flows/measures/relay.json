@@ -1,0 +1,440 @@
+{
+  "version": "corpospec.measures/v1",
+  "title": "Relay May commissions and June receipts",
+  "entity": "entity/company",
+  "start": "2026-05-01",
+  "end": "2026-05-31",
+  "as_of": "2026-06-03",
+  "inputs": [
+    {
+      "id": "fee",
+      "label": "Commission per settled booking",
+      "source": {
+        "kind": "field",
+        "record": "commercial/plans/day-hire",
+        "schema": "pricing-plan",
+        "pointer": "/brackets/0/unit_price",
+        "currency": "/currency",
+        "per": "count",
+        "require": [
+          { "pointer": "/billing_period", "equals": "one_off" },
+          { "pointer": "/pricing_dimension", "equals": "usage" },
+          { "pointer": "/base_price_per_period", "equals": 0 },
+          { "pointer": "/brackets/0/from_units", "equals": 1 },
+          { "pointer": "/status", "equals": "active" }
+        ]
+      }
+    },
+    {
+      "id": "offer",
+      "label": "Marketplace fee per completed hire",
+      "source": {
+        "kind": "field",
+        "record": "market/offers/day-hire",
+        "schema": "offer",
+        "pointer": "/unit_price",
+        "per": "hire",
+        "require": [
+          { "pointer": "/side", "equals": "sell" },
+          { "pointer": "/item", "equals": "product/revisions/day-hire" },
+          { "pointer": "/plan", "equals": "commercial/plans/day-hire" },
+          { "pointer": "/minimum/unit", "equals": "hire" }
+        ]
+      }
+    },
+    {
+      "id": "copper-yard-captured",
+      "label": "Copper Yard captures",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-captured-bookings-copper-yard",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/captured-bookings" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" },
+          { "pointer": "/dimensions/0/name", "equals": "depot" },
+          { "pointer": "/dimensions/0/value", "equals": "copper-yard" }
+        ]
+      }
+    },
+    {
+      "id": "copper-yard-refunded",
+      "label": "Copper Yard full refunds",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-fully-refunded-bookings-copper-yard",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/fully-refunded-bookings" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" },
+          { "pointer": "/dimensions/0/name", "equals": "depot" },
+          { "pointer": "/dimensions/0/value", "equals": "copper-yard" }
+        ]
+      }
+    },
+    {
+      "id": "copper-yard-hires",
+      "label": "Copper Yard completed hires",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/may-copper-yard",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/day-hire" },
+          { "pointer": "/order", "equals": "market/orders/may-copper-yard" },
+          { "pointer": "/line", "equals": "settled" },
+          { "pointer": "/evidence/0", "equals": "legal/contracts/agreements/copper-yard" },
+          { "pointer": "/evidence/1", "equals": "financials/subledger/invoices-issued/may-copper-yard" }
+        ]
+      }
+    },
+    {
+      "id": "copper-yard-billed",
+      "label": "Copper Yard bookings billed",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/may-copper-yard",
+        "schema": "invoice-issued",
+        "pointer": "/lines/0/quantity",
+        "unit": "count",
+        "during": "/issued_at",
+        "require": [
+          { "pointer": "/issued_at", "equals": "2026-05-31" },
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/invoice_number", "equals": "RM-2026-05-01" },
+          { "pointer": "/customer", "equals": "commercial/customers/copper-yard" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/may-copper-yard" },
+          { "pointer": "/total_vat", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "copper-yard-invoice",
+      "label": "Copper Yard invoiced commission",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/may-copper-yard",
+        "schema": "invoice-issued",
+        "pointer": "/total_net",
+        "currency": "/currency",
+        "during": "/issued_at",
+        "require": [
+          { "pointer": "/issued_at", "equals": "2026-05-31" },
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/invoice_number", "equals": "RM-2026-05-01" },
+          { "pointer": "/customer", "equals": "commercial/customers/copper-yard" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/may-copper-yard" },
+          { "pointer": "/total_vat", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "copper-yard-receipt",
+      "label": "Copper Yard June receipt for May",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/may-copper-yard",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "commission" },
+          { "pointer": "/value_date", "equals": "2026-06-02" },
+          { "pointer": "/booking_date", "equals": "2026-06-02" },
+          { "pointer": "/counterparty", "equals": "commercial/customers/copper-yard" },
+          { "pointer": "/reference", "equals": "RM-2026-05-01" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-issued/may-copper-yard" }
+        ]
+      }
+    },
+    {
+      "id": "reed-quay-captured",
+      "label": "Reed Quay captures",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-captured-bookings-reed-quay",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/captured-bookings" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" },
+          { "pointer": "/dimensions/0/name", "equals": "depot" },
+          { "pointer": "/dimensions/0/value", "equals": "reed-quay" }
+        ]
+      }
+    },
+    {
+      "id": "reed-quay-refunded",
+      "label": "Reed Quay full refunds",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-fully-refunded-bookings-reed-quay",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/fully-refunded-bookings" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" },
+          { "pointer": "/dimensions/0/name", "equals": "depot" },
+          { "pointer": "/dimensions/0/value", "equals": "reed-quay" }
+        ]
+      }
+    },
+    {
+      "id": "reed-quay-hires",
+      "label": "Reed Quay completed hires",
+      "source": {
+        "kind": "field",
+        "record": "operations/executions/may-reed-quay",
+        "schema": "execution",
+        "pointer": "/accepted",
+        "during": "/completed_on",
+        "require": [
+          { "pointer": "/kind", "equals": "deliver" },
+          { "pointer": "/item", "equals": "product/revisions/day-hire" },
+          { "pointer": "/order", "equals": "market/orders/may-reed-quay" },
+          { "pointer": "/line", "equals": "settled" },
+          { "pointer": "/evidence/0", "equals": "legal/contracts/agreements/reed-quay" },
+          { "pointer": "/evidence/1", "equals": "financials/subledger/invoices-issued/may-reed-quay" }
+        ]
+      }
+    },
+    {
+      "id": "reed-quay-billed",
+      "label": "Reed Quay bookings billed",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/may-reed-quay",
+        "schema": "invoice-issued",
+        "pointer": "/lines/0/quantity",
+        "unit": "count",
+        "during": "/issued_at",
+        "require": [
+          { "pointer": "/issued_at", "equals": "2026-05-31" },
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/invoice_number", "equals": "RM-2026-05-02" },
+          { "pointer": "/customer", "equals": "commercial/customers/reed-quay" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/may-reed-quay" },
+          { "pointer": "/total_vat", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "reed-quay-invoice",
+      "label": "Reed Quay invoiced commission",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/invoices-issued/may-reed-quay",
+        "schema": "invoice-issued",
+        "pointer": "/total_net",
+        "currency": "/currency",
+        "during": "/issued_at",
+        "require": [
+          { "pointer": "/issued_at", "equals": "2026-05-31" },
+          { "pointer": "/status", "equals": "paid" },
+          { "pointer": "/invoice_number", "equals": "RM-2026-05-02" },
+          { "pointer": "/customer", "equals": "commercial/customers/reed-quay" },
+          { "pointer": "/payments/0/bank_transaction", "equals": "financials/subledger/bank-transactions/may-reed-quay" },
+          { "pointer": "/total_vat", "equals": 0 }
+        ]
+      }
+    },
+    {
+      "id": "reed-quay-receipt",
+      "label": "Reed Quay June receipt for May",
+      "source": {
+        "kind": "field",
+        "record": "financials/subledger/bank-transactions/may-reed-quay",
+        "schema": "bank-transaction",
+        "pointer": "/amount",
+        "currency": "/currency",
+        "company_scope": true,
+        "require": [
+          { "pointer": "/bank_account", "equals": "financials/bank-accounts" },
+          { "pointer": "/account_key", "equals": "commission" },
+          { "pointer": "/value_date", "equals": "2026-06-02" },
+          { "pointer": "/booking_date", "equals": "2026-06-02" },
+          { "pointer": "/counterparty", "equals": "commercial/customers/reed-quay" },
+          { "pointer": "/reference", "equals": "RM-2026-05-02" },
+          { "pointer": "/reconciliation_status", "equals": "reconciled" },
+          { "pointer": "/reconciled_to/0", "equals": "financials/subledger/invoices-issued/may-reed-quay" }
+        ]
+      }
+    },
+    {
+      "id": "captured-base",
+      "label": "Reported capture value",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-captured-base",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/captured-base" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" },
+          { "pointer": "/currency", "equals": "USD" }
+        ]
+      }
+    },
+    {
+      "id": "refunded-base",
+      "label": "Reported refund value",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-refunded-base",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/refunded-base" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" },
+          { "pointer": "/currency", "equals": "USD" }
+        ]
+      }
+    },
+    {
+      "id": "settled-volume",
+      "label": "Reported settled volume",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-settled-volume",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/settled-volume" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" },
+          { "pointer": "/currency", "equals": "USD" }
+        ]
+      }
+    },
+    {
+      "id": "platform-fees",
+      "label": "Reported commission",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-platform-fees",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/platform-fees" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" },
+          { "pointer": "/currency", "equals": "USD" }
+        ]
+      }
+    },
+    {
+      "id": "host-payouts",
+      "label": "Reported provider payouts to hosts",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-host-payouts",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/host-payouts" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" },
+          { "pointer": "/currency", "equals": "USD" }
+        ]
+      }
+    },
+    {
+      "id": "refund-rate",
+      "label": "Reported refund percentage",
+      "source": {
+        "kind": "field",
+        "record": "metrics/observations/may-refund-rate",
+        "schema": "metric-observation",
+        "pointer": "/value",
+        "during": "/end",
+        "require": [
+          { "pointer": "/metric", "equals": "metrics/definitions/refund-rate" },
+          { "pointer": "/start", "equals": "2026-05-01" },
+          { "pointer": "/end", "equals": "2026-05-31" },
+          { "pointer": "/recorded_on", "equals": "2026-06-03" }
+        ]
+      }
+    },
+    {
+      "id": "percent-scale",
+      "label": "Percentage points per whole",
+      "source": {
+        "kind": "assumption",
+        "units": 100,
+        "scale": 0,
+        "unit": "percentage"
+      }
+    }
+  ],
+  "steps": [
+    { "id": "copper-yard-net", "label": "Copper Yard captures less refunds", "op": "subtract", "left": "copper-yard-captured", "right": "copper-yard-refunded" },
+    { "id": "copper-yard-commission", "label": "Copper Yard charge at the plan rate", "op": "multiply", "left": "copper-yard-net", "right": "fee" },
+    { "id": "copper-yard-completed", "label": "Copper Yard charge for executed hires", "op": "multiply", "left": "copper-yard-hires", "right": "offer" },
+    { "id": "reed-quay-net", "label": "Reed Quay captures less refunds", "op": "subtract", "left": "reed-quay-captured", "right": "reed-quay-refunded" },
+    { "id": "reed-quay-commission", "label": "Reed Quay charge at the plan rate", "op": "multiply", "left": "reed-quay-net", "right": "fee" },
+    { "id": "reed-quay-completed", "label": "Reed Quay charge for executed hires", "op": "multiply", "left": "reed-quay-hires", "right": "offer" },
+    { "id": "captures", "label": "Both depots’ captures", "op": "add", "left": "copper-yard-captured", "right": "reed-quay-captured" },
+    { "id": "refunds", "label": "Both depots’ full refunds", "op": "add", "left": "copper-yard-refunded", "right": "reed-quay-refunded" },
+    { "id": "refund-fraction", "label": "Refunds as a fraction of captures", "op": "divide", "left": "refunds", "right": "captures" },
+    { "id": "refund-percent", "label": "Full refund percentage", "op": "multiply", "left": "refund-fraction", "right": "percent-scale" },
+    { "id": "fees", "label": "Both commission invoices", "op": "add", "left": "copper-yard-invoice", "right": "reed-quay-invoice" },
+    { "id": "bank", "label": "June commission receipts", "op": "add", "left": "copper-yard-receipt", "right": "reed-quay-receipt" },
+    { "id": "settled", "label": "Captured value after reversals", "op": "subtract", "left": "captured-base", "right": "refunded-base" },
+    { "id": "gross-rate", "label": "Average price per captured booking", "op": "divide", "left": "captured-base", "right": "captures" },
+    { "id": "refund-value", "label": "Average fully refunded booking", "op": "divide", "left": "refunded-base", "right": "refunds" },
+    { "id": "host-rate", "label": "Implied host share per hire at the average price", "op": "subtract", "left": "gross-rate", "right": "fee" },
+    { "id": "copper-yard-share", "label": "Copper Yard implied share", "op": "multiply", "left": "copper-yard-net", "right": "host-rate" },
+    { "id": "reed-quay-share", "label": "Reed Quay implied share", "op": "multiply", "left": "reed-quay-net", "right": "host-rate" },
+    { "id": "implied-payouts", "label": "Implied payouts across both depots", "op": "add", "left": "copper-yard-share", "right": "reed-quay-share" },
+    { "id": "split", "label": "Provider host payouts plus Relay commission", "op": "add", "left": "host-payouts", "right": "platform-fees" }
+  ],
+  "checks": [
+    { "label": "Copper Yard billed units exclude full refunds", "left": "copper-yard-net", "comparison": "equals", "right": "copper-yard-billed" },
+    { "label": "Copper Yard invoice matches the commission schedule", "left": "copper-yard-commission", "comparison": "equals", "right": "copper-yard-invoice" },
+    { "label": "Copper Yard receipt matches completed hires at the offer rate", "left": "copper-yard-completed", "comparison": "equals", "right": "copper-yard-receipt" },
+    { "label": "Copper Yard commission cleared in June", "left": "copper-yard-receipt", "comparison": "equals", "right": "copper-yard-invoice" },
+    { "label": "Reed Quay billed units exclude full refunds", "left": "reed-quay-net", "comparison": "equals", "right": "reed-quay-billed" },
+    { "label": "Reed Quay invoice matches the commission schedule", "left": "reed-quay-commission", "comparison": "equals", "right": "reed-quay-invoice" },
+    { "label": "Reed Quay receipt matches completed hires at the offer rate", "left": "reed-quay-completed", "comparison": "equals", "right": "reed-quay-receipt" },
+    { "label": "Reed Quay commission cleared in June", "left": "reed-quay-receipt", "comparison": "equals", "right": "reed-quay-invoice" },
+    { "label": "Booking counts explain the reported refund rate", "left": "refund-percent", "comparison": "equals", "right": "refund-rate" },
+    { "label": "Full refunds reverse the average capture price", "left": "refund-value", "comparison": "equals", "right": "gross-rate" },
+    { "label": "Settled rental volume excludes refunded value", "left": "settled", "comparison": "equals", "right": "settled-volume" },
+    { "label": "Only commission invoices contribute to platform fees", "left": "fees", "comparison": "equals", "right": "platform-fees" },
+    { "label": "June receipts cover the May platform fees", "left": "bank", "comparison": "equals", "right": "platform-fees" },
+    { "label": "The reported host total fits the uniform-price split", "left": "implied-payouts", "comparison": "equals", "right": "host-payouts" },
+    { "label": "Provider payouts and commission exhaust settled volume", "left": "split", "comparison": "equals", "right": "settled-volume" }
+  ]
+}
