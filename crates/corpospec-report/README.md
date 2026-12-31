@@ -186,6 +186,11 @@ respondents or cohort results. General metric sections omit that reading
 even in a single-entity company. The source files and private link explorer
 still contain the relationship.
 
+Use `--period` to select the measurement window. A January result entered
+in April can appear in the January appendix, which also shows the date of
+entry. Use [consistency with a review date](../corpospec-cli/ANALYTICS.md)
+and `--metric-freshness` to ask what was recorded by January 31 instead.
+
 Creator ACME's three Q3 campaign videos have 34,128, 42,107 and 29,814 lifetime
 views at the October 1 sync. Video snapshots use the UTC sync date. Only public,
 processed videos with usable publication and sync times appear. These counters

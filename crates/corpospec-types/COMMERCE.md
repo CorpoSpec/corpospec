@@ -234,6 +234,11 @@ and `end` to the opening and closing days and record the result from closing
 through `retention_until`, inclusive. The survey must be closed, analysed
 or archived. Both the whole response count and all disclosed cohort and
 question counts must meet the survey's own positive anonymity floor.
+Cohort labels must be unique within the survey and question keys within
+each cohort. Cohorts may overlap. Each must leave enough people outside
+it to account for the remaining responses. For example, with 30 of 38
+responses, a group of 36 reporting only 20 cannot be correct. The two
+remaining invitees could account for at most two further responses.
 Do not include dimensions or substitute a snapshot for the reading.
 
 The calculation divides responses by the positive invited population,

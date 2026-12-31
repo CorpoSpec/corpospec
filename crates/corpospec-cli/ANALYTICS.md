@@ -175,6 +175,10 @@ for its metric. Without known readings the age check is skipped. A scope
 uses the metric, entity, unit, currency and exact dimension pairs in any
 order. Metric and entity aliases resolve locally. Legacy snapshots stay
 separate by metric and optional batch unit. No unit conversions apply.
+The validator still allows just one observation per entity, metric, date
+range and dimension set. Changing currency or unit alone cannot create a
+second reading for that same interval. A change across intervals leaves
+the earlier scope visible until you review it.
 
 * Use the latest measurement end known on the review day. A typed reading
   becomes visible on `recorded_on`. A single snapshot uses `as_of` or
