@@ -1,5 +1,6 @@
 //! Cross-record checks for the commitments, inventory and observations in COMMERCE.md.
 mod credits;
+mod payments;
 pub mod stock;
 
 use super::foundation::Record;
@@ -489,7 +490,7 @@ fn sum_amounts(lines: &Value, field: &str) -> Option<i128> {
     })
 }
 
-fn check_invoice_totals(inv: &Value, check: &mut Check<'_, '_>) {
+fn check_invoice_lines(inv: &Value, check: &mut Check<'_, '_>) {
     let net = decimal(&inv["total_net"], NANO);
     check.require(
         net.is_some() && net == sum_amounts(&inv["lines"], "total_net"),
@@ -503,13 +504,12 @@ fn check_invoice_totals(inv: &Value, check: &mut Check<'_, '_>) {
             && net.zip(vat).and_then(|(n, t)| n.checked_add(t)) == gross,
         "invoice VAT must equal line tax and gross must equal net plus VAT",
     );
+}
+
+fn check_invoice_totals(inv: &Value, check: &mut Check<'_, '_>) {
+    check_invoice_lines(inv, check);
     let applied = sum_amounts(&inv["payments"], "amount");
-    let withheld = if inv["withholding_tax"].is_null() {
-        Some(0)
-    } else {
-        decimal(&inv["withholding_tax"]["amount"], NANO).filter(|n| *n >= 0)
-    };
-    let payable = gross.zip(withheld).and_then(|(g, w)| g.checked_sub(w));
+    let payable = invoice_due(inv);
     check.require(
         applied
             .zip(payable)
@@ -522,152 +522,13 @@ fn check_invoice_totals(inv: &Value, check: &mut Check<'_, '_>) {
     );
 }
 
-// Group applications by canonical statement row. A single payment may cover
-// several invoices, including invoices without an order. A partial allocation
-// cannot exceed the row, and a fully reconciled group must use the whole row.
-fn check_payments<'a>(
-    records: &[Record<'a>],
-    index: &Index<'a>,
-    linked: &BTreeSet<&str>,
-    errors: &mut Vec<String>,
-) {
-    let mut allocations = BTreeMap::new();
-    let mut paid = BTreeSet::new();
-    let mut credits = credits::Credits::default();
-    for r in records
-        .iter()
-        .filter(|r| matches!(r.slug, "invoice-issued" | "invoice-received"))
-    {
-        let inv = r.value;
-        let applications = rows(&inv["payments"]);
-        let ordered = linked.contains(text(&inv["id"]));
-        let mut check = Check {
-            path: r.path,
-            errors,
-        };
-        if !ordered {
-            // Standalone invoices may be imported without any cash detail. A
-            // status alone is not evidence. Drafts and credits (including
-            // negative invoices) do not follow ordinary settlement direction.
-            if inv["status"] == "draft"
-                || credits.register(r, index, &mut check)
-                || applications.is_empty()
-            {
-                continue;
-            }
-            check_invoice_totals(inv, &mut check);
-        }
-        let mut seen = BTreeSet::new();
-        let mut local = true;
-        for payment in applications {
-            let reference = &payment["bank_transaction"];
-            let id = index.id(reference);
-            check.require(
-                seen.insert(id),
-                "duplicate payment application to the same bank transaction",
-            );
-            let applied = decimal(&payment["amount"], NANO).filter(|n| *n > 0);
-            check.require(
-                applied.is_some(),
-                "invoice application requires a positive amount",
-            );
-            // An optional cross-repository reference is not a local bank
-            // statement. Trade orders still require local payment evidence.
-            if !ordered && text(reference).contains(':') {
-                local = false;
-                continue;
-            }
-            check.require(
-                index.slug(reference) == "bank-transaction",
-                "invoice payment must identify a local bank transaction",
-            );
-            allocations
-                .entry(id)
-                .or_insert_with(Vec::new)
-                .push((r, payment, applied));
-        }
-        if local && inv["status"] == "paid" && !applications.is_empty() {
-            paid.insert(text(&inv["id"]));
-        }
+fn invoice_due(inv: &Value) -> Option<i128> {
+    let gross = decimal(&inv["total_gross"], NANO)?;
+    if inv["withholding_tax"].is_null() {
+        return Some(gross);
     }
-    for (id, applications) in allocations {
-        let bank = index.get(&applications[0].1["bank_transaction"]);
-        let account = index.get(&bank["bank_account"]);
-        let Some(amount) = decimal(&bank["amount"], NANO) else {
-            errors.push(format!(
-                "Layer 4: {id}: expected a local bank transaction with an exact payment amount"
-            ));
-            continue;
-        };
-        let complete = bank["reconciliation_status"] == "reconciled";
-        let mut remaining: BTreeSet<_> = rows(&bank["reconciled_to"])
-            .iter()
-            .map(|t| index.id(t))
-            .collect();
-        let amount = credits.before_offsets(bank, amount, &mut remaining, index, errors);
-        let mut total = Some(0_i128);
-        let mut same_currency = true;
-        for (r, payment, applied) in applications {
-            let inv = r.value;
-            let key = text(&inv["id"]);
-            let mut check = Check {
-                path: r.path,
-                errors,
-            };
-            let direction_ok = amount.is_none_or(|value| {
-                if r.slug == "invoice-issued" {
-                    value > 0
-                } else {
-                    value < 0
-                }
-            });
-            // The payer can be a processor or factor. Use the actual
-            // reconciliation target rather than guessing from counterparty.
-            let targeted = remaining.remove(key);
-            check.require(
-                direction_ok
-                    && index.same(&inv["entity"], &account["entity"])
-                    && (!complete || targeted),
-                "invoice payment direction, entity or reconciliation target disagrees with its bank transaction",
-            );
-            if inv["currency"] == bank["currency"] {
-                total = total.zip(applied).and_then(|(t, a)| t.checked_add(a));
-            } else {
-                same_currency = false;
-                check.require(
-                    payment["fx_rate"].as_f64().is_some_and(|rate| rate > 0.0),
-                    "cross-currency invoice application requires a positive exchange rate",
-                );
-            }
-        }
-        // An unrelated, already settled invoice cannot justify a leftover
-        // amount. Unallocated imports and journal targets can still do so.
-        if complete && !remaining.is_disjoint(&paid) {
-            errors.push(format!(
-                "Layer 4: {id}: reconciliation names a paid invoice fully applied to other bank transactions"
-            ));
-        }
-        let Some(amount) = amount else {
-            // A credit may change the magnitude or direction of the net row.
-            // Application totals, ownership and reciprocal links still apply.
-            continue;
-        };
-        let exact = complete && same_currency && remaining.is_empty();
-        if !total
-            .zip(amount.checked_abs())
-            .is_some_and(|(used, available)| {
-                if exact {
-                    used == available
-                } else {
-                    used <= available
-                }
-            })
-        {
-            errors.push(format!(
-                "Layer 4: {id}: invoice allocations disagree with available bank amount"
-            ));
-        }
-    }
+    let withheld = decimal(&inv["withholding_tax"]["amount"], NANO).filter(|n| *n >= 0)?;
+    gross.checked_sub(withheld)
 }
 
 fn check_order<'a>(
@@ -1370,7 +1231,7 @@ fn evaluate<'a>(
             );
         }
     }
-    check_payments(records, &index, &invoices, errors);
+    payments::check_payments(records, &index, &invoices, errors);
     graph.check(errors);
 }
 

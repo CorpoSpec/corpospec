@@ -92,6 +92,34 @@ in the same currency, their sum must equal the receipt. For a foreign
 payment provide a positive `fx_rate`. Conversion, fees and settlement
 differences still need independent reconciliation.
 
+### Check standalone invoices and shared deposits
+
+An invoice can exist without a trade order. For example, Studio records its
+[appointment](../../examples/studio/legal/contracts/mill-house.yaml),
+[survey invoice](../../examples/studio/financials/subledger/invoices-issued/mill-survey.yaml)
+and [receipt](../../examples/studio/financials/subledger/bank-transactions/mill-survey.yaml)
+separately. Run `corpospec validate . --corpospec-dir examples/studio --layer 4`.
+Once a non-draft invoice lists payments, check the line totals, tax, gross,
+withholding, status and applications. A standalone invoice marked paid with
+no payment details is still an assertion. It does not prove a bank receipt.
+
+Check both directions. A bank statement cannot assign a second receipt to
+an invoice already covered elsewhere. Where several reconciled deposits
+share invoices, the remaining balances must admit a joint allocation. With
+USD 24,000 and USD 38,400 open, three deposits of USD 20,800 can fit exactly.
+Adding a cent to one deposit fails even when every deposit fits either
+invoice by itself. The validator checks feasibility without assigning a
+specific split to the books.
+
+Prefer signed refunds on credit notes. An unsigned legacy payment may
+reflect the original charge or a refund. Keep both possibilities within
+the available credit. Drafts, incomplete imports, external payment references,
+unallocated journal entries and cross-currency receipts can leave the result
+underdetermined. A successful validation does not certify the existence of
+a payment or settle an FX difference.
+
+### Record delivery
+
 Use separate executions for partial receipts or deliveries. An open order can
 be partially fulfilled. All lines must be satisfied for `fulfilled`, and none
 can be satisfied for `cancelled`. The due date is a commitment, so a late

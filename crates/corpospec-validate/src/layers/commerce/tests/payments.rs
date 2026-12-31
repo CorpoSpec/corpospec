@@ -7,6 +7,283 @@ const RECEIPT: &str = "financials/subledger/bank-transactions/mill-survey";
 const AP: &str = "financials/subledger/invoices-received/sightline";
 const PAYMENT: &str = "financials/subledger/bank-transactions/sightline";
 
+const NOTE: &str = "financials/subledger/invoices-issued/refund";
+const ROW: &str = "financials/subledger/bank-transactions/second";
+const DESIGN: &str = "financials/subledger/invoices-issued/mill-design";
+
+fn refund() -> super::BTreeMap<String, super::Value> {
+    let mut files = examples("studio");
+    let mut note = files[&format!("{AR}.yaml")].clone();
+    note["id"] = json!(NOTE);
+    note["invoice_number"] = json!("LC-1024");
+    note["lines"][0]["total_net"] = json!(-100);
+    note["lines"][0]["quantity"] = json!(-1);
+    note["lines"][0]["unit_price"] = json!(100);
+    note["total_net"] = json!(-100);
+    note["total_gross"] = json!(-100);
+    note["payments"] = json!([{"bank_transaction":ROW,"amount":-100}]);
+    files.insert(format!("{NOTE}.yaml"), note);
+    let mut refund = files[&format!("{RECEIPT}.yaml")].clone();
+    refund["id"] = json!(ROW);
+    refund["reconciled_to"] = json!([NOTE]);
+    refund["amount"] = json!(-100);
+    files.insert(format!("{ROW}.yaml"), refund);
+    files
+}
+
+#[test]
+fn signed_refunds_validate_dedicated_and_combined_statement_rows() {
+    let mut files = refund();
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    for n in [100, -1000, -99] {
+        fails(&files, ROW, "/amount", json!(n), "invoice allocations");
+    }
+    fails(&files, NOTE, "/entity", json!("entity/other"), "entity");
+    fails(
+        &files,
+        ROW,
+        "/reconciled_to",
+        json!([]),
+        "reconciliation target",
+    );
+    files.remove(&format!("{ROW}.yaml"));
+    files.get_mut(&format!("{NOTE}.yaml")).unwrap()["payments"][0]["bank_transaction"] =
+        json!(RECEIPT);
+    assert!(
+        issues(&files)
+            .iter()
+            .any(|e| e.contains("reconciliation target"))
+    );
+
+    // A partial import can have just the invoice side of a netting instruction.
+    let row = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    row["reconciliation_status"] = json!("partially_reconciled");
+    row["amount"] = json!(23900);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(&files, NOTE, "/entity", json!("entity/other"), "entity");
+}
+
+#[test]
+fn duplicate_signed_refunds_cannot_disable_the_bank_amount_check() {
+    let mut files = refund();
+    files.remove(&format!("{ROW}.yaml"));
+    let receipt = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    receipt["reconciled_to"] = json!([AR, NOTE]);
+    receipt["id"] = json!("bank/first");
+    receipt["amount"] = json!(11);
+    files.get_mut(&format!("{NOTE}.yaml")).unwrap()["payments"] = json!([
+        {"bank_transaction":RECEIPT, "amount":-50},
+        {"bank_transaction":"bank/first", "amount":-50}
+    ]);
+    assert!(issues(&files).iter().any(|e| e.contains("duplicate")));
+    // An original payment and its refund may both be present in a net settlement.
+    files.get_mut(&format!("{NOTE}.yaml")).unwrap()["payments"] = json!([
+        {"bank_transaction":RECEIPT, "amount":100},
+        {"bank_transaction":"bank/first", "amount":-100}
+    ]);
+    files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["amount"] = json!(24000);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    // The signed leg still belongs to this row when the original charge
+    // was smaller than the refund.
+    files.get_mut(&format!("{NOTE}.yaml")).unwrap()["payments"][0]["amount"] = json!(80);
+    files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["amount"] = json!(23980);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(
+        &files,
+        RECEIPT,
+        "/amount",
+        json!(23899),
+        "invoice allocations",
+    );
+}
+
+#[test]
+fn unsigned_split_refunds_share_the_credit_but_respect_each_row_limit() {
+    let mut files = refund();
+    files.get_mut(&format!("{NOTE}.yaml")).unwrap()["payments"] = json!([
+        {"bank_transaction":ROW,"amount":25},
+        {"bank_transaction":RECEIPT,"amount":75}
+    ]);
+    files.get_mut(&format!("{ROW}.yaml")).unwrap()["amount"] = json!(-25);
+    let receipt = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    receipt["reconciled_to"] = json!([AR, NOTE]);
+    receipt["amount"] = json!(23925);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(&files, ROW, "/amount", json!(-26), "invoice allocations");
+}
+
+#[test]
+fn an_external_refund_may_describe_the_same_statement_row_imported_locally() {
+    let mut files = refund();
+    files.get_mut(&format!("{NOTE}.yaml")).unwrap()["payments"][0]["bank_transaction"] =
+        json!("treasury:financials/subledger/bank-transactions/refund");
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(
+        &files,
+        NOTE,
+        "/payments/0/amount",
+        json!(-101),
+        "exceed the credit",
+    );
+}
+
+#[test]
+fn a_reconciled_bank_row_cannot_reuse_a_fully_paid_invoice_even_without_forward_applications() {
+    let mut files = examples("studio");
+    let mut extra = files[&format!("{RECEIPT}.yaml")].clone();
+    extra["id"] = json!(ROW);
+    extra["booking_date"] = json!("2026-03-01");
+    extra["value_date"] = json!("2026-03-01");
+    extra["reconciliation_status"] = json!("partially_reconciled");
+    files.insert(format!("{ROW}.yaml"), extra);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    for n in [24000, -4000] {
+        files.get_mut(&format!("{ROW}.yaml")).unwrap()["amount"] = json!(n);
+        fails(
+            &files,
+            ROW,
+            "/reconciliation_status",
+            json!("reconciled"),
+            "paid invoice",
+        );
+    }
+}
+
+#[test]
+fn the_unallocated_balance_of_a_grouped_receipt_must_fit_the_open_invoices() {
+    let mut files = examples("studio");
+    let mut other_bank = files[&format!("{RECEIPT}.yaml")].clone();
+    other_bank["id"] = json!(ROW);
+    other_bank["amount"] = json!(38399);
+    other_bank["reconciled_to"] = json!([DESIGN]);
+    files.insert(format!("{ROW}.yaml"), other_bank);
+    let other = files.get_mut(&format!("{DESIGN}.yaml")).unwrap();
+    other["status"] = json!("partially_paid");
+    other["payments"] = json!([{"bank_transaction":ROW, "amount":38399}]);
+    let row = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    row["reconciled_to"] = json!([AR, DESIGN]);
+    row["amount"] = json!(24001);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(
+        &files,
+        RECEIPT,
+        "/amount",
+        json!(25000),
+        "invoice allocations",
+    );
+    fails(
+        &files,
+        RECEIPT,
+        "/amount",
+        json!(24001.01),
+        "invoice allocations",
+    );
+    files.get_mut(&format!("{DESIGN}.yaml")).unwrap()["payments"] = json!([]);
+    fails(&files, DESIGN, "/entity", json!("entity/other"), "entity");
+    // Deposit imports can leave amounts unassigned. Unconverted balances
+    // and journal targets do not establish an exact invoice-only ceiling.
+    let row = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    row["amount"] = json!(25000);
+    row["reconciliation_status"] = json!("partially_reconciled");
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+}
+
+#[test]
+fn a_refund_consumed_elsewhere_cannot_also_reduce_or_reverse_a_sale() {
+    let mut files = refund();
+    let row = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    row["reconciled_to"] = json!([AR, NOTE]);
+    for n in [23900, -7200] {
+        files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["amount"] = json!(n);
+        assert!(
+            issues(&files)
+                .iter()
+                .any(|e| e.contains("credit") || e.contains("invoice allocations"))
+        );
+    }
+
+    // Only the unallocated portion of a credit can still offset this receipt.
+    files.get_mut(&format!("{ROW}.yaml")).unwrap()["amount"] = json!(-60);
+    files.get_mut(&format!("{NOTE}.yaml")).unwrap()["payments"][0]["amount"] = json!(-60);
+    files.get_mut(&format!("{RECEIPT}.yaml")).unwrap()["amount"] = json!(23960);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(
+        &files,
+        RECEIPT,
+        "/amount",
+        json!(23959.99),
+        "invoice allocations",
+    );
+    fails(
+        &files,
+        RECEIPT,
+        "/amount",
+        json!(-7200),
+        "invoice allocations",
+    );
+}
+
+#[test]
+fn reverse_only_receipts_cannot_consume_the_same_unallocated_amount_twice() {
+    let mut files = examples("studio");
+    // Neither receipt has a forward application on the second invoice.
+    // The survey receipt applies USD 24,000 and leaves USD 1,000 for design.
+    let row = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    row["reconciled_to"] = json!([AR, DESIGN]);
+    row["amount"] = json!(25000);
+    let mut second = row.clone();
+    second["id"] = json!(ROW);
+    second["reconciled_to"] = json!([DESIGN]);
+    second["amount"] = json!(37400);
+    files.insert(format!("{ROW}.yaml"), second);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(
+        &files,
+        ROW,
+        "/amount",
+        json!(37400.01),
+        "invoice allocations",
+    );
+    fails(&files, ROW, "/amount", json!(-37400), "payment direction");
+    // An unallocated foreign target cannot be measured in the receipt's currency.
+    files.get_mut(&format!("{DESIGN}.yaml")).unwrap()["currency"] = json!("EUR");
+    files.get_mut(&format!("{ROW}.yaml")).unwrap()["amount"] = json!(40000);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+}
+
+#[test]
+fn credit_amounts_need_consistent_tax_and_foreign_refunds_still_have_a_direction() {
+    let mut files = refund();
+    fails(&files, NOTE, "/total_vat", json!(1000), "VAT");
+    let note = files.get_mut(&format!("{NOTE}.yaml")).unwrap();
+    note["currency"] = json!("EUR");
+    note["payments"][0]["fx_rate"] = json!(1.07);
+    files.get_mut(&format!("{ROW}.yaml")).unwrap()["amount"] = json!(-107);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(&files, ROW, "/amount", json!(107), "payment direction");
+    fails(
+        &files,
+        NOTE,
+        "/payments/0/fx_rate",
+        json!(0),
+        "exchange rate",
+    );
+}
+
+#[test]
+fn an_unallocated_payable_cannot_be_used_to_net_an_incoming_receipt() {
+    let mut files = examples("studio");
+    files.get_mut(&format!("{AP}.yaml")).unwrap()["payments"] = json!([]);
+    let row = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    row["reconciled_to"] = json!([AR, AP]);
+    row["amount"] = json!(16800);
+    assert!(
+        issues(&files)
+            .iter()
+            .any(|e| e.contains("payment direction"))
+    );
+}
+
 #[test]
 fn every_public_applied_invoice_constrains_its_local_bank_amount() {
     for company in [
@@ -225,8 +502,24 @@ fn a_second_settled_invoice_cannot_hide_a_difference_on_a_reconciled_receipt() {
         "invoice allocations",
     );
 
-    // A partial import does not claim that every target is accounted for.
+    // A paid, order-linked invoice cannot simply drop its applications.
     files.get_mut(&format!("{second}.yaml")).unwrap()["payments"] = json!([]);
+    assert!(issues(&files).iter().any(|e| e.contains("payable amount")));
+    // An independent statement import may omit the local trade-order
+    // linkage and settlement details for a second invoice. It makes no
+    // claim that every allocation in the batch has been brought across.
+    files
+        .get_mut("market/orders/may-reed-quay.yaml")
+        .unwrap()
+        .as_object_mut()
+        .unwrap()
+        .remove("invoice");
+    files
+        .get_mut("operations/executions/may-reed-quay.yaml")
+        .unwrap()["evidence"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|v| v != second);
     assert!(issues(&files).is_empty(), "{:?}", issues(&files));
 }
 
@@ -328,4 +621,45 @@ fn signed_credits_reconcile_sales_and_supplier_payments_in_either_direction() {
             json!([{"bank_transaction":row, "amount":100}]);
         assert!(issues(&files).is_empty(), "{:?}", issues(&files));
     }
+}
+
+#[test]
+fn reconciliation_lists_cannot_count_an_invoice_by_both_name_and_filename() {
+    let mut files = examples("studio");
+    let alias = "financials/subledger/invoices-issued/mill-alias";
+    files.get_mut(&format!("{AR}.yaml")).unwrap()["id"] = json!(alias);
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    fails(
+        &files,
+        RECEIPT,
+        "/reconciled_to",
+        json!([AR, alias]),
+        "duplicate invoice reconciliation",
+    );
+}
+
+#[test]
+fn three_grouped_deposits_cannot_exceed_the_combined_open_balance() {
+    let mut files = examples("studio");
+    files.get_mut(&format!("{AR}.yaml")).unwrap()["payments"] = json!([]);
+    let first = files.get_mut(&format!("{RECEIPT}.yaml")).unwrap();
+    first["reconciled_to"] = json!([AR, DESIGN]);
+    first["amount"] = json!(20800);
+    let source = first.clone();
+    for suffix in ["two", "three"] {
+        let id = format!("{ROW}-{suffix}");
+        let mut other = source.clone();
+        other["id"] = json!(id);
+        files.insert(format!("{id}.yaml"), other);
+    }
+    assert!(issues(&files).is_empty(), "{:?}", issues(&files));
+    // All three rows are individually smaller than either invoice.
+    // 24,000 + 38,400 covers the rows exactly, but no additional cent.
+    fails(
+        &files,
+        RECEIPT,
+        "/amount",
+        json!(20800.01),
+        "invoice allocations",
+    );
 }

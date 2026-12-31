@@ -1,101 +1,101 @@
-//! A receipt can clear a sale and a credit together. Compare the ordinary
-//! allocations against cash before credits only when the offset is explicit.
-use super::{BTreeMap, BTreeSet, Check, Index, NANO, Record, Value, decimal, rows, text};
+//! A negative invoice is a credit. A positive invoice marked credit_noted
+//! can also retain evidence of its original payment before the refund.
+use super::{Check, NANO, Value, decimal, payments::Cash};
 
-#[derive(Default)]
-pub(super) struct Credits<'a> {
-    invoices: BTreeMap<&'a str, &'a Value>,
-    // Bank row -> credit note -> signed cash contribution, if unambiguous.
-    offsets: BTreeMap<&'a str, BTreeMap<&'a str, Option<i128>>>,
+pub(super) struct Credit {
+    face: Option<i128>,
+    // The full invoice cannot be overspent. An external reference, however,
+    // may describe the same statement imported in this repository.
+    remaining_all: Option<i128>,
+    remaining_local: Option<i128>,
+    original: bool,
 }
 
-impl<'a> Credits<'a> {
-    pub(super) fn register(
-        &mut self,
-        r: &Record<'a>,
-        index: &Index<'a>,
-        check: &mut Check<'_, '_>,
-    ) -> bool {
-        let v = r.value;
-        if v["status"] != "credit_noted"
-            && !(decimal(&v["total_gross"], NANO).is_some_and(|g| g < 0)
-                && decimal(&v["total_net"], NANO).is_some_and(|n| n < 0))
-        {
-            return false;
+impl Credit {
+    pub(super) fn new(v: &Value) -> Option<Self> {
+        let gross = decimal(&v["total_gross"], NANO);
+        let negative =
+            gross.is_some_and(|g| g < 0) && decimal(&v["total_net"], NANO).is_some_and(|n| n < 0);
+        if !negative && v["status"] != "credit_noted" {
+            return None;
         }
-        let id = text(&v["id"]);
-        self.invoices.insert(id, v);
-        let mut available = decimal(&v["total_gross"], NANO).and_then(i128::checked_abs);
-        for p in rows(&v["payments"]) {
-            let bank = index.id(&p["bank_transaction"]);
-            let signed = decimal(&p["amount"], NANO).filter(|n| *n < 0);
-            if let Some((balance, credit)) = available.zip(signed) {
-                available = balance.checked_add(credit);
-                check.require(
-                    available.is_some_and(|n| n >= 0),
-                    "signed credit applications exceed the credit amount",
-                );
-            }
-            let cash = if r.slug == "invoice-issued" {
-                signed
-            } else {
-                signed.and_then(i128::checked_neg)
-            };
-            // Multiple entries on a credit may mix the initial payment and
-            // refund. An unsigned amount cannot establish which one it was.
-            self.offsets
-                .entry(bank)
-                .or_default()
-                .entry(id)
-                .and_modify(|entry| *entry = None)
-                .or_insert(cash);
-        }
-        true
+        let face = gross.and_then(i128::checked_abs);
+        Some(Self {
+            face,
+            remaining_all: face,
+            remaining_local: face,
+            original: !negative,
+        })
     }
 
-    pub(super) fn before_offsets(
-        &self,
-        bank: &'a Value,
-        amount: i128,
-        targets: &mut BTreeSet<&'a str>,
-        index: &Index<'a>,
-        errors: &mut Vec<String>,
-    ) -> Option<i128> {
-        let path = text(&bank["id"]);
-        let offsets = self.offsets.get(path);
-        let mut check = Check { path, errors };
-        let mut result = Some(amount);
-        if bank["reconciliation_status"] != "reconciled"
-            && offsets.is_some_and(|notes| notes.keys().any(|id| !targets.contains(id)))
-        {
-            // A partial import may only have the invoice side of the link.
-            result = None;
-        }
-        targets.retain(|id| {
-            let Some(note) = self.invoices.get(id) else {
-                return true;
-            };
-            let account = index.get(&bank["bank_account"]);
-            check.require(
-                index.same(&note["entity"], &account["entity"]),
-                "credit and bank transaction must belong to the same entity",
-            );
-            let offset = offsets
-                .and_then(|m| m.get(id))
-                .copied()
-                .flatten()
-                .filter(|_| note["currency"] == bank["currency"]);
-            if let Some((before, cash)) = result.zip(offset) {
-                result = before.checked_sub(cash);
-                check.require(
-                    result.is_some(),
-                    "credit offsets exceed the supported range",
-                );
-            } else {
-                result = None;
+    pub(super) fn apply(
+        &mut self,
+        amount: Option<i128>,
+        external: bool,
+        check: &mut Check<'_, '_>,
+    ) {
+        check.require(
+            amount.is_some_and(|n| n != 0),
+            "credit application requires a nonzero exact amount",
+        );
+        if let Some(refund) = amount.filter(|n| *n < 0) {
+            self.remaining_all = self.remaining_all.and_then(|n| n.checked_add(refund));
+            if !external {
+                self.remaining_local = self.remaining_local.and_then(|n| n.checked_add(refund));
             }
-            false
-        });
-        result
+            check.require(
+                self.remaining_all.is_some_and(|n| n >= 0),
+                "signed credit applications exceed the credit amount",
+            );
+        }
+    }
+
+    pub(super) fn allow_unallocated<'a>(
+        &self,
+        key: &'a str,
+        cash: &mut Cash<'a>,
+        sale: bool,
+        comparable: bool,
+        check: &mut Check<'_, '_>,
+    ) {
+        // A missing application may explain an unrecorded refund, up to the
+        // outstanding credit. An exhausted credit cannot be netted again.
+        if self.remaining_local != Some(0) {
+            cash.allow(
+                key,
+                !sale,
+                self.remaining_local.filter(|_| comparable),
+                None,
+            );
+        } else {
+            check.require(
+                self.original,
+                "reconciliation reuses a credit fully applied elsewhere",
+            );
+        }
+        if self.original {
+            cash.allow(key, sale, self.face.filter(|_| comparable), None);
+        }
+    }
+
+    pub(super) fn allow_ambiguous<'a>(
+        &self,
+        key: &'a str,
+        cash: &mut Cash<'a>,
+        sale: bool,
+        comparable: bool,
+        unsigned: i128,
+    ) {
+        // Unsigned applications can describe the original charge or a refund.
+        // Keep both possibilities bounded by the stated credit amount.
+        cash.allow(key, sale, self.face.filter(|_| comparable), Some(unsigned));
+        if self.remaining_local != Some(0) {
+            cash.allow(
+                key,
+                !sale,
+                self.remaining_local.filter(|_| comparable),
+                Some(unsigned),
+            );
+        }
     }
 }
