@@ -17,6 +17,7 @@ pub mod stock;
 pub mod subscriptions;
 pub mod transition;
 pub mod trial_balance;
+pub mod workforce;
 
 #[cfg(test)]
 mod testenv;

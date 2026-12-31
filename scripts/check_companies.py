@@ -302,6 +302,15 @@ class Matrix:
         else:
             require(not ledger["reconciled"] and ledger["trials"] == [],
                     "An absent trial balance cannot be reported as reconciled")
+        review = [*scope, "--as-of", "2026-04-07"]
+        if name == "acme":
+            review.append("--check")
+        hires = self.cli("report", "workforce", *review)
+        other = json.loads(self.run("corpospec-report", "workforce", *review, "--json"))
+        require(hires == other and hires["passed"] == (name == "acme")
+                and hires["ready"] == hires["active"] == (2 if name == "acme" else 0)
+                and hires["unlinked_contracts"] == hires["unmatched_seats"] == 0,
+                "Workforce entry reports differ or misstate active mandatory completion")
         fields = self.cli("report", "fields", *scope)
         standalone = json.loads(self.run("corpospec-report", "fields", *scope, "--json"))
         require(standalone == fields and fields["records"] > 0 and not fields["invalid"],

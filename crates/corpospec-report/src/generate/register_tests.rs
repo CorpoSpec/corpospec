@@ -67,6 +67,8 @@ fn rendered_registers_reach_the_data_room_only() {
     let root = companies();
     let room = render(&root, "acme", "data-room", None, None);
     let restricted = [
+        "Workforce entry by employer",
+        "Mandatory onboarding tasks",
         "Acme System Icons",
         "Acme Documentary",
         "jetbrains-mono-regular",
@@ -85,6 +87,9 @@ fn rendered_registers_reach_the_data_room_only() {
         "appstoreconnect",
     ];
     let withheld = [
+        "evidence/headcount/",
+        "evidence/induction/",
+        "A second engineer checked the restored row counts",
         "APP_STORE_CONNECT_API_KEY",
         "ops/ios/app-store-connect-api-key",
         "A1B2C3D4E5",
@@ -275,7 +280,17 @@ fn collection_paths_and_dates_are_preserved_per_record() {
             "17.46",
             "Privacy classification",
         ],
-        &["112000 USD", "Berlin operations", "Browser theme support"],
+        &[
+            "112000 USD",
+            "Berlin operations",
+            "Browser theme support",
+            "Mandatory onboarding tasks",
+        ],
+    );
+    expect(
+        &records("acme", "2026-01"),
+        &["Mandatory onboarding tasks", "3 of 4", "Completed late 1"],
+        &["4 of 4", "platform-rollback", "evidence/headcount/"],
     );
     expect(
         &records("acme", "2026-02"),

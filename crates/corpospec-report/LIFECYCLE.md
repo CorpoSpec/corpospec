@@ -21,7 +21,7 @@ corpospec schema show customer --format json
 Open the new HTML file locally. Search by schema or field, then open a record
 type to see the registered source paths and how many documents use each
 field. In catalog mode, **observed** means the area has at least one
-schema-valid document. The catalog partitions all 196 registered record types
+schema-valid document. The catalog partitions all 197 registered record types
 into 17 areas. Optional areas can stay empty. Companies choose their own
 dependencies, evidence requirements and review dates.
 
@@ -31,7 +31,7 @@ dependencies, evidence requirements and review dates.
 | Form | Who owns which rights? | Trace entity, beneficial owners and share register. Check issuance per class with `consistency`. |
 | Finance | Can the business fund its next milestone? | Compare `runway` and `dilution` under explicit assumptions. Review debt and terms separately. |
 | Govern | Who accepted an exception? | Link decisions and resolutions. Replay the review path using `process`. |
-| Staff | Can current roles absorb more work? | Match people to roles. Simulate capacity, queues, onboarding and absence using `flow compare`. |
+| Staff | Which new assignments are ready? | [Check mandatory tasks](WORKFORCE.md) as of a date. Simulate capacity, queues, onboarding and absence using `flow compare`. |
 | Design | Which offering can be sold, where and at what price? | Inspect product, language, feature and pricing records together. |
 | Acquire | What converts interest to a paying relationship? | Trace a creator channel, series and sponsorship or a lead, opportunity and campaign. |
 | Contract | Can active customers reach an accountable owner? | Check account, plan, service commitments, contracts and permissions. |
@@ -60,8 +60,8 @@ corpospec report fields examples --corpospec-dir acme --also creator-acme \
 ```
 
 The same options work with `corpospec-report fields`. Select **Unused fields**
-to find gaps in the examples. The eight companies exercise all 196 types
-and 3,636 of 4,792 field paths. Their 975 registered records exclude 38
+to find gaps in the examples. The eight companies exercise all 197 types
+and 3,656 of 4,811 field paths. Their 980 registered records exclude 38
 local files. Use at most 64 directories per inventory. Avoid overlapping
 directories and copies of the same records. The private `--sources` index
 operates on one directory at a time.

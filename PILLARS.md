@@ -22,7 +22,7 @@ the outcome. A group may need the same controls separately for each entity.
 
 1. **Can the format represent this fact?** `corpospec report coverage .`
    compares checked-in schema fields to the Rust model. The schema probe
-   exercises all 4,792 field paths, including alternatives, with synthetic values.
+   exercises all 4,811 field paths, including alternatives, with synthetic values.
 2. **Does this company record the fact?** `report fields` counts populated
    fields. `report pillars` shows declarations, records, local extensions,
    unassessed work and the company's requirements. An empty local extension
@@ -42,7 +42,7 @@ boundary for further work. Companies choose applicable records individually.
 | Pillar | Types before → now | Used types · fields | What can now be checked | What still requires separate work |
 | --- | ---: | ---: | --- | --- |
 | Entity | 18 → 18 | 18 · 376/619 | Issuer, person or institution, dated share register, posted acquisitions and reserved units | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
-| People | 22 → 23 | 23 · 343/466 | Service periods, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
+| People | 22 → 24 | 24 · 363/485 | Funded appointments, onboarding deadlines, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
 | Governance | 10 → 10 | 10 · 149/161 | Operating scope, delegation, spending authority and decision succession | Identity of actual signers, collective consent and informal authority |
 | Financials | 29 → 29 | 29 · 492/708 | Monthly revenue by stream, journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
 | Legal | 22 → 22 | 22 · 402/484 | Obligations, action prerequisites, entity assignments, filings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
@@ -57,13 +57,13 @@ boundary for further work. Companies choose applicable records individually.
 | Privacy | 8 → 8 | 8 · 140/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
 | Sustainability | 4 → 4 | 4 · 71/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The eight companies together use **196 of 196 types** and 3,636 of 4,792
-field paths across 975 registered documents. The manifest contributes one type
+The eight companies together use **197 of 197 types** and 3,656 of 4,811
+field paths across 980 registered documents. The manifest contributes one type
 and 6 of 12 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
 
-**Gaps in the examples.** The companies leave 1,156 paths unused. Many are
+**Gaps in the examples.** The companies leave 1,155 paths unused. Many are
 alternative states such as an unsuccessful close or a superseded agreement.
 An unused field deserves review before adding it as a requirement. ACME still
 has 38 local records, including investor communications, playbooks and pricing.
@@ -80,13 +80,13 @@ It records 36 on the rack. A separate yield observation points to the production
 run. These two observations serve different purposes. A linked movement helps
 explain the count, but cannot independently confirm a physical inspection.
 
-Across the eight companies, 2,908 fields connect 2,620 ordered pairs of files.
+Across the eight companies, 2,939 fields connect 2,645 ordered pairs of files.
 The report groups repeated references to one file and preserves each field
-and array index. Three fields lead to company-specific files and 78 identify
-artifacts. The examples demonstrate 566 of 806 declared pairs of record types.
+and array index. Three fields lead to company-specific files and 86 identify
+artifacts. The examples demonstrate 573 of 812 declared pairs of record types.
 A pair can be possible in the format without applying to these companies.
 
-All **196 types** appear in at least one typed connection. All 975 registered
+All **197 types** appear in at least one typed connection. All 980 registered
 documents have a typed incoming or outgoing link. Use
 `corpospec report links . --corpospec-dir examples/acme --require-connected`
 to apply the stronger test to one company. It verifies that every record
@@ -345,7 +345,10 @@ and inspect [path rules](schema-paths.json) before changing any IDs.
   `organization_name`. Identify the issuer on each class and separate
   unissued reserves from current holdings. Review the register and the
   dated transaction history before accepting a dilution estimate.
-* **Workforce.** Point a performance review at a [review cycle](examples/acme/people/review-cycles/q1-2026.yaml)
+* **Workforce.** Link a [funded appointment](examples/acme/people/hiring/entries/platform-operations.yaml)
+  to the signed contract, assignment and plan. Use the [dated review](crates/corpospec-report/WORKFORCE.md)
+  to check mandatory tasks independently of pay.
+  Point a performance review at a [review cycle](examples/acme/people/review-cycles/q1-2026.yaml)
   and a payslip at a payroll batch. Check service periods and distinguish
   partial payroll evidence from a complete roster. An internal approval
   cannot establish that a payment reached the recipient.

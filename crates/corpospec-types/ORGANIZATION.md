@@ -17,6 +17,7 @@ leave policy or holding. One hundred basis points represent 1%.
 | --- | --- | --- |
 | Ownership link | `entity/ownership/` | Direct voting and economic rights separately, over time |
 | Work assignment | `people/assignments/` | Concurrent workload, employer dates and self-management |
+| [Workforce entry](../corpospec-report/WORKFORCE.md) | `people/hiring/entries/` | Seat authorization, contract, initial assignment, onboarding plan and completion evidence |
 | Leave policy | `people/leave/policies/` | Type, dates, employing entity and positive duration of linked leave entries |
 | Payroll batch | `people/payroll/batches/` | Gross, deductions, employer contributions, pay dates and approval |
 | Delegation | `governance/delegations/` | Who can approve, action, per-decision limit, term and optional spending restrictions |

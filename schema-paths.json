@@ -773,6 +773,11 @@
       "path": "people/onboarding/"
     },
     {
+      "slug": "workforce-entry",
+      "kind": "collection",
+      "path": "people/hiring/entries/"
+    },
+    {
       "slug": "compensation-history",
       "kind": "collection",
       "path": "people/compensation/"

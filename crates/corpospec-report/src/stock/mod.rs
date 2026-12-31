@@ -192,16 +192,28 @@ fn decimal(n: i128) -> String {
 /// Perform the same file, schema, identity and posting checks before
 /// reconstructing balances, service history or other operating measures.
 pub(crate) fn checked_snapshot(root: &std::path::Path, corpospec_dir: &str) -> Result<Snapshot> {
-    let snapshot = Snapshot::load_guarded(&root.join(corpospec_dir), |path| {
-        let lower = path.to_ascii_lowercase();
-        for (prefix, slug) in [
+    checked_snapshot_with(
+        root,
+        corpospec_dir,
+        &[
             ("operations/stock-movements/", "stock-movement"),
             ("operations/returns/", "customer-return"),
             ("operations/executions/", "execution"),
             ("operations/locations/", "location"),
             ("commercial/subscriptions/", "subscription"),
             ("product/revisions/", "item-revision"),
-        ] {
+        ],
+    )
+}
+
+pub(crate) fn checked_snapshot_with(
+    root: &std::path::Path,
+    corpospec_dir: &str,
+    guarded: &[(&str, &str)],
+) -> Result<Snapshot> {
+    let snapshot = Snapshot::load_guarded(&root.join(corpospec_dir), |path| {
+        let lower = path.to_ascii_lowercase();
+        for &(prefix, slug) in guarded {
             if lower.starts_with(prefix) {
                 ensure!(
                     path.ends_with(".yaml")

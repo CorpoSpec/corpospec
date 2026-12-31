@@ -144,6 +144,15 @@
     cells += row("Through", record.at("effective_through", default: none))
     cells += row("Basis", record.at("basis", default: none))
   }
+  else if slug == "workforce-entry" {
+    cells += group("Starts by hiring route")
+    cells += row("Requisition", record.at("requisition"))
+    cells += row("Direct hire", record.at("direct"))
+    cells += group("Mandatory onboarding tasks")
+    cells += row("Reviewed through", record.at("through", default: none))
+    cells += row("Completed", str(record.at("completed")) + " of " + str(record.at("required")))
+    cells += row("Completed late", record.at("completed_late"))
+  }
   else if slug == "work-assignment" {
     cells += row("Person", record.at("person", default: none))
     cells += row("Role", record.at("role", default: none))
@@ -569,6 +578,7 @@
     ("ownership-link", "Ownership"),
     ("option-plan", "Option pool policy"),
     ("work-assignment", "Work assignments"),
+    ("workforce-entry", "Workforce entry by employer"),
     ("leave-policy", "Leave policies"),
     ("payroll-batch", "Payroll batches"),
     ("delegation", "Delegated authority"),

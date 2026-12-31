@@ -316,11 +316,11 @@ impl Snapshot {
 
     /// Check all YAML-like filenames, including case variants, in the same
     /// traversal as the snapshot. The normal inventory keeps local files local.
-    pub(crate) fn load_guarded(dir: &Path, guard: fn(&str) -> Result<()>) -> Result<Self> {
+    pub(crate) fn load_guarded(dir: &Path, guard: impl Fn(&str) -> Result<()>) -> Result<Self> {
         Self::scan(dir, false, guard)
     }
 
-    fn scan(dir: &Path, local: bool, guard: fn(&str) -> Result<()>) -> Result<Self> {
+    fn scan(dir: &Path, local: bool, guard: impl Fn(&str) -> Result<()>) -> Result<Self> {
         let dir: PathBuf = dir.components().collect();
         ensure!(
             dir.symlink_metadata().is_ok_and(|m| m.is_dir()),

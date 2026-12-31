@@ -4,6 +4,7 @@ use super::{OperatingRecords, Result, Snapshot, Value, bail, json, select};
 use chrono::{DateTime, Utc};
 
 pub(super) const ROOTS: &[&str] = &[
+    "workforce-entry",
     "bank-account",
     "cash-position",
     "board",
@@ -353,6 +354,52 @@ fn in_window(slug: &str, doc: &mut Value, lo: &str, hi: &str) -> bool {
     }
 }
 
+// The private appendix counts starts by employer. One row per employer
+// bounds the projection independently of the size of its checklist.
+// Without a reporting period, show all recorded completions. Never
+// synthesize a current readiness state for an undated PDF.
+fn workforce(snapshot: &Snapshot, window: Option<&(String, String)>) -> Result<Vec<Value>> {
+    use corpospec_validate::layers::workforce_entry::{Timing, review};
+    use std::collections::BTreeMap;
+
+    if !snapshot.documents.contains_key("workforce-entry") {
+        return Ok(Vec::new());
+    }
+    let (lo, hi) = window.map_or(("0001-01-01", "9999-12-31"), |(lo, hi)| {
+        (lo.as_str(), hi.as_str())
+    });
+    let review = review(snapshot.records(), hi, None).map_err(|_| {
+        crate::error::ReportError::msg(
+            "Check the appointment records before generating the data room.",
+        )
+    })?;
+    let mut groups = BTreeMap::<String, [usize; 5]>::new();
+    for row in review.entries {
+        if !(lo..=hi).contains(&row.starts_on.to_string().as_str()) {
+            continue;
+        }
+        let group = groups.entry(row.entity).or_default();
+        group[0] += usize::from(row.requisition.is_some());
+        group[1] += usize::from(row.requisition.is_none());
+        group[2] += row.tasks.len();
+        group[3] += row.completed;
+        group[4] += row
+            .tasks
+            .iter()
+            .filter(|t| t.timing == Timing::CompletedLate)
+            .count();
+    }
+    Ok(groups
+        .into_iter()
+        .map(|(employer, [posted, direct, required, completed, late])| {
+            json!({
+                "id":employer,"requisition":posted,"direct":direct,"required":required,
+                "completed":completed,"completed_late":late,"through":window.map(|(_,hi)|hi),
+            })
+        })
+        .collect())
+}
+
 pub(super) fn project(
     snapshot: &Snapshot,
     window: Option<&(String, String)>,
@@ -364,6 +411,10 @@ pub(super) fn project(
                 "Invalid {slug} record. Run corpospec validate before generating this data room."
             ));
         }
+    }
+    let hires = workforce(snapshot, window)?;
+    if !hires.is_empty() {
+        result.insert("workforce-entry", hires);
     }
     for (path, doc) in snapshot.records() {
         let Some(spec) = corpospec_types::root_for_path(path) else {
@@ -396,6 +447,31 @@ pub(super) fn project(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entries_are_aggregated_without_personal_details_and_stop_at_the_cutoff() {
+        let acme = Snapshot::load(&crate::testenv::examples_root().join("acme")).unwrap();
+        let at = |lower: &str, upper: &str| {
+            workforce(&acme, Some(&(lower.into(), upper.into()))).unwrap()
+        };
+        assert_eq!(
+            at("2026-01-01", "2026-01-26"),
+            vec![json!({
+                "id":"entity/acme-corp","requisition":1,"direct":0,"required":4,"completed":2,"completed_late":0,"through":"2026-01-26"
+            })]
+        );
+        assert!(at("2026-03-01", "2026-03-31").is_empty());
+        assert_eq!(
+            at("2026-04-01", "2026-04-30"),
+            vec![json!({
+                "id":"entity/acme-eu-gmbh","requisition":0,"direct":1,"required":2,"completed":2,"completed_late":0,"through":"2026-04-30"
+            })]
+        );
+        let all = workforce(&acme, None).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0]["completed_late"], 1);
+        assert_eq!(all[0]["completed"], 4);
+    }
 
     #[test]
     fn association_and_snapshot_have_distinct_time_boundaries() {

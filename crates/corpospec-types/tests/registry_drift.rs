@@ -338,7 +338,10 @@ const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
     ("benefit_plan", &["BenefitEnrollment"]),
     ("debt", &["Covenant"]),
     ("leave", &["LeavePolicy"]),
-    ("onboarding_plan", &["OnboardingExecution"]),
+    (
+        "onboarding_plan",
+        &["OnboardingExecution", "OnboardingTaskExecution"],
+    ),
     ("payslip", &["PayrollRun"]),
     ("share_register", &["ShareCertificate"]),
     ("training_module", &["TrainingCompletion"]),

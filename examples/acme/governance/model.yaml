@@ -22,9 +22,11 @@ pillars:
   - pillar: people
     mode: maintained
     owner: people/roles/vp-people
-    rationale: Connect work allocation, leave rules and the approved March payroll.
+    rationale: Check the two funded appointments and their onboarding separately from leave and payroll.
     requirements:
-      - { schema: work-assignment, entity: entity/acme-corp, minimum: 1, fields: [person, role, allocation_bps] }
+      - { schema: work-assignment, entity: entity/acme-corp, minimum: 2, fields: [person, role, allocation_bps] }
+      - { schema: workforce-entry, entity: entity/acme-corp, minimum: 1, fields: [requisition, funding_ref, contract, assignment, plan, tasks.completed_at] }
+      - { schema: workforce-entry, entity: entity/acme-eu-gmbh, minimum: 1, fields: [route, funding_ref, contract, assignment, plan, tasks.completed_at] }
       - { schema: leave-policy, minimum: 1, fields: [leave_type, paid_bps] }
       - { schema: payroll-batch, minimum: 1, fields: [recipient_count, net.minor, approval] }
       - { schema: performance-review-cycle, minimum: 1, fields: [period_start, period_end, status] }

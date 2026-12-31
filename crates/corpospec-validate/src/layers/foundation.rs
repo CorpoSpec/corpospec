@@ -233,6 +233,7 @@ pub(crate) fn validate(parsed: &[(PathBuf, Value)], dir: &Path, errors: &mut Vec
     super::transition::validate(&records, errors);
     super::continuity::validate(&records, errors);
     super::workforce::validate(&records, errors);
+    super::workforce_entry::validate(&records, errors);
     super::ledger::validate(&records, errors);
     super::subscriptions::validate(&records, errors);
     super::legal::validate(&records, errors);
