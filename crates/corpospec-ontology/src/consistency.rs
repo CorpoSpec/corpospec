@@ -129,6 +129,15 @@ pub struct ConsistencyCheck;
 impl ConsistencyCheck {
     /// Check all cross-pillar consistency rules.
     pub fn check(data: &ConsistencyData) -> ConsistencyReport {
+        Self::check_with_private_metrics(data, |_| false)
+    }
+
+    /// Keep exact IDs for matching while omitting sensitive definitions
+    /// from missing-reading messages. No checks are suppressed.
+    pub fn check_with_private_metrics(
+        data: &ConsistencyData,
+        private: impl Fn(&str) -> bool,
+    ) -> ConsistencyReport {
         let mut violations = Vec::new();
         let mut checks_run = 0;
 
@@ -170,15 +179,20 @@ impl ConsistencyCheck {
         checks_run += usize::from(!data.defined_metrics.is_empty());
         for metric_id in &data.defined_metrics {
             if !data.metrics_with_snapshots.contains(metric_id) {
+                let label = if private(metric_id) {
+                    "A restricted metric".to_owned()
+                } else {
+                    format!("Metric '{metric_id}'")
+                };
                 violations.push(ConsistencyViolation {
                     check: "metric_snapshot_coverage".to_string(),
                     pillars: vec!["metrics".to_string()],
                     description: match &data.current_date {
                         Some(day) => {
-                            format!("Metric '{metric_id}' has no reading available by {day}")
+                            format!("{label} has no reading available by {day}")
                         }
                         None => {
-                            format!("Metric '{metric_id}' has no recorded snapshot or observation")
+                            format!("{label} has no recorded snapshot or observation")
                         }
                     },
                     severity: ViolationSeverity::Warning,

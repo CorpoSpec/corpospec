@@ -8,6 +8,7 @@ pub mod coverage;
 pub mod disclosure;
 pub mod distributions;
 pub mod error;
+pub mod freshness;
 pub mod generate;
 pub mod imports;
 pub mod inventory;

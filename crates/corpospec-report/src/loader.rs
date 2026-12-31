@@ -582,7 +582,7 @@ pub fn period_to_date_range(spec: &str) -> Result<(NaiveDate, NaiveDate)> {
     Ok((start, end))
 }
 
-fn date(raw: &str) -> Result<NaiveDate> {
+pub(crate) fn date(raw: &str) -> Result<NaiveDate> {
     raw.parse::<NaiveDate>()
         .ok()
         .filter(|d| d.year() > 0 && d.to_string() == raw)

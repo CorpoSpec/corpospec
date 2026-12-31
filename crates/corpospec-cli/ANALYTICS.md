@@ -154,6 +154,43 @@ batch only supplies coverage from `restated_on`. Its original date still
 identifies duplicates. The PDF shows both dates without the correction reason.
 The other checks use the current files.
 
+To also compare each known measurement with its declared reporting cadence,
+provide a review date and request freshness.
+
+```sh
+corpospec consistency --corpospec-dir examples/acme --as-of 2026-03-01 \
+  --metric-freshness --format json
+```
+
+The January survey closed on January 30 and was recorded on January 31.
+Before recording, `metric_snapshot_coverage` reports a missing reading.
+The monthly reading stays current through February 28. On March 1 it
+remains available and triggers a `metric_freshness` warning. A warning
+does not fail `--deny-errors`. The output withholds the survey metric ID,
+measurement values, dimensions and source details. Keep the report private.
+
+The optional `metric_freshness` summary counts definitions without a known
+reading and current and stale scopes. Any stale scope triggers one warning
+for its metric. Without known readings the age check is skipped. A scope
+uses the metric, entity, unit, currency and exact dimension pairs in any
+order. Metric and entity aliases resolve locally. Legacy snapshots stay
+separate by metric and optional batch unit. No unit conversions apply.
+
+* Use the latest measurement end known on the review day. A typed reading
+  becomes visible on `recorded_on`. A single snapshot uses `as_of` or
+  `date`. A batch uses `recorded_at`. A restatement delays availability
+  without refreshing the measurement. Zero is observed. Null adds no evidence.
+* Allow one day, seven days, or one, three or twelve calendar months from
+  that end, inclusive. Preserve month ends and clamp other dates to the
+  final day of a shorter month.
+* A recent reading cannot establish that earlier intervals were covered,
+  that all expected scopes exist or that the metric is still required.
+  Review event-driven and retired scopes separately.
+
+In Rust, `corpospec_report::freshness::review(&snapshot, as_of)` returns
+the private availability dates used by consistency and a serializable
+summary. Run full validation separately for the underlying business events.
+
 Headcount and payroll recipients can refer to different employers, periods
 or groups of workers. This review skips that comparison even when the company
 has payroll data. For example, ACME supplies one payslip for a March batch

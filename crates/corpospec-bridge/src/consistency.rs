@@ -82,7 +82,17 @@ impl ConsistencyInputs<'_> {
         if data.okr_metric_refs.is_empty() {
             skipped.push("OKR metric references");
         }
-        let mut report = ConsistencyCheck::check(&data);
+        let restricted = self
+            .metrics
+            .iter()
+            .filter(|m| {
+                m.calculation
+                    == Some(corpospec_types::commerce::YieldCalculation::SurveyResponseRate)
+            })
+            .map(|m| m.id.0.as_str())
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut report =
+            ConsistencyCheck::check_with_private_metrics(&data, |id| restricted.contains(id));
         let tables = self.equity.map(cap_tables).transpose()?.unwrap_or_default();
         if tables.values().all(|table| !table.has_positions) {
             skipped.push("share authorization");
