@@ -101,7 +101,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/brand-portfolio.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/brand-portfolio.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One brand in the company's portfolio.\n\nAcme Corp, Inc. owns the master brand Acme and the endorsed brand\nAcme API. A House of Brands can use separate records for each peer\nbrand. A brand licensed to several entities can list them in\n`applies_to_entities`.",

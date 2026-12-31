@@ -117,7 +117,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/product-lifecycle.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/product-lifecycle.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Lifecycle plan for a product — perpetual or time-bound. Captures the\nordered milestones that move the product between phases, the feature-flag\nflips and integration toggles each milestone triggers, and the wind-down\nchecklist for products with a defined sunset.\n\nScope: one per product. Lives at `product/lifecycle.yaml`.",

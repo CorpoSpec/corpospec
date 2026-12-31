@@ -42,14 +42,12 @@ def refresh(check=False):
             original = path.read_text()
             updated = HEADER.sub(replace, original, count=1)
             if path == root / "manifest.yaml":
-                updated, count = re.subn(
-                    r"^(corpospec_version|schema_version): .+$",
-                    rf'\1: "{version}"',
-                    updated,
-                    flags=re.MULTILINE,
-                )
-                if count != 2:
-                    raise ValueError(f"Missing example versions in {manifest}")
+                for key in ("corpospec_version", "schema_version"):
+                    updated, count = re.subn(
+                        rf"^{key}:.*$", f'{key}: "{version}"', updated, flags=re.MULTILINE
+                    )
+                    if count != 1:
+                        raise ValueError(f"Expected exactly one {key} in {path}")
             if updated != original:
                 changes[path] = updated
 

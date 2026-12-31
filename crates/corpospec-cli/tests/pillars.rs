@@ -31,7 +31,7 @@ fn replay_relations(scenario: fn(&Path, bool)) {
         assert_eq!(version("creator-acme"), release);
         assert!(matches!(
             release.as_str(),
-            "0.20.0" | env!("CARGO_PKG_VERSION")
+            "0.20.0" | "0.21.0" | env!("CARGO_PKG_VERSION")
         ));
         scenario(&root, release != "0.20.0");
     }

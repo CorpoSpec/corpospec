@@ -167,7 +167,7 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/customer-return.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/customer-return.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One authorization for part or all of one shipped lot, at one receiving\nlocation. Choose a separate case for each shipment and lot.",

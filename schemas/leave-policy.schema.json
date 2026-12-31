@@ -36,7 +36,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/leave-policy.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/leave-policy.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Leave entitlement. Omit annual_minutes for flexible leave without an accrual balance.",

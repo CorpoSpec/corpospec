@@ -26,6 +26,12 @@ class ExampleExportTest(unittest.TestCase):
                 path.parent.mkdir()
                 path.write_text(manifest(example_release.CURRENT))
             self.assertFalse(example_release.is_v020(root))
+            for path in paths:
+                path.write_text(manifest("0.21.0"))
+            self.assertFalse(example_release.is_v020(root))
+            paths[0].write_text(manifest(example_release.CURRENT))
+            with self.assertRaisesRegex(ValueError, "same release"):
+                example_release.is_v020(root)
             old = manifest("0.20.0")
             paths[0].write_text(old)
             with self.assertRaisesRegex(ValueError, "same release"):
@@ -123,6 +129,18 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(run.call_args.args[0], ["cargo", "update", "--workspace"])
         self.assertEqual(manifest.read_bytes(), before)
         self.assertEqual((self.root / "Cargo.lock").read_text(), "unchanged")
+
+    def test_malformed_manifest_identifies_the_file_before_writing(self):
+        manifest = self.root / "examples/acme/manifest.yaml"
+        manifest.parent.mkdir(parents=True)
+        with patch.object(update_examples, "ROOT", self.root):
+            for key in ("schema_version", "corpospec_version"):
+                for count in (1, 2):
+                    original = (key + ': "1.0.0"\n') * count
+                    manifest.write_text(original)
+                    with self.assertRaisesRegex(ValueError, "examples/acme/manifest.yaml"):
+                        update_examples.refresh()
+                    self.assertEqual(manifest.read_text(), original)
 
     def test_preparation_refreshes_workflow_headers_and_company_versions(self):
         company = self.root / "examples/acme"

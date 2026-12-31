@@ -10,8 +10,9 @@ Markdown files and review changes in Git.
 [AI agent guide](https://corpospec.com/agents/) ·
 [Published schemas](https://corpospec.com/schemas/)
 
-This checkout targets **v0.21.0**. Keep the tools and schemas on the
-same release. The [example audit](PILLARS.md#what-changed-since-v0200)
+This checkout targets **v0.21.1**. The patch keeps the v0.21.0 record
+format and path rules. Keep the tools and schemas on the same release.
+The [example audit](PILLARS.md#what-changed-since-v0200)
 traces Berlin's incorporation, a parent's direct stake, a private survey
 response rate and two months of creator receipts.
 

@@ -505,7 +505,7 @@
       "type": "object"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/stakeholder.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/stakeholder.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "A holding belongs to one person, a local organization, or an outside\ninstitution identified by this stakeholder's ID.",

@@ -20,7 +20,8 @@ def manifest_version(company):
     # remains responsible for parsing and checking the complete document.
     body = (company / "manifest.yaml").read_text(encoding="utf-8")
     fields = re.findall(r'^(?:corpospec_version|schema_version):.*$', body, re.MULTILINE)
-    for release in (CURRENT, PREVIOUS):
+    # The website may still serve the original v0.21 examples during a patch rollout.
+    for release in (CURRENT, "0.21.0", PREVIOUS):
         expected = [f'{key}: "{release}"' for key in ("corpospec_version", "schema_version")]
         if fields == expected and body.startswith(header("manifest", release)):
             return release

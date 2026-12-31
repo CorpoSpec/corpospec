@@ -80,7 +80,7 @@
       ]
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/metric-observation.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/metric-observation.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "An exact, scoped reading with a reporting interval and traceable evidence.",

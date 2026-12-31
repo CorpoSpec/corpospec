@@ -229,7 +229,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/coa.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/coa.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Chart of accounts.\n\nOne per (entity, basis) tuple. The same entity may carry multiple CoAs\nwhen running parallel books under different frameworks (e.g. HGB local\n+ IFRS for group consolidation).",

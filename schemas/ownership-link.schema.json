@@ -11,7 +11,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/ownership-link.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/ownership-link.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One holder's aggregate direct rights in the subject entity over an inclusive interval.\nThe register can cover a subset of holders. Voting and economic rights may differ.",

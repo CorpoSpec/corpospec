@@ -50,7 +50,7 @@
       "type": "string"
     }
   },
-  "$id": "https://corpospec.com/schemas/v0.21.0/settlement.schema.json",
+  "$id": "https://corpospec.com/schemas/v0.21.1/settlement.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One observed movement, identified by an opaque statement reference per account.\nAmounts are positive in the account unit. Direction carries the sign.",
