@@ -1,6 +1,7 @@
 /target/
 /dist/
-**/bindings/
+# Generated TypeScript only. Integration bindings are company records.
+/crates/*/bindings/
 **/__pycache__/
 .env
 .env.*
