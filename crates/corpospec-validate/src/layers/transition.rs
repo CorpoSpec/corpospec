@@ -131,16 +131,19 @@ impl<'a> Register<'a> {
 
     /// Only establish the timing of a declared full payment. The caller
     /// validates the company's payment allocations separately. Do not infer
-    /// timing for unlinked payments, FX or unexplained differences.
+    /// timing for unlinked payments, FX, signed credits or unexplained differences.
     pub fn dated_payment(&self, invoice: &Value, through: &str) -> bool {
         if invoice["status"] != "paid" {
             return false;
         }
         const SCALE: i128 = 1_000_000_000;
         let amount = |n: &Value| super::commerce::decimal(n, SCALE);
-        let Some(gross) = amount(&invoice["total_gross"]) else {
+        let Some(gross) = amount(&invoice["total_gross"]).filter(|n| *n > 0) else {
             return false;
         };
+        if amount(&invoice["total_net"]).is_none_or(|n| n < 0) {
+            return false;
+        }
         let Some(rows) = invoice["payments"].as_array() else {
             return false;
         };
@@ -166,7 +169,9 @@ impl<'a> Register<'a> {
             {
                 return None;
             }
-            sum.checked_add(amount(&row["amount"])?)
+            // Both payable and receivable applications express positive
+            // amounts. A negative bank movement is normal for a payable.
+            sum.checked_add(amount(&row["amount"]).filter(|n| *n > 0)?)
         });
         !rows.is_empty() && paid == Some(gross)
     }
@@ -188,6 +193,48 @@ mod tests {
     fn event(mut v: Value) -> Value {
         v["content_hash"] = json!(integrity::content_hash(&v).unwrap());
         v
+    }
+
+    #[test]
+    fn signed_refunds_cannot_establish_ordinary_payment_timing() {
+        let dated = |net: i64, gross: i64, first: i64, second: i64| {
+            let invoice = json!({
+                "id":"financials/subledger/invoices-issued/customer", "currency":"USD",
+                "status":"paid", "total_net":net, "total_gross":gross, "payments":[
+                    {"bank_transaction":"financials/subledger/bank-transactions/first","amount":first},
+                    {"bank_transaction":"financials/subledger/bank-transactions/second","amount":second}
+                ]
+            });
+            let bank = |name, amount| {
+                json!({
+                    "id":format!("financials/subledger/bank-transactions/{name}"),
+                    "booking_date":"2026-03-30","value_date":"2026-03-31",
+                    "currency":"USD", "amount":amount, "reconciliation_status":"reconciled",
+                    "reconciled_to":["financials/subledger/invoices-issued/customer"]
+                })
+            };
+            let rows = [
+                (
+                    "financials/subledger/invoices-issued/customer.yaml",
+                    invoice,
+                ),
+                (
+                    "financials/subledger/bank-transactions/first.yaml",
+                    bank("first", first),
+                ),
+                (
+                    "financials/subledger/bank-transactions/second.yaml",
+                    bank("second", second),
+                ),
+            ];
+            let register = Register::from_documents(rows.iter().map(|(p, v)| (*p, v))).unwrap();
+            register.dated_payment(&rows[0].1, "2026-03-31")
+        };
+        assert!(dated(96, 100, 25, 75));
+        assert!(!dated(-96, -100, -25, -75));
+        assert!(!dated(-96, 100, 25, 75));
+        assert!(!dated(96, 100, 125, -25));
+        assert!(!dated(0, 0, 25, -25));
     }
 
     #[test]

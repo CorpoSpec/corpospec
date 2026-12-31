@@ -19,9 +19,36 @@ fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str().context("Missing transition source field.")
 }
 
+// The evidence link selects a resolution, not an agenda item. A vote on a
+// different contract cannot settle this one. Ambiguous outcomes need review.
+fn approved_for(register: &Register<'_>, doc: &Value, agreement: &str) -> bool {
+    let matches = |key: &Value| {
+        key.as_str()
+            .and_then(|id| register.identity(id, "contract"))
+            == Some(agreement)
+    };
+    let single_agreement = doc["related_contracts"]
+        .as_array()
+        .is_some_and(|links| !links.is_empty() && links.iter().all(matches));
+    let mut matched = false;
+    for item in doc["items"].as_array().into_iter().flatten() {
+        let link = &item["related_contract"];
+        if matches(link) || (link.is_null() && single_agreement) {
+            if item["outcome"] != "approved" {
+                return false;
+            }
+            matched = true;
+        }
+    }
+    matched
+        && doc["decision_makers"]
+            .as_array()
+            .is_some_and(|people| !people.is_empty())
+}
+
 // Handoff requires a usable local record by the cutoff. Dating an item
 // establishes availability only, never acceptance of the deliverable.
-fn dated_support(register: &Register<'_>, key: &str, through: &str) -> bool {
+fn dated_support(register: &Register<'_>, key: &str, agreement: &str, through: &str) -> bool {
     for (slug, stamp) in [
         ("invoice-issued", "issued_at"),
         ("invoice-received", "received_at"),
@@ -35,13 +62,14 @@ fn dated_support(register: &Register<'_>, key: &str, through: &str) -> bool {
         };
         let usable = match slug {
             "bdr" => doc["status"] == "accepted",
+            "resolution" => approved_for(register, doc, agreement),
             "regulatory-filing" => matches!(
                 doc["status"].as_str(),
                 Some("submitted" | "acknowledged" | "approved" | "late")
             ),
             "audit-evidence" => doc["review_status"] != "rejected",
             "invoice-issued" | "invoice-received" => doc["status"] != "draft",
-            _ => true,
+            _ => false,
         };
         return usable
             && doc[stamp].as_str().is_some_and(|d| {
@@ -103,6 +131,11 @@ pub(super) fn outstanding(
                 continue;
             }
             let reason = match field(invoice, "status")? {
+                _ if invoice["total_gross"].as_f64().is_some_and(|n| n < 0.0)
+                    && invoice["total_net"].as_f64().is_some_and(|n| n < 0.0) =>
+                {
+                    "Credit with a negative invoice total needs separate review"
+                }
                 "issued" | "partially_paid" | "overdue" => "Open invoice in the checkout",
                 "paid" if register.dated_payment(invoice, through) => continue,
                 "paid" => "Full payment timing unconfirmed at cutoff",
@@ -131,7 +164,7 @@ pub(super) fn outstanding(
                 .flatten()
                 .any(|key| {
                     key.as_str()
-                        .is_some_and(|id| dated_support(register, id, through))
+                        .is_some_and(|id| dated_support(register, id, agreement, through))
                 })
             {
                 continue;

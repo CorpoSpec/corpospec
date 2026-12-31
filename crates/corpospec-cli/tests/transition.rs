@@ -306,3 +306,142 @@ fn an_unavailable_or_draft_document_cannot_clear_a_handoff() {
         );
     }
 }
+
+// Remove unrelated review items to expose an erroneous green terminal check.
+fn closed_studio() -> TempDir {
+    let dir = studio();
+    let root = dir.path();
+    edit(
+        root.join("financials/subledger/invoices-issued/mill-design.yaml"),
+        |v| v["status"] = json!("draft"),
+    );
+    edit(
+        root.join("legal/agreements/obligations/tender-set.yaml"),
+        |v| {
+            v["closed_on"] = json!("2026-03-26");
+            v["status"] = json!("satisfied");
+            v["evidence"] = json!(["governance/decisions/0001-fixed-fee"]);
+        },
+    );
+    for name in ["mill-house", "sightline"] {
+        edit(root.join(format!("legal/contracts/{name}.yaml")), |v| {
+            v["status"] = json!("expired");
+            v["expiration_date"] = json!("2026-03-30");
+        });
+    }
+    dir
+}
+
+#[test]
+fn terminal_review_needs_approved_resolution_evidence_for_the_obligation_agreement() {
+    let dir = closed_studio();
+    let root = dir.path();
+    let resolution = "governance/resolutions/001-tender";
+    let alias = "legal/contracts/mill-alias";
+    let contract = "legal/contracts/mill-house";
+    let other = "legal/contracts/sightline";
+    let duty = "legal/agreements/obligations/tender-set";
+    edit(root.join(format!("{contract}.yaml")), |v| {
+        v["id"] = json!(alias)
+    });
+    edit(root.join(format!("{duty}.yaml")), |v| {
+        v["evidence"] = json!([resolution])
+    });
+    fs::create_dir_all(root.join("governance/resolutions")).unwrap();
+    let item = |n, outcome: &str, related: Option<&str>| json!({"number":n, "subject":"Tender set", "outcome":outcome,"related_contract":related});
+    let approved = item(1, "approved", Some(alias));
+    let rejected = item(2, "rejected", Some(contract));
+    let other_approval = item(1, "approved", Some(other));
+    let general = item(1, "approved", None);
+    for (items, links, pass) in [
+        (json!([approved]), json!([]), true),
+        (json!([rejected]), json!([]), false),
+        (json!([item(1, "deferred", Some(alias))]), json!([]), false),
+        (json!([item(1, "withdrawn", Some(alias))]), json!([]), false),
+        (json!([]), json!([contract]), false),
+        (json!([approved, rejected]), json!([]), false),
+        (json!([other_approval, rejected]), json!([contract]), false),
+        (json!([other_approval]), json!([contract]), false),
+        (json!([general]), json!([]), false),
+        (json!([general]), json!([contract, other]), false),
+        (json!([general]), json!([contract]), true),
+        (
+            json!([approved, item(2, "rejected", Some(other))]),
+            json!([]),
+            true,
+        ),
+    ] {
+        let value = json!({
+            "id":resolution, "entity":"entity/studio", "date":"2026-03-26",
+            "procedure":"meeting", "decision_makers":["people/team/ellen"],
+            "related_contracts":links, "items":items
+        });
+        fs::write(root.join(format!("{resolution}.yaml")), value.to_string()).unwrap();
+        let result = checked(&mut command(root, "2026-03-31"), pass);
+        assert_eq!(result["work"].as_array().unwrap().len(), usize::from(!pass));
+        if !pass {
+            assert_eq!(result["work"][0]["id"], duty);
+        }
+    }
+    let path = root.join(format!("{resolution}.yaml"));
+    edit(path.clone(), |v| v["decision_makers"] = json!([]));
+    assert_eq!(
+        checked(&mut command(root, "2026-03-31"), false)["work"][0]["id"],
+        duty
+    );
+    edit(path, |v| {
+        v["decision_makers"] = json!(["people/team/ellen"]);
+        v["date"] = json!("2026-04-01");
+    });
+    assert_eq!(
+        checked(&mut command(root, "2026-03-31"), false)["work"][0]["id"],
+        duty
+    );
+    let known_at_close = checked(
+        command(root, "2026-04-01").args(["--known-on", "2026-03-31"]),
+        false,
+    );
+    assert_eq!(known_at_close["work"][0]["id"], duty);
+    checked(&mut command(root, "2026-04-01"), true);
+}
+
+#[test]
+fn terminal_review_leaves_signed_refunds_on_both_sides_in_the_queue() {
+    let dir = closed_studio();
+    let root = dir.path();
+    let run = || command(root, "2026-03-31");
+    let baseline = checked(&mut run(), true);
+    assert_eq!(baseline["entities"][0]["status"], "dissolved");
+    assert_eq!(baseline["work"], json!([]));
+    for (side, name) in [("issued", "mill-survey"), ("received", "sightline")] {
+        let id = format!("financials/subledger/invoices-{side}/{name}");
+        let invoice = root.join(format!("{id}.yaml"));
+        let bank = root.join(format!(
+            "financials/subledger/bank-transactions/{name}.yaml"
+        ));
+        let normal_invoice = fs::read(&invoice).unwrap();
+        let normal_bank = fs::read(&bank).unwrap();
+        edit(invoice.clone(), |v| {
+            for pointer in [
+                "/lines/0/unit_price",
+                "/lines/0/total_net",
+                "/total_net",
+                "/total_gross",
+                "/payments/0/amount",
+            ] {
+                let n = v.pointer_mut(pointer).unwrap();
+                *n = json!(-n.as_i64().unwrap());
+            }
+        });
+        edit(bank.clone(), |v| {
+            v["amount"] = json!(-v["amount"].as_i64().unwrap())
+        });
+        let result = checked(&mut run(), false);
+        let work = result["work"].as_array().unwrap();
+        assert_eq!(work.len(), 1);
+        assert_eq!(work[0]["id"], id);
+        assert!(work[0]["reason"].as_str().unwrap().contains("Credit"));
+        fs::write(invoice, normal_invoice).unwrap();
+        fs::write(bank, normal_bank).unwrap();
+    }
+}

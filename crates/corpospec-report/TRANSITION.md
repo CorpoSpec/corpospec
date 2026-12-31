@@ -80,6 +80,12 @@ historical availability cannot be reconstructed.
   Draft invoices, unaccepted decisions and rejected evidence do not qualify.
   Availability of a source alone cannot establish substantive performance.
   Review future commitments separately.
+- A resolution needs a named decision maker and at least one approved agenda
+  item for the obligation's contract. The item can name that agreement by
+  ID or local path. An item without a contract link counts only when the
+  resolution's `related_contracts` identifies that agreement alone. A rejected,
+  deferred or withdrawn item for the same agreement leaves the resolution
+  inconclusive. An approval for another contract cannot clear this one.
 - Active or disputed contracts may be linked through such an obligation or
   the explicit counterparty. Contracts have no owner field. Unassigned
   candidates appear once, even in a filtered review. Check renewals past a
@@ -89,14 +95,17 @@ historical availability cannot be reconstructed.
 - The list includes issued and received invoices marked open and unsettled
   timing questions. A paid flag alone cannot establish when payment
   occurred. The current record needs distinct, reciprocal, reconciled
-  same-currency bank applications covering gross value exactly, with both
-  booking and value dates through the cutoff. FX, credits, write-offs and
-  incomplete evidence remain for review.
+  same-currency bank applications covering positive gross value exactly,
+  with both booking and value dates through the cutoff. Each application
+  must be positive for both receivables and payables. A supplier payment can
+  have a negative bank movement. A signed credit and its refund stay in
+  review even when the invoice is marked paid. FX, credit notes, write-offs
+  and incomplete evidence also remain for review.
 
 Keep all output private. It includes IDs and dates. Review employment,
 assets, tax, licenses, data retention and other responsibilities separately.
-An empty queue cannot establish discharge, legal authority, completeness of
-the record set or execution of a transfer.
+An empty queue cannot establish discharge, legal authority, counterparty
+acceptance, completeness of the record set or execution of a transfer.
 
 The Rust API exposes `entity_lifecycle::replay` for one entity’s canonical
 IDs. `latest` evaluates all supplied events including scheduled ones.

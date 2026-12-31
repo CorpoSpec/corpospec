@@ -172,7 +172,7 @@ impl Report {
             entities,
             work,
             passed,
-            basis: "Lifecycle events use both cutoffs. Work uses current checkout records dated through the earlier cutoff. Contract and invoice statuses have no recording dates. Review future commitments, ownership and settlement separately.",
+            basis: "Lifecycle events use both cutoffs. Work uses current checkout records dated through the earlier cutoff. Contract and invoice statuses have no recording dates. Review future commitments, ownership and settlement separately. This review cannot confirm authority, counterparty acceptance or a transfer.",
         })
     }
 
