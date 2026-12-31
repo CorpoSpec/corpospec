@@ -22,7 +22,7 @@ the outcome. A group may need the same controls separately for each entity.
 
 1. **Can the format represent this fact?** `corpospec report coverage .`
    compares checked-in schema fields to the Rust model. The schema probe
-   exercises all 4,811 field paths, including alternatives, with synthetic values.
+   exercises all 4,822 field paths, including alternatives, with synthetic values.
 2. **Does this company record the fact?** `report fields` counts populated
    fields. `report pillars` shows declarations, records, local extensions,
    unassessed work and the company's requirements. An empty local extension
@@ -32,7 +32,7 @@ the outcome. A group may need the same controls separately for each entity.
    to check time-dependent findings, dependencies, outcomes and reconciliations.
    Check source completeness and use independent evidence for real-world claims.
 4. **What can this review safely show?** The [private field register](crates/corpospec-report/REGISTER.md)
-   separates 1,064 summary rules, 2,709 presence-only paths and 1,038 withheld
+   separates 1,064 summary rules, 2,709 presence-only paths and 1,049 withheld
    paths. The original source is unchanged. Record totals can still reveal
    sensitive activity. Each operational report has its own scope.
 
@@ -46,13 +46,13 @@ boundary for further work. Companies choose applicable records individually.
 | Pillar | Types before → now | Used types · fields | What can now be checked | What still requires separate work |
 | --- | ---: | ---: | --- | --- |
 | Entity | 18 → 18 | 18 · 376/619 | Issuer, person or institution, dated share register, posted acquisitions and reserved units | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
-| People | 22 → 24 | 24 · 363/485 | Funded appointments, onboarding deadlines, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
+| People | 22 → 25 | 25 · 374/496 | Funded appointments, onboarding, training on the day of service, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
 | Governance | 10 → 10 | 10 · 149/161 | Operating scope, delegation, spending authority and decision succession | Identity of actual signers, collective consent and informal authority |
 | Financials | 29 → 29 | 29 · 492/708 | Monthly revenue by stream, journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
 | Legal | 22 → 22 | 22 · 402/484 | Obligations, action prerequisites, entity assignments, filings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
 | Product | 12 → 12 | 12 · 140/201 | Per-product lifecycle, revisions, trade identifiers, dependencies and material consumption | Substitutions, coproducts, licensing and return policies |
 | Market | 14 → 15 | 15 · 398/609 | Dated market segments, competitor comparisons, recurring access, usage, billing and fulfilment | Complex promotions, partial invoices, refunds and channel attribution |
-| Operations | 18 → 20 | 20 · 433/477 | Replayed work, lots, rework, shipments, return holds, bin counts, service schedules, cancellations and attendance | Independent inspection, costing, variable enrolment and staffing qualifications |
+| Operations | 18 → 20 | 20 · 433/477 | Replayed work, lots, rework, shipments, return holds, bin counts, service schedules, cancellations and attendance | Independent inspection, costing, variable enrolment and independent confirmation of staff qualifications |
 | Metrics | 5 → 5 | 5 · 72/79 | Scoped observations, evidence dates, production rates, cohort retention and missing readings | Arbitrary formulas, sampling bias, completeness of source populations |
 | Integrations | 4 → 5 | 5 · 104/158 | Server and tool agreement, source and destination bindings, run keys, row counts and provenance | Credentials, connectors, delivery guarantees and detection of upstream omissions |
 | Brand | 11 → 11 | 11 · 266/287 | Palette, typography, logo, icons, voice and asset permission by territory, medium and time | Actual creative content, implied permissions and continuing display rights |
@@ -61,8 +61,8 @@ boundary for further work. Companies choose applicable records individually.
 | Privacy | 8 → 8 | 8 · 140/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
 | Sustainability | 4 → 4 | 4 · 72/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The eight companies together use **197 of 197 types** and 3,657 of 4,811
-field paths across 985 registered documents. The manifest contributes one type
+The eight companies together use **198 of 198 types** and 3,668 of 4,822
+field paths across 991 registered documents. The manifest contributes one type
 and 6 of 12 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
@@ -84,13 +84,13 @@ It records 36 on the rack. A separate yield observation points to the production
 run. These two observations serve different purposes. A linked movement helps
 explain the count, but cannot independently confirm a physical inspection.
 
-Across the eight companies, 2,958 fields connect 2,664 ordered pairs of files.
+Across the eight companies, 2,970 fields connect 2,676 ordered pairs of files.
 The report groups repeated references to one file and preserves each field
-and array index. Three fields lead to company-specific files and 90 identify
-artifacts. The examples demonstrate 574 of 812 declared pairs of record types.
+and array index. Three fields lead to company-specific files and 96 identify
+artifacts. The examples demonstrate 576 of 814 declared pairs of record types.
 A pair can be possible in the format without applying to these companies.
 
-All **197 types** appear in at least one typed connection. All 985 registered
+All **198 types** appear in at least one typed connection. All 991 registered
 documents have a typed incoming or outgoing link. Use
 `corpospec report links . --corpospec-dir examples/acme --require-connected`
 to apply the stronger test to one company. It verifies that every record
@@ -112,6 +112,12 @@ recognition schedule. Their March evidence is on file on April 1.
 The April decisions reduce the closing commitment from EUR 3,000 to
 EUR 1,000. Cash and recognized revenue have separate evidence.
 
+- [Training coverage](crates/corpospec-report/TRAINING.md) connects a role,
+  an employer, the applicable module, a completion and the day of service.
+  Run `report training` on Swim as of September 12 and again on September 13.
+  Two renewals fall due. All twelve spring sessions remain covered.
+  A certificate reference alone cannot authenticate a receipt or establish
+  who attended a class.
 - Each manifest names the local scope review with `operating_model`.
   [ACME](examples/acme/governance/model.yaml) separates its own employment
   and financial records from those of the subsidiary. The
@@ -276,7 +282,7 @@ Existing decision revision dates can be retained in `last_updated`.
 
 Rebuild generated clients, then validate, run the pillar review and compare
 the new inventory with the prior one. Add a model incrementally. The v0.19.0 examples included all 15 scope decisions per company
-and 170 requirements in total. The current examples have 188 requirements. `scripts/check_companies.py` checks each profile with both report
+and 170 requirements in total. The current examples have 207 requirements. `scripts/check_companies.py` checks each profile with both report
 interfaces. Run `scripts/check.sh` for the full workspace checks.
 
 ## Reproduce the March close

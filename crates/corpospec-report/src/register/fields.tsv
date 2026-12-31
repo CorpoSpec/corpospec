@@ -936,6 +936,7 @@ trade-order	choices	side	buy,sell
 trade-order	choices	status	cancelled,fulfilled,open
 trade-order	days	due_on ordered_on
 trade-order	presence	entity id invoice lines.line lines.net.currency lines.net.minor lines.net.scale lines.offer lines.quantity.scale lines.quantity.unit lines.quantity.units net.currency net.minor net.scale party
+training-completion	withhold	assigned_on certificate_ref completed_on due_date expires_on id module person pii_class score_pct status
 training-module	choices	category	anti_bribery,anti_discrimination,anti_money_laundering,data_protection,information_security,leadership,onboarding,other,safety_and_health,skill_development,supply_chain_due_diligence
 training-module	choices	delivery_mode	elearning,hybrid,live_onsite,live_remote,reading
 training-module	days	effective_from effective_to

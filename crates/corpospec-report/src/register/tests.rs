@@ -60,6 +60,26 @@ fn the_register_does_not_promote_a_shared_field_or_disclose_the_presence_of_a_se
 }
 
 #[test]
+fn training_outcomes_and_individual_presence_stay_out_of_the_field_register() {
+    let snapshot = Snapshot::load(&examples().join("fieldwork")).unwrap();
+    let report = Report::project(&snapshot, None, Some("training-completion"), false).unwrap();
+    assert_eq!(report.entries.len(), 1);
+    let entry = &report.entries[0];
+    assert_eq!(entry.records, 2);
+    assert_eq!(entry.withheld, 11);
+    assert!(
+        entry
+            .fields
+            .iter()
+            .all(|f| f.records.is_none() && f.summary.is_none())
+    );
+    let data = serde_json::to_string(&report).unwrap();
+    for marker in ["people/team/", "evidence/", "plot-leaders", "2026-02-24"] {
+        assert!(!data.contains(marker));
+    }
+}
+
+#[test]
 fn absence_never_counts_as_an_observation_and_selection_is_respected() {
     let snapshot = Snapshot::load(&examples().join("fieldwork")).unwrap();
     let report = Report::project(&snapshot, None, Some("whistleblower-report"), false).unwrap();

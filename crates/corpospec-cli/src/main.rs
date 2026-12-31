@@ -270,6 +270,8 @@ enum ReportCommand {
     Sessions(corpospec_report::sessions::Options),
     /// Replay recurring terms, service activity and billing through a date (private)
     Subscriptions(corpospec_report::subscriptions::Options),
+    /// Check mandatory training for current staff and delivered sessions (private)
+    Training(corpospec_report::training::Options),
     /// Review funded appointments, due tasks and workforce readiness (private)
     Workforce(corpospec_report::workforce::Options),
     /// Review dated meeting actions, attendance, minutes and vote counts (private)
@@ -422,6 +424,7 @@ fn main() -> ExitCode {
             ReportCommand::Retention(options) => cmd::report::retention(&options, format),
             ReportCommand::Sessions(options) => cmd::report::sessions(&options, format),
             ReportCommand::Subscriptions(options) => cmd::report::subscriptions(&options, format),
+            ReportCommand::Training(options) => cmd::report::training(&options, format),
             ReportCommand::Workforce(options) => cmd::report::workforce(&options, format),
             ReportCommand::Meetings(options) => cmd::report::meetings(&options, format),
             ReportCommand::Readiness(options) => cmd::report::readiness(&options, format),

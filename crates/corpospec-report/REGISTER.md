@@ -54,8 +54,8 @@ disclosure rules and can include identifiable records.
 
 ## Interpret the decisions
 
-The [decision table](src/register/fields.tsv) covers all 4,811 canonical
-paths across 197 record types in this development version.
+The [decision table](src/register/fields.tsv) covers all 4,822 canonical
+paths across 198 record types in this development version.
 
 | Rule | Paths | Output |
 | --- | ---: | --- |
@@ -64,7 +64,7 @@ paths across 197 record types in this development version.
 | Days | 385 | Earliest and latest supplied local calendar days |
 | Range | 130 | Minimum and maximum of selected nonmonetary measures |
 | Presence | 2,709 | Documents containing data, without the data itself |
-| Withhold | 1,038 | No individual count or value |
+| Withhold | 1,049 | No individual count or value |
 
 A status distribution counts declarations, including historical rows in
 lists. The two endpoints of a range can come from different documents.

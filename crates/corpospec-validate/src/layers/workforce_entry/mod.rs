@@ -15,9 +15,9 @@ pub use review::{
 #[cfg(test)]
 mod tests;
 
-type Check<T> = Result<T, &'static str>;
+pub(super) type Check<T> = Result<T, &'static str>;
 
-fn need(ok: bool, message: &'static str) -> Check<()> {
+pub(super) fn need(ok: bool, message: &'static str) -> Check<()> {
     ok.then_some(()).ok_or(message)
 }
 
@@ -43,11 +43,11 @@ fn date(raw: &str) -> Check<NaiveDate> {
         .ok_or("use a calendar date in YYYY-MM-DD format")
 }
 
-fn day(v: &Value, key: &str) -> Check<NaiveDate> {
+pub(super) fn day(v: &Value, key: &str) -> Check<NaiveDate> {
     date(text(v, key)?)
 }
 
-fn through(v: &Value, key: &str) -> Check<NaiveDate> {
+pub(super) fn through(v: &Value, key: &str) -> Check<NaiveDate> {
     if v[key].is_null() {
         Ok(NaiveDate::MAX)
     } else {
@@ -67,7 +67,7 @@ fn evidence(s: &str) -> bool {
             .all(|segment| !matches!(segment, "" | "." | ".."))
 }
 
-fn id(v: &Value) -> Check<&str> {
+pub(super) fn id(v: &Value) -> Check<&str> {
     let key = label(v, "id")?;
     need(
         !key.contains(':') && validate_path_ref_shape(key).is_ok(),
@@ -76,7 +76,7 @@ fn id(v: &Value) -> Check<&str> {
     Ok(key)
 }
 
-struct Directory<'a> {
+pub(super) struct Directory<'a> {
     keys: HashMap<&'a str, Option<Record<'a>>>,
     ends: HashMap<&'a str, NaiveDate>,
     pay_statements: HashSet<&'a str>,
@@ -85,7 +85,7 @@ struct Directory<'a> {
 }
 
 impl<'a> Directory<'a> {
-    fn new(records: &[Record<'a>]) -> Check<Self> {
+    pub(super) fn new(records: &[Record<'a>]) -> Check<Self> {
         let mut data = Self {
             keys: HashMap::new(),
             ends: HashMap::new(),
@@ -145,7 +145,11 @@ impl<'a> Directory<'a> {
             && !self.signed_documents.contains(key)
     }
 
-    fn get(&self, key: &str, slug: &str) -> Check<&'a Value> {
+    pub(super) fn task_receipt(&self, proof: &str) -> bool {
+        self.separate_receipt(proof) && !self.funding.contains(proof)
+    }
+
+    pub(super) fn get(&self, key: &str, slug: &str) -> Check<&'a Value> {
         self.keys
             .get(key)
             .copied()
@@ -161,20 +165,18 @@ impl<'a> Directory<'a> {
                     .is_some_and(|other| std::ptr::eq(other.value, r.value))
             })
             .map(|r| r.value)
-            .ok_or(
-                "resolve each appointment reference to a unique local record of its declared type",
-            )
+            .ok_or("resolve each workforce reference to a unique local record of its declared type")
     }
 
     fn link(&self, v: &Value, key: &str, slug: &str) -> Check<&'a Value> {
         self.get(text(v, key)?, slug)
     }
 
-    fn ref_id(&self, v: &Value, key: &str, slug: &str) -> Check<&'a str> {
+    pub(super) fn ref_id(&self, v: &Value, key: &str, slug: &str) -> Check<&'a str> {
         id(self.link(v, key, slug)?)
     }
 
-    fn entity(&self, v: &Value) -> Check<&'a str> {
+    pub(super) fn entity(&self, v: &Value) -> Check<&'a str> {
         self.ref_id(v, "entity", "entity")
     }
 
@@ -186,7 +188,7 @@ impl<'a> Directory<'a> {
         Ok(last)
     }
 
-    fn last_day(&self, contract: &Value) -> Check<NaiveDate> {
+    pub(super) fn last_day(&self, contract: &Value) -> Check<NaiveDate> {
         let mut last = self.stated_end(contract)?;
         if !contract["superseded_by"].is_null() {
             let next = self.link(contract, "superseded_by", "employment-contract")?;
@@ -222,6 +224,7 @@ struct Claims<'a> {
     contracts: HashSet<&'a str>,
     assignments: HashSet<&'a str>,
     completions: HashSet<&'a str>,
+    receipts: HashMap<&'a str, &'a str>,
 }
 
 impl<'a> Directory<'a> {
@@ -352,7 +355,7 @@ impl<'a> Directory<'a> {
             signed,
             last: last.min(end),
         };
-        let tasks = self.tasks(v, plan, &term, claims, budget)?;
+        let tasks = self.tasks(v, plan, &term, claims, budget, person)?;
         Ok(Appointment {
             key,
             entity,
@@ -403,6 +406,7 @@ impl<'a> Directory<'a> {
         term: &Term,
         claims: &mut Claims<'a>,
         budget: &mut usize,
+        person: &'a str,
     ) -> Check<Vec<Milestone<'a>>> {
         let templates = plan["tasks"]
             .as_array()
@@ -446,9 +450,11 @@ impl<'a> Directory<'a> {
                 if done || !row["evidence_ref"].is_null() {
                     let proof = text(row, "evidence_ref").unwrap_or_default();
                     need(
-                        self.separate_receipt(proof)
-                            && !self.funding.contains(proof)
-                            && (!done || claims.completions.insert(proof)),
+                        *claims.receipts.entry(proof).or_insert(person) == person,
+                        "use distinct onboarding receipts for different people",
+                    )?;
+                    need(
+                        self.task_receipt(proof) && (!done || claims.completions.insert(proof)),
                         "use a separate private receipt for task evidence and a distinct reference for each completion",
                     )?;
                 }

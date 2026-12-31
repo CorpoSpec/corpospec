@@ -84,6 +84,13 @@ enum CliCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Check mandatory training for current staff and delivered sessions (private)
+    Training {
+        #[command(flatten)]
+        options: corpospec_report::training::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Review dated meeting actions, attendance, minutes and vote counts (private)
     Meetings {
         #[command(flatten)]
@@ -339,6 +346,18 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Some(CliCommand::Stock { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
+        Some(CliCommand::Training { options, json }) => options.run().and_then(|report| {
             if json {
                 serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
                 println!();

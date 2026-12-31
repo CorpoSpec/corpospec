@@ -469,6 +469,16 @@ fn multiple_seats_share_approval_but_cannot_reuse_a_position_or_signed_contract(
             json!(key),
         );
     }
+    // The second worker needs their own receipts. A single signed checklist
+    // can cover several tasks for that worker with distinct line references.
+    data.reject("different people");
+    for i in 0..4 {
+        data.set(
+            "people/hiring/entries/second",
+            &format!("/tasks/{i}/evidence_ref"),
+            json!(format!("evidence/induction/checklist-two/line-{i}")),
+        );
+    }
     let result = data.on("2026-04-10", None);
     assert!(result.passed);
     assert_eq!(result.ready, 3);

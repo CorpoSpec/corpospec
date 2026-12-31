@@ -22,6 +22,7 @@ pillars:
     requirements:
       - { schema: person, minimum: 4, fields: [role] }
       - { schema: training-module, minimum: 1, fields: [description] }
+      - { schema: training-completion, minimum: 4, fields: [person, module, completed_on, certificate_ref] }
   - pillar: product
     mode: maintained
     owner: people/roles/junior-coach

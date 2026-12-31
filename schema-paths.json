@@ -913,6 +913,11 @@
       "path": "people/training/"
     },
     {
+      "slug": "training-completion",
+      "kind": "collection",
+      "path": "people/training-completions/"
+    },
+    {
       "slug": "works-council",
       "kind": "collection",
       "path": "people/works-council/"

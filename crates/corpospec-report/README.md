@@ -235,6 +235,16 @@ The [procedure review](READINESS.md) follows the published incident analysis
 to a runbook with an overdue drill. Inspect owners, deadlines and support
 records together. Add `--html procedures.html` for a private offline view.
 
+## Check training on service days
+
+```sh
+corpospec-report training . --corpospec-dir examples/swim --as-of 2026-06-01 --check --json
+```
+
+The [training review](TRAINING.md) compares recorded completions with the
+current role requirements and each delivered session day. The output
+withholds personal details. It cannot authenticate training receipts.
+
 ## Compare inventory to a counted quantity
 
 ```sh

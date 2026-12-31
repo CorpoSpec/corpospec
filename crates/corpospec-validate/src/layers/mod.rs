@@ -32,6 +32,7 @@ pub mod schema_validation;
 pub mod sessions;
 mod stewardship;
 pub mod subscriptions;
+pub mod training;
 pub mod transition;
 mod workforce;
 pub mod workforce_entry;

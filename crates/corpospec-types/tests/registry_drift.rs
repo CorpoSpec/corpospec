@@ -334,6 +334,7 @@ const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
     ("subledger", &[]),
     ("skill_framework", &[]),
     ("performance_review", &[]),
+    ("training_module", &[]),
     // multi-doc files with one root + one embedded secondary
     ("benefit_plan", &["BenefitEnrollment"]),
     ("debt", &["Covenant"]),
@@ -344,7 +345,6 @@ const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
     ),
     ("payslip", &["PayrollRun"]),
     ("share_register", &["ShareCertificate"]),
-    ("training_module", &["TrainingCompletion"]),
     ("works_council", &["WorksCouncilConsultation"]),
     ("cap_table", &["LiquidationWaterfall"]),
     // aggregator-module embedded helpers

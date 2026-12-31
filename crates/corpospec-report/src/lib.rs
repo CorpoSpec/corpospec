@@ -24,6 +24,7 @@ pub mod retention;
 pub mod sessions;
 pub mod stock;
 pub mod subscriptions;
+pub mod training;
 pub mod transition;
 pub mod trial_balance;
 pub mod workforce;

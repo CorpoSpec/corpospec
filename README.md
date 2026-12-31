@@ -146,6 +146,15 @@ corpospec report workforce . --corpospec-dir examples/acme --as-of 2026-01-26
 corpospec report workforce . --corpospec-dir examples/acme --as-of 2026-02-13 --check
 ```
 
+Swim recorded the training of four staff members before the spring term.
+[Review coverage](crates/corpospec-report/TRAINING.md) on each day an
+instructor taught, then check whether the same training is still current.
+
+```sh
+corpospec report training . --corpospec-dir examples/swim --as-of 2026-06-01 --check
+corpospec report training . --corpospec-dir examples/swim --as-of 2026-09-13
+```
+
 ## Review invoice cash
 
 Studio invoiced USD 62,400. [Compare the two invoices with bank evidence](crates/corpospec-report/COLLECTIONS.md)

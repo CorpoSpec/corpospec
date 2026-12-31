@@ -119,6 +119,9 @@ contract may need a fresh review. For Rust consumers,
 validated inventory. Reports accept up to 50,000 registered records and
 100,000 expanded plan tasks.
 
+Use [training coverage](TRAINING.md) to check dated module completions
+and renewals separately, including the days on which staff taught a class.
+
 ## Private outputs
 
 The CLI returns operational IDs, mandatory task keys, dates and counts.

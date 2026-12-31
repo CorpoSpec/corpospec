@@ -379,6 +379,33 @@ class Matrix:
                 "Unexpected cash support or open balance")
         return {"currency": book["currency"], "receipts": ar["supported"], "payments": ap["supported"]}
 
+    def training(self, scope):
+        args = [*scope, "--as-of", "2026-06-01"]
+        review = self.cli("report", "training", *args)
+        other = json.loads(self.run("corpospec-report", "training", *args, "--json"))
+        require(review == other and review["receipts_verified"] is False
+                and review["basis"] == "recorded_training_coverage"
+                and review["passed"] == (self.context in ("swim", "fieldwork")),
+                "Training coverage differs or treats recorded receipts as verified")
+        active = review["current"]
+        history = review["delivered"]
+        if self.context == "swim":
+            require(active["required"] == active["completed"] == 4
+                    and review["delivered_sessions"] == history["required"] == history["completed"] == 12
+                    and len(review["days"]) == 7 and review["days"]["2026-05-16"]["completed"] == 1,
+                    "Check the replacement class, original cancellation and all four training records")
+        elif self.context == "fieldwork":
+            require(active["required"] == active["completed"] == active["outside_scope"] == 2,
+                    "Only the two specified roles require this module")
+        elif self.context == "acme":
+            require(active["missing"] == 18 and active["unassessed"] == 5,
+                    "An active mandatory policy still needs training receipts and employer scope")
+        if self.context != "swim":
+            require(not review["days"] and not history["subjects"],
+                    "Training assignments alone cannot establish service delivery")
+        return {"required": active["required"], "completed": active["completed"],
+                "delivered": history["completed"]}
+
     def sessions(self, scope):
         args = [*scope, "--as-of", "2026-05-18"]
         report = self.cli("report", "sessions", *args)
@@ -532,6 +559,7 @@ class Matrix:
             "files": tree["files_total"], "records": fields["records"],
             "connections": self.connections(scope, fields["records"]),
             "stock_positions": self.stock(scope),
+            "training": self.training(scope),
             "delivered_sessions": self.sessions(scope),
             "distributions": self.distributions(scope),
             "invoice_cash": self.collections(scope),

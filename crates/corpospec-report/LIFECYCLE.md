@@ -21,7 +21,7 @@ corpospec schema show customer --format json
 Open the new HTML file locally. Search by schema or field, then open a record
 type to see the registered source paths and how many documents use each
 field. In catalog mode, **observed** means the area has at least one
-schema-valid document. The catalog partitions all 197 registered record types
+schema-valid document. The catalog partitions all 198 registered record types
 into 17 areas. Optional areas can stay empty. Companies choose their own
 dependencies, evidence requirements and review dates.
 
@@ -60,8 +60,8 @@ corpospec report fields examples --corpospec-dir acme --also creator-acme \
 ```
 
 The same options work with `corpospec-report fields`. Select **Unused fields**
-to find gaps in the examples. The eight companies exercise all 197 types
-and 3,657 of 4,811 field paths. Their 985 registered records exclude 38
+to find gaps in the examples. The eight companies exercise all 198 types
+and 3,668 of 4,822 field paths. Their 991 registered records exclude 38
 local files. Use at most 64 directories per inventory. Avoid overlapping
 directories and copies of the same records. The private `--sources` index
 operates on one directory at a time.

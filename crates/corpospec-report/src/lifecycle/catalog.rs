@@ -27,7 +27,7 @@ const AREAS: &[(&str, &str, &str)] = &[
     (
         "staff",
         "Recruit, equip and develop a team",
-        "org-structure person role job-requisition employment-contract work-assignment onboarding-plan workforce-entry skill skill-profile training-module career-ladder compensation-history benefit-plan leave engagement-survey pay-equity-audit payslip performance-review performance-review-cycle works-council statutory-contribution year-end-form payroll-batch leave-policy",
+        "org-structure person role job-requisition employment-contract work-assignment onboarding-plan workforce-entry skill skill-profile training-module training-completion career-ladder compensation-history benefit-plan leave engagement-survey pay-equity-audit payslip performance-review performance-review-cycle works-council statutory-contribution year-end-form payroll-batch leave-policy",
     ),
     (
         "design",
