@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Procedure readiness · CorpoSpec</title>
+<style>
+:root {--ink:#172846;--muted:#516079;--paper:#f5f7fb;--line:#d6dfe8;--accent:#2149a8;--risk:#94311b;--green:#006454;--gold:#805302}
+* {box-sizing:border-box}
+body {font:16px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--paper);margin:0}
+main {max-width:70rem;padding:1.75rem clamp(1rem,4vw,3rem) 4rem;margin:auto}
+header,.filters,.row,.jump {display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+header {justify-content:space-between;font-size:.92rem;color:var(--muted);padding-bottom:1.2rem;border-bottom:1px solid var(--line)}
+header strong {color:var(--ink);font-size:1.08rem}
+h1,h2,p {margin:0}
+h1 {letter-spacing:-.04em;font-size:clamp(2rem,4vw,3rem);line-height:1.15;margin:1.6rem 0 .75rem}
+h2 {font-size:1.15rem;letter-spacing:-.015em}
+#scope,code,.jump button {overflow-wrap:anywhere}
+#scope {font: .97rem/1.5 ui-monospace,monospace;color:var(--accent)}
+#basis,#count,.muted {color:var(--muted);font-size:.92rem}
+#basis {max-width:45rem;margin-top:.7rem}
+.totals {display:grid;grid-template-columns:repeat(4,1fr);margin:1.5rem 0 2rem;gap:.7rem}
+.total {background:white;border:1px solid var(--line);border-radius:.7rem;padding:.85rem 1rem}
+.total b {font-weight:670;font-variant-numeric:tabular-nums;font-size:2rem;display:block;line-height:1.25}
+.total span {color:var(--muted);font-size:.9rem}
+.risk {color:var(--risk)}
+.today {color:var(--gold)}
+.ok {color:var(--green)}
+button,select,input {border:1px solid #8797ac;min-height:44px;background:white;font:inherit;color:var(--ink);border-radius:.45rem;padding:.46rem .8rem}
+button,select {cursor:pointer}
+button:hover {border-color:var(--accent);background:#edf3ff}
+:focus-visible {outline:3px solid #3463dc;outline-offset:3px}
+.filters {margin:1rem 0 .7rem;align-items:flex-end}
+label {font-weight:600;display:grid;gap:.25rem;font-size:.88rem}
+label:first-child {flex:1}
+input,select {min-width:0;width:100%;font-size:1rem;font-weight:400}
+article {border:1px solid var(--line);border-radius:.85rem;margin:.9rem 0;background:white;overflow-wrap:anywhere;padding:1rem 1.15rem;scroll-margin:1rem}
+.card {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) auto;align-items:center;gap:1rem}
+.tag {display:inline-block;font-size:.79rem;letter-spacing:.01em;font-weight:650;border-radius:.32rem;padding:.2rem .55rem}
+.tag.risk {background:#fff0e8}
+.tag.today {background:#fff6dc}
+.tag.ok {background:#e2f5ee}
+code {font: .92rem/1.5 ui-monospace,monospace}
+article h3 {margin:.45rem 0 0;font-weight:600;line-height:1.3}
+.deadline {font-variant-numeric:tabular-nums;font-weight:630}
+.toggle {color:var(--accent);font-size:.9rem}
+.detail {margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
+.detail p+p {margin-top:.45rem}
+.findings {padding-left:1.25rem}
+li {margin-bottom:.55rem}
+li code {font-weight:600}
+.jump {gap:.4rem;font-size:.9rem}
+.jump button {color:var(--accent);border:0;text-decoration:underline;text-underline-offset:.2rem;font-family:ui-monospace,monospace;text-align:left;padding:.25rem}
+#empty {border:1px dashed #8493a8;border-radius:.7rem;padding:1.5rem;margin-top:.9rem}
+@media (max-width:46rem) {
+ .card {grid-template-columns:minmax(0,1fr) auto;gap:.7rem}
+ .card>div:first-child {grid-column:1/-1}
+ .totals {grid-template-columns:repeat(2,1fr)}
+ .total {padding:.72rem}
+ .filters label:first-child {flex-basis:100%}
+ .filters label:nth-child(2) {flex:1}
+ article {padding:.95rem}
+ .jump {display:block}
+ .jump button {display:block;max-width:100%}
+}
+@media print {
+ body {background:white;font-size:10pt}
+ main {padding:0}
+ .filters,.toggle,#count,#empty {display:none!important}
+ article[hidden],.detail[hidden] {display:block!important}
+ article {break-inside:avoid}
+ .jump button {min-height:0;color:var(--ink);text-decoration:none}
+ .totals {margin:1rem 0}
+ .total b {font-size:1.3rem}
+}
+</style>
+</head>
+<body>
+<main>
+<header><strong>CorpoSpec</strong><span>Private review · <time id="day"></time></span></header>
+<h1>Procedure readiness</h1>
+<div class="row"><strong class="tag" id="status"></strong><p id="scope"></p></div>
+<p id="basis"></p>
+<div class="totals" id="totals"></div>
+<h2>Records and dependencies</h2>
+<div class="filters">
+<label>Find by path or type<input id="search" type="search" placeholder="Search records"></label>
+<label>Show<select id="filter"><option value="all">All records</option><option value="risk">Needs review</option><option value="overdue">Overdue</option><option value="due_today">Due today</option><option value="owner">Check owner</option></select></label>
+<button id="expand" type="button">Expand all</button>
+</div>
+<p id="count" role="status"></p>
+<noscript>Enable local JavaScript to review this private file or use the text report.</noscript>
+<p id="empty" hidden></p>
+<div id="records"></div>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const report=JSON.parse($("data").textContent);
+const rows=report.records;
+const label=value=>value.replace(/[-_]/g," ");
+const add=(el,tag,text="",className="")=>{
+ const node=document.createElement(tag);node.textContent=text;node.className=className;el.append(node);return node;
+};
+$("day").textContent=report.as_of;
+$("scope").textContent=report.from||"Current procedures and knowledge";
+$("basis").textContent=report.basis;
+$("status").textContent=report.passed?"Checks met":"Review required";
+$("status").classList.add(report.passed?"ok":"risk");
+const counts=[
+ [rows.length,"Records",""],
+ [rows.filter(r=>r.findings.length).length,"Need review","risk"],
+ [rows.filter(r=>r.timing==="overdue").length,"Overdue","risk"],
+ [rows.filter(r=>r.timing==="due_today").length,"Due today","today"]
+];
+for(const [n,title,tone] of counts){
+ const item=add($("totals"),"div","","total");add(item,"b",n,n?tone:"");add(item,"span",title);
+}
+const paths=new Map(rows.map(r=>[r.path,[]]));
+for(const link of report.links){
+ paths.get(link.source).push({text:"Refers to",key:link.field,path:link.target});
+ paths.get(link.target).push({text:"Cited by",key:link.field,path:link.source});
+}
+const cards=new Map();
+const filter=$("filter"), search=$("search");
+function go(path){
+ filter.value="all";search.value="";apply();
+ const card=cards.get(path);card.open(true);card.toggle.focus({preventScroll:true});card.el.scrollIntoView();
+}
+function score(r){return r.findings.length?0:r.timing==="due_today"?1:2;}
+for(const r of rows.slice().sort((a,b)=>score(a)-score(b))){
+ const el=add($("records"),"article");
+ const main=add(el,"div","","card"),info=add(main,"div"),line=add(info,"div","","row");
+ const needsReview=r.findings.length>0;
+ add(line,"span",needsReview?"Review":"No local finding","tag "+(needsReview?"risk":"ok"));
+ add(line,"span",label(r.schema)+" · "+label(r.status),"muted");
+ add(add(info,"h3"),"code",r.path);
+ const deadline=add(main,"div");
+ if(r.due){
+  const tone=r.timing==="overdue"?"risk":r.timing==="due_today"?"today":"";
+  const when=r.timing==="current"?"due":label(r.timing);
+  add(deadline,"p",(r.schema==="runbook"?"Drill ":"Review ")+when,"muted");
+  add(deadline,"p",r.due,"deadline "+tone);
+ }else add(deadline,"p","No review schedule","muted");
+ const toggle=add(main,"button","","toggle"),detail=add(el,"div","","detail");
+ detail.id="detail-"+cards.size;
+ toggle.setAttribute("aria-controls",detail.id);
+ const open=yes=>{
+  toggle.setAttribute("aria-expanded",String(yes));detail.hidden=!yes;
+  toggle.textContent=yes?"Hide details":"Show details";
+  toggle.setAttribute("aria-label",toggle.textContent+" for "+r.path);
+ };
+ toggle.onclick=()=>open(detail.hidden);
+ open(needsReview);
+ if(needsReview){
+  const list=add(detail,"ul","","findings");
+  for(const finding of r.findings){
+   const li=add(list,"li");add(li,"code",finding.field,"risk");li.append(" · "+finding.message);
+  }
+ }
+ const owners={covered:"Recorded in service",unconfirmed:"Unconfirmed",later_start:"Current coverage starts after this evidence. Confirm handover."};
+ add(detail,"p","Owner · "+owners[r.owner]);
+ if(r.reviewed)add(detail,"p","Last reviewed · "+r.reviewed);
+ if(r.drilled)add(detail,"p","Last drill · "+r.drilled);
+ for(const [name,event] of [["Latest plan test",r.test],["Latest execution",r.execution]]){
+  if(event)add(detail,"p",name+" · "+event.date+" · "+label(event.outcome));
+ }
+ for(const ref of paths.get(r.path)){
+  const line=add(detail,"div","","jump");add(line,"span",ref.text);add(line,"code",ref.key);
+  const target=add(line,"button",ref.path);target.onclick=()=>go(ref.path);
+ }
+ cards.set(r.path,{el,toggle,open,row:r,text:(r.path+" "+r.schema+" "+label(r.schema)).toLowerCase()});
+}
+function apply(){
+ const query=search.value.toLowerCase().trim(),value=filter.value;let visible=0;
+ for(const card of cards.values()){
+  const r=card.row;
+  const show=value==="all"||value===r.timing||value==="risk"&&r.findings.length||value==="owner"&&r.owner!=="covered";
+  card.el.hidden=!(show&&card.text.includes(query));
+  if(!card.el.hidden)visible++;
+ }
+ $("count").textContent=visible+" of "+rows.length+" records · "+report.links.length+" recorded links in scope";
+ $("empty").hidden=visible!==0;
+ $("empty").textContent=rows.length?"No matching records. Clear the filters to see all records.":"No current procedures or knowledge artefacts in scope.";
+}
+search.oninput=apply;filter.onchange=apply;apply();
+$("expand").onclick=()=>{
+ const yes=$("expand").textContent==="Expand all";
+ for(const c of cards.values())c.open(yes);
+ $("expand").textContent=yes?"Collapse all":"Expand all";
+};
+</script>
+</body>
+</html>

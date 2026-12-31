@@ -215,6 +215,16 @@ The [workforce review](WORKFORCE.md) checks dated task completion against
 the plan in force for each appointment. The data-room appendix groups starts
 and completed mandatory tasks by employer.
 
+## Review procedures and recovery evidence
+
+```sh
+corpospec-report readiness . --corpospec-dir examples/acme --as-of 2026-07-15 --from knowledge/artefacts/run-creation-review
+```
+
+The [procedure review](READINESS.md) follows the published incident analysis
+to a runbook with an overdue drill. Inspect owners, deadlines and support
+records together. Add `--html procedures.html` for a private offline view.
+
 ## Compare inventory to a counted quantity
 
 ```sh

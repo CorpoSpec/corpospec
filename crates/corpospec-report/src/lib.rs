@@ -17,6 +17,7 @@ pub mod loader;
 pub mod measures;
 pub mod pillars;
 mod private_html;
+pub mod readiness;
 pub mod register;
 pub mod retention;
 pub mod sessions;

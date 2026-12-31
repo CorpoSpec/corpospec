@@ -273,6 +273,21 @@ pub fn measures(options: &corpospec_report::measures::Options, format: OutputFor
     Ok(())
 }
 
+pub fn readiness(
+    options: &corpospec_report::readiness::Options,
+    format: OutputFormat,
+) -> Result<()> {
+    let report = options.run()?;
+    match format {
+        OutputFormat::Text => crate::output::text(|out| out.write_all(report.text().as_bytes()))?,
+        _ => crate::output::render(&report, format)?,
+    }
+    if options.check {
+        report.enforce()?;
+    }
+    Ok(())
+}
+
 pub fn workforce(
     options: &corpospec_report::workforce::Options,
     format: OutputFormat,

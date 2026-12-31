@@ -272,6 +272,8 @@ enum ReportCommand {
     Subscriptions(corpospec_report::subscriptions::Options),
     /// Review funded appointments, due tasks and workforce readiness (private)
     Workforce(corpospec_report::workforce::Options),
+    /// Review dated procedures, owners and supporting drills (private)
+    Readiness(corpospec_report::readiness::Options),
     /// Compare all pillars with governance/model.yaml and the declared manifest
     Pillars {
         #[arg(default_value = ".")]
@@ -419,6 +421,7 @@ fn main() -> ExitCode {
             ReportCommand::Sessions(options) => cmd::report::sessions(&options, format),
             ReportCommand::Subscriptions(options) => cmd::report::subscriptions(&options, format),
             ReportCommand::Workforce(options) => cmd::report::workforce(&options, format),
+            ReportCommand::Readiness(options) => cmd::report::readiness(&options, format),
             ReportCommand::Pillars {
                 root,
                 corpospec_dir,
