@@ -167,15 +167,8 @@ impl<'a> Ledger<'a> {
             self.link(invoice, "customer", "customer")? == customer,
             "booking customer disagrees with invoice",
         )?;
-        // A signed credit can have ordinary issued status. Check only the sign
-        // here: free places are valid and no payment evidence is implied.
-        let nonnegative = |v: &Value| v.as_f64().is_some_and(|n| n >= 0.0);
         require(
-            matches!(
-                invoice["status"].as_str(),
-                Some("issued" | "partially_paid" | "paid" | "overdue" | "written_off")
-            ) && nonnegative(&invoice["total_net"])
-                && nonnegative(&invoice["total_gross"])
+            super::super::commerce::issued_non_credit(invoice)
                 && day(field(invoice, "issued_at")?)? <= day(&series.booked_on.0)?,
             "booking needs an issued non-credit invoice by the booking date",
         )?;
@@ -184,6 +177,7 @@ impl<'a> Ledger<'a> {
             self.lines.insert((key, booking.line)),
             "an invoice line cannot fund multiple bookings",
         )?;
+        let nonnegative = |v: &Value| v.as_f64().is_some_and(|n| n >= 0.0);
         let position = booking
             .line
             .checked_sub(1)

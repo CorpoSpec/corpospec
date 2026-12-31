@@ -127,7 +127,7 @@ fn decimal(n: i128) -> String {
 }
 
 /// Perform the same file, schema, identity and posting checks before
-/// reconstructing stock or including stock in a measurement plan.
+/// reconstructing balances, service history or other operating measures.
 pub(crate) fn checked_snapshot(root: &std::path::Path, corpospec_dir: &str) -> Result<Snapshot> {
     let snapshot = Snapshot::load_guarded(&root.join(corpospec_dir), |path| {
         let lower = path.to_ascii_lowercase();
@@ -135,6 +135,7 @@ pub(crate) fn checked_snapshot(root: &std::path::Path, corpospec_dir: &str) -> R
             ("operations/stock-movements/", "stock-movement"),
             ("operations/executions/", "execution"),
             ("operations/locations/", "location"),
+            ("commercial/subscriptions/", "subscription"),
             ("product/revisions/", "item-revision"),
         ] {
             if lower.starts_with(prefix) {
@@ -143,7 +144,7 @@ pub(crate) fn checked_snapshot(root: &std::path::Path, corpospec_dir: &str) -> R
                         && path.starts_with(prefix)
                         && corpospec_types::root_for_path(path)
                             .is_some_and(|root| root.slug == slug),
-                    "Use registered .yaml files in {prefix} before reconciling stock."
+                    "Use registered .yaml files in {prefix} before generating this report."
                 );
             }
         }
@@ -151,19 +152,19 @@ pub(crate) fn checked_snapshot(root: &std::path::Path, corpospec_dir: &str) -> R
     })?;
     ensure!(
         snapshot.inventory().invalid == 0,
-        "Invalid records. Run corpospec validate before measuring outcomes."
+        "Invalid records. Run corpospec validate before generating this report."
     );
     let validation = run_structured_with_dir(root, None, corpospec_dir, InsightFilter::All)?;
     ensure!(
         validation.total_errors == 0,
-        "Company validation failed. Run corpospec validate before measuring outcomes."
+        "Company validation failed. Run corpospec validate before generating this report."
     );
     // Check collisions with local files too. Neither an untyped ID nor a
     // filename alias may shadow an item, owner or bin used by this report.
     let links = crate::links::Report::all(&snapshot)?;
     ensure!(
         !links.has_blocking_references(),
-        "Fix broken references with corpospec report links before measuring outcomes."
+        "Fix broken references with corpospec report links before generating this report."
     );
     drop(links);
     Ok(snapshot)

@@ -278,6 +278,15 @@ fn recognised_non_roots_are_unique() {
 /// Empty entry (`&[]`) means: this file's doc structs are all known
 /// roots; gate accepts whatever is registered for that file.
 const EMBEDDED_DOC_TYPES: &[(&str, &[&str])] = &[
+    // A subscription owns its dated terms, decisions and interval claims.
+    (
+        "subscription",
+        &[
+            "SubscriptionTerms",
+            "SubscriptionEvent",
+            "SubscriptionPeriod",
+        ],
+    ),
     // Nested quantities and scope requirements have no independent record identity.
     (
         "foundation",

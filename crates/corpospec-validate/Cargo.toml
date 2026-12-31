@@ -19,7 +19,7 @@ ts = ["ts-rs"]
 [dependencies]
 corpospec-types = { workspace = true, features = ["schema"] }
 serde.workspace = true
-chrono.workspace = true
+chrono = { workspace = true, features = ["serde"] }
 serde_json.workspace = true
 serde_yaml.workspace = true
 schemars.workspace = true

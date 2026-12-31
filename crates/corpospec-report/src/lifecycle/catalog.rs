@@ -42,7 +42,7 @@ const AREAS: &[(&str, &str, &str)] = &[
     (
         "contract",
         "Onboard customers and partners",
-        "customer contract partnership-agreement consent-record dpa service-level-agreement trade-order agreement-obligation",
+        "customer contract partnership-agreement consent-record dpa service-level-agreement trade-order subscription agreement-obligation",
     ),
     (
         "deliver",

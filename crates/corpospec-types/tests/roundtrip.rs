@@ -5,7 +5,6 @@ use corpospec_types::entity::Entity;
 use corpospec_types::equity::{Stakeholder, StockClass};
 use corpospec_types::financial::{BankAccountRegistry, FinancialModel};
 use corpospec_types::governance::{Bdr, Board, Okr, Resolution};
-use corpospec_types::integration::Integration;
 use corpospec_types::jurisdiction::JurisdictionProfileDe;
 use corpospec_types::legal::{Contract, SecurityControl};
 use corpospec_types::manifest::Manifest;
@@ -237,8 +236,22 @@ fn security_controls() {
 
 #[test]
 fn integrations() {
-    let count = roundtrip_glob::<Integration>("integrations/**/*.yaml");
-    assert!(count > 0, "No integration YAML files found");
+    // Integration definitions, bindings and runs have separate document types.
+    let root = example();
+    let mut seen = std::collections::BTreeSet::new();
+    for file in yaml_files(&root.join("integrations")) {
+        let path = relative_slug_path(&root, &file);
+        let slug = corpospec_types::root_for_path(&path).unwrap().slug;
+        let (_, roundtrip) = dispatch::DISPATCH
+            .iter()
+            .find(|(name, _)| *name == slug)
+            .unwrap();
+        roundtrip(&file);
+        seen.insert(slug);
+    }
+    for slug in ["integration", "integration-binding", "integration-run"] {
+        assert!(seen.contains(slug), "Missing {slug} example");
+    }
 }
 
 #[test]
@@ -375,7 +388,7 @@ fn every_registered_root_has_a_roundtrip_entry() {
 fn every_example_company_yaml_document_roundtrips() {
     let root = examples_dir();
     for (company, minimum, extensions) in [
-        ("acme", 386, 38),
+        ("acme", 413, 38),
         ("creator-acme", 68, 0),
         ("fieldwork", 52, 0),
         ("forge", 75, 0),

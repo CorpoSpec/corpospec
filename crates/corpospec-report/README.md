@@ -84,6 +84,15 @@ confidential data-room appendix to review their values and evidence.
 “Outside window” means a reading exists but no complete interval fits.
 “No reading on file” means the checkout has no reading for that definition.
 
+## Review recurring service
+
+```sh
+corpospec-report subscriptions . --corpospec-dir examples/acme --from 2026-03-01 --as-of 2026-03-31 --known-on 2026-04-01 --check
+```
+
+[Subscription history](SUBSCRIPTIONS.md) separates closing commitments
+by currency, dated access, activity readings and billed intervals.
+
 ## Review the operating model
 
 [Measure plans](MEASURES.md) trace business outcomes through dated evidence,

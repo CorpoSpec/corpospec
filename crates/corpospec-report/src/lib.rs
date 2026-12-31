@@ -14,6 +14,7 @@ mod private_html;
 pub mod retention;
 pub mod sessions;
 pub mod stock;
+pub mod subscriptions;
 pub mod transition;
 pub mod trial_balance;
 

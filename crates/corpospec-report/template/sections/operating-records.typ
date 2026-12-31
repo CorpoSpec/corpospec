@@ -348,6 +348,38 @@
     cells += row("Local record type", record.at("target_schema", default: none))
     cells += row("Owner", record.at("owner", default: none))
   }
+  else if slug == "subscription" {
+    cells += row("Customer", record.at("customer"))
+    cells += row("Product", record.at("product"))
+    cells += row("Agreement", record.at("contract"))
+    cells += row("Activity metric", record.at("activity_metric", default: none))
+    for change in record.at("events") {
+      cells += group("Service decision")
+      cells += row("Action", change.at("action"))
+      cells += row("Effective", change.at("effective_on"))
+      cells += row("Recorded", change.at("recorded_on"))
+      cells += row("Decision evidence", change.at("evidence"))
+      cells += row("Trial ends before", change.at("trial_until", default: none))
+      let terms = change.at("terms", default: none)
+      if terms != none {
+        cells += row("Plan", terms.at("plan"))
+        cells += row("Rate basis", terms.at("basis"))
+        cells += row("Units", terms.at("units"))
+        cells += row("Price per unit", amount(terms.at("unit_price")))
+        cells += row("Renewal boundary", terms.at("renew_on"))
+      }
+    }
+    for period in record.at("periods", default: ()) {
+      cells += group("Service interval")
+      cells += row("Start", period.at("start"))
+      cells += row("End", period.at("end"))
+      cells += row("Recorded", period.at("recorded_on"))
+      cells += row("Observation", period.at("observation", default: none))
+      cells += row("Issued invoice", period.at("invoice", default: none))
+      cells += row("Line number", period.at("invoice_line", default: none))
+      cells += row("Recognition schedule", period.at("recognition", default: none))
+    }
+  }
   else if slug == "integration-run" {
     cells += row("Binding", record.at("binding", default: none))
     cells += row("Run key", record.at("run_key", default: none))
@@ -538,6 +570,7 @@
     ("stock-movement", "Stock movements"),
     ("integration", "Connector configuration summary"),
     ("integration-binding", "Integration bindings"),
+    ("subscription", "Recurring service decisions and intervals"),
     ("integration-run", "Integration receipts"),
     ("metric-observation", "Scoped measurements"),
     ("metric-snapshot", "Company snapshots"),

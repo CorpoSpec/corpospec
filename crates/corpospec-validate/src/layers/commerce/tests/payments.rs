@@ -315,8 +315,10 @@ fn every_public_applied_invoice_constrains_its_local_bank_amount() {
                 exercised = true;
             }
         }
-        // ACME supplies a monthly cash movement, not individual invoice receipts.
-        assert_eq!(exercised, company != "acme", "{company}");
+        assert!(
+            exercised,
+            "{company} must exercise at least one invoice payment"
+        );
     }
 }
 

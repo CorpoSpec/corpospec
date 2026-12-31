@@ -156,6 +156,14 @@ corpospec report sessions . --corpospec-dir examples/swim --as-of 2026-05-18 --c
 corpospec report retention . --corpospec-dir examples/swim --as-of 2026-06-01 --check
 ```
 
+[ACME’s subscriptions](crates/corpospec-report/SUBSCRIPTIONS.md) trace
+three customers through a trial, activation, renewal, pause and cancellation.
+Review the March interval with the evidence recorded on April 1.
+
+```sh
+corpospec report subscriptions . --corpospec-dir examples/acme --from 2026-03-01 --as-of 2026-03-31 --known-on 2026-04-01 --check --html pilot.html
+```
+
 ## Find a disconnected record
 
 Run `corpospec report links . --corpospec-dir examples/acme --require-connected --html connections.html`

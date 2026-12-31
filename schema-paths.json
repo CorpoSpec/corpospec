@@ -788,6 +788,11 @@
       "path": "commercial/customers/"
     },
     {
+      "slug": "subscription",
+      "kind": "collection",
+      "path": "commercial/subscriptions/"
+    },
+    {
       "slug": "pricing-plan",
       "kind": "collection",
       "path": "commercial/plans/"

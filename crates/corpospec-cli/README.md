@@ -16,6 +16,7 @@ corpospec report sessions [root] --as-of <date> [--entity <id>] [--check]
 corpospec report stock [root] --as-of <date> [--counts <sheet.json>] [--check] [--html <new.html>]
 corpospec report measures [root] --plan <plan.json> [--check] [--html <new.html>]
 corpospec report measures --schema
+corpospec report subscriptions [root] --from <date> --as-of <date> [--known-on <date>] [--entity <id>] [--check] [--html <new.html>]
 corpospec report fields [root] [--schema <slug> | --sources]
 corpospec report fields [root] --corpospec-dir <dir> [--also <dir> ...] [--html <new.html>]
 corpospec lifecycle [root] [--plan <plan.json>] [--as-of <date>] [--require <id>] [--html <new.html>]

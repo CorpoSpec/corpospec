@@ -31,6 +31,7 @@ python3 scripts/check_programs.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_creator.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_continuity.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_retention.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
+python3 scripts/check_subscriptions.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_relay.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 python3 scripts/check_measures.py --examples-root "$CORPOSPEC_EXAMPLES_ROOT"
 cargo test --locked -p corpospec-tui --test terminal
@@ -54,7 +55,9 @@ inputs alongside the company records. The creator and marketplace scripts
 also change individual source facts, sale prices and settlement timing in
 disposable copies. The continuity replay checks notice, restoration and
 monthly service credits separately. The retention replay compares dated
-reviews with histories truncated on the same day. Each script also checks
+reviews with histories truncated on the same day. The subscription replay
+compares recurring commitments with independent activity, statement and
+billing records across trial, renewal, pause and cancellation. Each script also checks
 that inconsistent evidence fails.
 
 The close integration tests adapt a synthetic Atlas scenario to the entity,
