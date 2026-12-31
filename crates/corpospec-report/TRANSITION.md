@@ -98,7 +98,9 @@ historical availability cannot be reconstructed.
   same-currency bank applications covering positive gross value exactly,
   with both booking and value dates through the cutoff. Each application
   must be positive for both receivables and payables. A supplier payment can
-  have a negative bank movement. A signed credit and its refund stay in
+  have a negative bank movement. Each bank row must identify just that
+  invoice, match the signed amount and agree on any named counterparty.
+  Grouped deposits still need allocation review. A signed credit and its refund stay in
   review even when the invoice is marked paid. FX, credit notes, write-offs
   and incomplete evidence also remain for review.
 

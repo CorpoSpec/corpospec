@@ -151,18 +151,39 @@ impl<'a> Register<'a> {
         let paid = rows.iter().try_fold(0i128, |sum, row| {
             let key = row["bank_transaction"].as_str()?;
             let bank = self.lookup(key, "bank-transaction")?;
-            let reciprocal = bank["reconciled_to"].as_array()?.iter().any(|reference| {
-                reference.as_str().is_some_and(|target| {
-                    ["invoice-issued", "invoice-received"].iter().any(|slug| {
-                        self.lookup(target, slug)
-                            .is_some_and(|v| std::ptr::eq(v, invoice))
-                    })
-                })
-            });
-            if !reciprocal
+            // A whole deposit is not evidence for every invoice in its memo.
+            // A shared entry needs a separate allocation review.
+            let [reference] = bank["reconciled_to"].as_array()?.as_slice() else {
+                return None;
+            };
+            let target = reference.as_str()?;
+            let issued = self
+                .lookup(target, "invoice-issued")
+                .is_some_and(|v| std::ptr::eq(v, invoice));
+            if !issued
+                && !self
+                    .lookup(target, "invoice-received")
+                    .is_some_and(|v| std::ptr::eq(v, invoice))
+            {
+                return None;
+            }
+            if !bank["counterparty"].is_null() {
+                let party = if issued { "customer" } else { "vendor" };
+                let expected = self.identity(invoice[party].as_str()?, party)?;
+                if self.identity(bank["counterparty"].as_str()?, party)? != expected {
+                    return None;
+                }
+            }
+            let applied = amount(&row["amount"]).filter(|n| *n > 0)?;
+            let movement = if issued {
+                applied
+            } else {
+                applied.checked_neg()?
+            };
+            if amount(&bank["amount"])? != movement
                 || !seen.insert(id(bank).ok()?)
                 || bank["currency"] != invoice["currency"]
-                || !row["fx_rate"].is_null()
+                || (!row["fx_rate"].is_null() && amount(&row["fx_rate"]) != Some(SCALE))
                 || bank["reconciliation_status"] != "reconciled"
                 || bank["value_date"].as_str()? > through
                 || bank["booking_date"].as_str()? > through
@@ -171,7 +192,7 @@ impl<'a> Register<'a> {
             }
             // Both payable and receivable applications express positive
             // amounts. A negative bank movement is normal for a payable.
-            sum.checked_add(amount(&row["amount"]).filter(|n| *n > 0)?)
+            sum.checked_add(applied)
         });
         !rows.is_empty() && paid == Some(gross)
     }

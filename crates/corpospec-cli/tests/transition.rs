@@ -445,3 +445,35 @@ fn terminal_review_leaves_signed_refunds_on_both_sides_in_the_queue() {
         fs::write(bank, normal_bank).unwrap();
     }
 }
+
+#[test]
+fn shared_deposits_and_other_customers_do_not_establish_a_dated_payment() {
+    let dir = studio();
+    let root = dir.path();
+    let path = root.join("financials/subledger/bank-transactions/mill-survey.yaml");
+    let original = fs::read(&path).unwrap();
+    let pending = || {
+        let result = checked(&mut command(root, "2026-03-31"), false);
+        result["work"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == "financials/subledger/invoices-issued/mill-survey")
+    };
+    assert!(!pending());
+    edit(path.clone(), |v| {
+        v["amount"] = json!(25000);
+        v["booking_date"] = json!("2026-03-24");
+        v["value_date"] = json!("2026-03-24");
+        v["reconciled_to"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("financials/subledger/invoices-issued/mill-design"));
+    });
+    assert!(pending());
+    fs::write(&path, original).unwrap();
+    edit(path, |v| {
+        v["counterparty"] = json!("commercial/customers/drift-press")
+    });
+    assert!(pending());
+}
