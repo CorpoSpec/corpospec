@@ -15,7 +15,7 @@ pub enum CustomerKind {
     B2b,
     /// Business-to-consumer (natural person counterparty).
     B2c,
-    /// Creator collaborator (BDR 0054).
+    /// Creator collaborator.
     CreatorCollaborator,
     /// Internal / dogfooding tenant.
     InternalTenant,

@@ -22,7 +22,7 @@ the outcome. A group may need the same controls separately for each entity.
 
 1. **Can the format represent this fact?** `corpospec report coverage .`
    compares checked-in schema fields to the Rust model. The schema probe
-   exercises all 4,824 field paths, including alternatives, with synthetic values.
+   exercises all 4,826 field paths, including alternatives, with synthetic values.
 2. **Does this company record the fact?** `report fields` counts populated
    fields. `report pillars` shows declarations, records, local extensions,
    unassessed work and the company's requirements. An empty local extension
@@ -33,7 +33,7 @@ the outcome. A group may need the same controls separately for each entity.
    Compare a separate [list of expected records and line items](examples/flows/population/)
    with `report population`. Verify the source independently for real-world claims.
 4. **What can this review safely show?** The [private field register](crates/corpospec-report/REGISTER.md)
-   separates 1,064 summary rules, 2,709 presence-only paths and 1,051 withheld
+   separates 1,064 summary rules, 2,709 presence-only paths and 1,053 withheld
    paths. The original source is unchanged. Record totals can still reveal
    sensitive activity. Each operational report has its own scope.
 
@@ -46,8 +46,8 @@ boundary for further work. Companies choose applicable records individually.
 
 | Pillar | Types before → now | Used types · fields | What can now be checked | What still requires separate work |
 | --- | ---: | ---: | --- | --- |
-| Entity | 18 → 18 | 18 · 377/620 | German register filing, issuer, person or institution, dated share register, posted acquisitions and reserved units | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
-| People | 22 → 25 | 25 · 374/496 | Funded appointments, onboarding, training on the day of service, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
+| Entity | 18 → 18 | 18 · 377/621 | German register filing, issuer, person or institution, dated share register, posted acquisitions and reserved units | Completeness of the register, trusts and indirect control. Run the [ownership program](crates/corpospec-ontology/OWNERSHIP.md) with explicit group inputs. |
+| People | 22 → 25 | 25 · 374/497 | Funded appointments, onboarding, training on the day of service, assignment capacity, leave, review cycles, payslips and payroll totals | Local payroll rules, scheduling constraints and independent payment confirmation |
 | Governance | 10 → 10 | 10 · 149/161 | Operating scope, delegation, spending authority and decision succession | Identity of actual signers, collective consent and informal authority |
 | Financials | 29 → 29 | 29 · 493/709 | Direct ownership on inclusion in a group, monthly revenue by stream, journals by account, opening entries, cash allocation, FX, accruals and settlement identity | Missing journals, completeness of bank feeds, accrual policy and documentary assurance |
 | Legal | 22 → 22 | 22 · 402/484 | Obligations, action prerequisites, entity assignments, filings and closure evidence | Interpretation of terms and amendments, enforceability and filing acceptance |
@@ -62,13 +62,13 @@ boundary for further work. Companies choose applicable records individually.
 | Privacy | 8 → 8 | 8 · 140/166 | Processor delegation, response dates, retention triggers, holds and completion evidence | Discovery of every copy, execution of erasure and verification at each processor |
 | Sustainability | 4 → 4 | 4 · 72/85 | Quantified outcomes, baseline and target comparability and inventory totals | Method selection, counterfactual impact, measurement uncertainty and external assurance |
 
-The eight companies together use **198 of 198 types** and 3,670 of 4,824
+The eight companies together use **198 of 198 types** and 3,670 of 4,826
 field paths across 993 registered documents. The manifest contributes one type
 and 6 of 12 fields. The per-company pillar view excludes the manifest and
 operating scope from its record counts. In v0.19.0 the same companies used 129
 of 191 types and 2,347 of 4,614 paths across 727 registered documents.
 
-**Gaps in the examples.** The companies leave 1,154 paths unused. Many are
+**Gaps in the examples.** The companies leave 1,156 paths unused. Many are
 alternative states such as an unsuccessful close or a superseded agreement.
 An unused field deserves review before adding it as a requirement. ACME still
 has 38 local records, including investor communications, playbooks and pricing.
@@ -87,12 +87,12 @@ Append `--sites` to see the object alternatives selected in the data.
 | --- | ---: | ---: | ---: | ---: |
 | Always required | 0 | 0 | 2 | 2 |
 | Required in context | 229 | 0 | 0 | 229 |
-| Optional | 342 | 541 | 40 | 923 |
-| Total | 571 | 541 | 42 | 1,154 |
+| Optional | 343 | 542 | 40 | 925 |
+| Total | 572 | 542 | 42 | 1,156 |
 
 For example, the investor update includes `key_hires` and `key_departures`
 as empty lists. Both keys are required. No company must invent a departure
-to fill a field. Of 317 typed extension paths, 284 are unused.
+to fill a field. Of 319 typed extension paths, 286 are unused.
 
 The examples select 26 of 87 object variants across 15 sites, including
 both forms of a metric snapshot. A remote job posting exercises one of two
@@ -579,6 +579,25 @@ still balances but the conversion and the account totals no longer agree.
 Review changes on a separate checkout with matching schemas and binaries.
 Keep the prior release available while migrating. Rebuild generated clients
 and inspect [path rules](schema-paths.json) before changing any IDs.
+
+Two optional text fields now use names that work across companies.
+
+* On an entity, `custom.relationship_to_operating_entity` can describe a
+  service provider, holding company or another group member. It conveys no
+  ownership rights. Use ownership records for a direct interest.
+* On a role, `custom.ip_boundaries.employer_work` describes what the employer
+  receives. Compare it with the work retained by the holder’s company and
+  the linked contract. It cannot establish an assignment by itself.
+
+The old properties remain readable and carry `deprecated: true` in the
+schemas. The matching Rust accessors read either spelling. Saving a legacy
+value preserves the original key. A second non-null value for the same fact
+is an error, even if the texts agree. To migrate, upgrade every writer first,
+move the value to the new key and validate the result. An older client can
+silently drop an unfamiliar extension when saving. Keep the legacy spelling
+while older writers are in use. The field register withholds both fields.
+Custom PDF templates no longer receive this prose under either spelling.
+Read the original records separately when reviewing the assignment.
 
 For v0.20.0 records the two new references are optional. Supply them only
 when the evidence supports the [registration and direct ownership checks](crates/corpospec-types/ORGANIZATION.md#registration-and-group-scope).

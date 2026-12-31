@@ -273,11 +273,9 @@ pub struct IcpCustom {
 
 /// Unit in which a market segment is measured. Internally tagged on `kind`.
 ///
-/// Mirrors the Cockpit `MarketUnit` discriminated union (see
-/// `cockpit/src/components/onboarding/steps/step-market.tsx`). Currency
-/// segments carry an ISO 4217 code; headcount-style segments (users, DAU,
-/// MAU, viewers, impressions) carry no additional data; bespoke units use
-/// `other` with a free-form label.
+/// Currency segments carry an ISO 4217 code. Counts such as users, DAU,
+/// MAU, viewers and impressions need no additional data. Use `other`
+/// with a label for a custom unit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "kebab-case")]

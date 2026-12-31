@@ -106,8 +106,8 @@ pub struct TaxTreatmentTable {
     pub payout: TaxTreatmentEntry,
 }
 
-/// Conversion behaviour when the parent entity flips legal form
-/// (e.g. BDR 0042 GmbH → Delaware C-Corp).
+/// Treatment of options when the parent changes legal form, for example
+/// from a GmbH to a Delaware C-Corp.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -181,7 +181,7 @@ pub struct OptionPlan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clawback_provisions: Option<String>,
     pub change_of_control_treatment: ChangeOfControlTreatment,
-    /// Behaviour at corporate-form conversion (BDR 0042 C-Corp flip).
+    /// Option treatment when the company changes legal form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversion_at_flip: Option<FlipConversion>,
     pub effective_from: IsoDate,

@@ -211,7 +211,7 @@
       ]
     },
     "WikidataQid": {
-      "description": "Wikidata Q-identifier (`Q123`, `Q92779`). Optional global-discoverability\nhook on Entity / Person / Party / Brand records. See BDR 0080 §4.",
+      "description": "Optional Wikidata identifier (`Q123`, `Q92779`) for discovering an entity,\nperson, party or brand across datasets.",
       "pattern": "^Q[1-9][0-9]*$",
       "type": "string"
     }

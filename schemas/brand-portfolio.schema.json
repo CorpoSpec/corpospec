@@ -1,7 +1,7 @@
 {
   "$defs": {
     "BrandArchitectureRole": {
-      "description": "Aaker brand-architecture role per BDR 0065 §2.",
+      "description": "Role of a brand in Aaker's brand architecture model.",
       "oneOf": [
         {
           "const": "master",
@@ -46,11 +46,11 @@
       "type": "string"
     },
     "Confidentiality": {
-      "description": "Cross-cutting confidentiality classification used across privacy,\nsecurity, knowledge, IR pillars. Default rendering rule: `corpospec-report`\nexcludes `Restricted | BoardOnly | InvestorOnly` records from public output\nunless an explicit audience parameter overrides. See BDR 0076 §1.",
+      "description": "Intended audience for this record. Report profiles and field rules\napply separately. Check recipients and contents before sharing.",
       "oneOf": [
         {
           "const": "public",
-          "description": "Safe to publish anywhere.",
+          "description": "Intended for public distribution.",
           "type": "string"
         },
         {
@@ -96,7 +96,7 @@
       "type": "string"
     },
     "WikidataQid": {
-      "description": "Wikidata Q-identifier (`Q123`, `Q92779`). Optional global-discoverability\nhook on Entity / Person / Party / Brand records. See BDR 0080 §4.",
+      "description": "Optional Wikidata identifier (`Q123`, `Q92779`) for discovering an entity,\nperson, party or brand across datasets.",
       "pattern": "^Q[1-9][0-9]*$",
       "type": "string"
     }
@@ -104,7 +104,7 @@
   "$id": "https://corpospec.com/schemas/v0.21.0/brand-portfolio.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Plural Brand record per BDR 0065 §2.\n\nOne record per brand in the company's portfolio. Multiple brands per\nentity is the House-of-Brands shape (P&G; Beevelop UG with Skywatch +\nSkytrack + Unstarter + Knock historically). Multiple entities under\none brand is the cross-entity brand-licensing shape (Diageo with\nSmirnoff). The schema supports both.",
+  "description": "One brand in the company's portfolio.\n\nAcme Corp, Inc. owns the master brand Acme and the endorsed brand\nAcme API. A House of Brands can use separate records for each peer\nbrand. A brand licensed to several entities can list them in\n`applies_to_entities`.",
   "properties": {
     "activated": {
       "$ref": "#/$defs/IsoDate",
@@ -172,7 +172,7 @@
     },
     "owning_entity_id": {
       "$ref": "#/$defs/PathRef",
-      "description": "Legal entity that owns the brand (and typically the trademarks).\nPathRef into BDR 0064 Entity.",
+      "description": "PathRef to the legal entity that owns the brand and typically its\ntrademarks (e.g. `entity/acme-corp`).",
       "x-corpospec-ref": [
         "entity"
       ]
@@ -207,7 +207,7 @@
       "description": "Status."
     },
     "trademark_refs": {
-      "description": "PathRefs into `legal/trademarks/<slug>` (BDR 0077 trademark\nregister).",
+      "description": "PathRefs to trademark records in the intellectual property register\n(`legal/ip/<slug>`).",
       "items": {
         "$ref": "#/$defs/PathRef"
       },
@@ -239,7 +239,7 @@
           "type": "null"
         }
       ],
-      "description": "Wikidata QID for the brand (e.g. Microsoft = `Q2283`)."
+      "description": "Wikidata QID for the brand."
     }
   },
   "required": [

@@ -113,7 +113,7 @@
       "type": "string"
     },
     "PiiClass": {
-      "description": "Personal-data classification on every record carrying personal data, per\nBDR 0070 / BDR 0069 / BDR 0078. Used by `corpospec-report` to gate\nrendering and by the privacy pillar's RoPA records to determine\nsafeguards.",
+      "description": "Class of personal data in a record. Review the required safeguards\nand the fields included in each output before sharing.",
       "oneOf": [
         {
           "const": "none",
@@ -276,7 +276,7 @@
       ]
     },
     "kind": {
-      "description": "Free-form discriminator string (uses BDR 0069 EmploymentType\nvariant names — `geschaeftsfuehrer`, `arbeitnehmer`, `freelance`,\netc. — to avoid coupling to the existing enum at v0.x).",
+      "description": "Free-form employment type, such as `geschaeftsfuehrer`, `arbeitnehmer`\nor `freelance`. This field accepts values beyond the `EmploymentType` enum.",
       "type": "string"
     },
     "non_compete": {

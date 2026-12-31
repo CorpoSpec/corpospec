@@ -74,19 +74,19 @@ pub struct Dimension {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["artefact"])))]
     pub project: Option<PathRef>,
-    /// PathRef into BDR 0065 OperatingSegment.
+    /// Reference to the operating segment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["operating-segment"])))]
     pub segment: Option<PathRef>,
-    /// PathRef into BDR 0065 plural Product.
+    /// Reference to the product.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
     pub product: Option<PathRef>,
-    /// PathRef into BDR 0078 Customer or its underlying Party.
+    /// Reference to the customer record or the underlying entity or person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["customer", "entity", "person"])))]
     pub customer: Option<PathRef>,
-    /// PathRef into BDR 0078 Vendor or its underlying Party.
+    /// Reference to the vendor record or the underlying entity or person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["vendor", "entity", "person"])))]
     pub vendor: Option<PathRef>,
@@ -106,8 +106,8 @@ impl Dimension {
 
 /// One line of a journal entry.
 ///
-/// Invariant (L4-JE-2 from BDR 0066): exactly one of `debit` or `credit`
-/// is `Some(_)`. The validator rejects entries that violate this.
+/// Supply exactly one of `debit` and `credit`. The validator rejects
+/// entries with both amounts or neither amount on a line.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -136,8 +136,8 @@ pub struct JournalLine {
     /// Amount in the original currency.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original_amount: Option<f64>,
-    /// FX rate used to convert to the entry currency. Sourced from
-    /// `FxRateTable` (BDR 0068) at the entry's effective date.
+    /// Rate from `FxRateTable` on the effective date of the entry, used to
+    /// convert the amount to the entry currency.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fx_rate: Option<f64>,
     /// Per-line dimensional tags.

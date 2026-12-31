@@ -14,7 +14,7 @@
         },
         {
           "const": "monolithic",
-          "description": "Single brand with no sub-brands or product lines. The brand IS the\nproduct (KICKGEIST, most B2C apps). Distinct from `BrandedHouse`,\nwhich has sub-brands under a master brand.",
+          "description": "One product carries the entire brand, with no sub-brands or product\nlines. Use `BrandedHouse` for sub-brands under a master brand.",
           "type": "string"
         }
       ]
@@ -145,11 +145,11 @@
       "type": "string"
     },
     "NamingConvention": {
-      "description": "Naming convention rules. Includes examples (D2: non-derivable).",
+      "description": "Naming rules and examples for products and sub-brands.",
       "properties": {
         "examples": {
           "default": [],
-          "description": "Concrete examples of names that satisfy `pattern`. Kept explicit\nbecause examples cannot be derived from the pattern alone (D2).",
+          "description": "Concrete examples of names that satisfy `pattern`. Kept explicit\nbecause examples cannot be derived from the pattern alone.",
           "items": {
             "type": "string"
           },

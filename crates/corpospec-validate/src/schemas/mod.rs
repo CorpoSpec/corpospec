@@ -192,6 +192,42 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn two_spellings_do_not_create_a_second_fact() {
+        use serde_json::json;
+        let schemas = all_schemas();
+        for (root, definition, current) in [
+            ("entity", "EntityCustom", "relationship_to_operating_entity"),
+            ("role", "IpBoundaries", "employer_work"),
+        ] {
+            let schema = &schemas[root]["$defs"][definition];
+            let keys = schema["properties"].as_object().unwrap();
+            let legacy: Vec<_> = keys
+                .iter()
+                .filter(|(_, s)| s["deprecated"] == true)
+                .collect();
+            assert_eq!(legacy.len(), 1);
+            let old = legacy[0].0.as_str();
+            let compiled = jsonschema::draft202012::new(&json!({
+                "$defs": schemas[root]["$defs"],
+                "$ref": format!("#/$defs/{definition}"),
+            }))
+            .unwrap();
+            for doc in [
+                json!({}),
+                json!({(current): "new"}),
+                json!({(old): "legacy"}),
+                json!({(current): null, (old): "legacy"}),
+                json!({(current): "new", (old): null}),
+            ] {
+                assert!(compiled.is_valid(&doc));
+            }
+            for other in ["one", "two", ""] {
+                assert!(!compiled.is_valid(&json!({(current): "one", (old): other})));
+            }
+        }
+    }
+
     /// Update this count when the published schema set changes.
     const SCHEMA_COUNT: usize = 198;
 

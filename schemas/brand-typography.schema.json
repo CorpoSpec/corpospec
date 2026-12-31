@@ -177,7 +177,7 @@
       "type": "string"
     },
     "TypeScaleToken": {
-      "description": "Type scale token. Includes size_rem as Option<f64> (D2).",
+      "description": "Type scale token with a size in pixels and an optional `size_rem`.",
       "properties": {
         "letter_spacing_em": {
           "format": "double",

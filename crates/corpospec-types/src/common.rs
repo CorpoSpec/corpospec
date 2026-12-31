@@ -63,8 +63,8 @@ pub struct Lei(pub String);
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct IsoElfCode(pub String);
 
-/// Wikidata Q-identifier (`Q123`, `Q92779`). Optional global-discoverability
-/// hook on Entity / Person / Party / Brand records. See BDR 0080 §4.
+/// Optional Wikidata identifier (`Q123`, `Q92779`) for discovering an entity,
+/// person, party or brand across datasets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(extend("pattern" = "^Q[1-9][0-9]*$")))]
@@ -72,17 +72,15 @@ pub struct IsoElfCode(pub String);
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct WikidataQid(pub String);
 
-/// Cross-cutting confidentiality classification used across privacy,
-/// security, knowledge, IR pillars. Default rendering rule: `corpospec-report`
-/// excludes `Restricted | BoardOnly | InvestorOnly` records from public output
-/// unless an explicit audience parameter overrides. See BDR 0076 §1.
+/// Intended audience for this record. Report profiles and field rules
+/// apply separately. Check recipients and contents before sharing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Confidentiality {
-    /// Safe to publish anywhere.
+    /// Intended for public distribution.
     Public,
     /// Visible to customers under standard ToS.
     Customer,
@@ -96,10 +94,8 @@ pub enum Confidentiality {
     InvestorOnly,
 }
 
-/// Personal-data classification on every record carrying personal data, per
-/// BDR 0070 / BDR 0069 / BDR 0078. Used by `corpospec-report` to gate
-/// rendering and by the privacy pillar's RoPA records to determine
-/// safeguards.
+/// Class of personal data in a record. Review the required safeguards
+/// and the fields included in each output before sharing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -236,22 +232,21 @@ pub enum Pillar {
     Governance,
     Integrations,
     Brand,
-    /// Creator-business pillar; activates only when an `Entity` declares
-    /// `business_type: creator_business` (BDRs 0053, 0054, 0055).
+    /// The creator pillar applies only when an entity declares
+    /// `business_type: creator_business`.
     Creator,
     /// Privacy pillar — GDPR processing records, DPIAs, data-subject
     /// requests, consent records, DPAs, subprocessors, retention schedules.
-    /// Promoted to first-class status per BDR 0063 (CorpoSpec v1.0 roadmap).
     Privacy,
     /// Operations pillar — SOPs, runbooks, service catalog, SLAs, incidents,
     /// change requests, release records, process maps, API endpoints,
-    /// feature flags. Promoted per BDR 0063.
+    /// feature flags.
     Operations,
     /// Knowledge pillar — architecture artefacts, meeting records, internal
-    /// docs that participate in PathRef resolution. Promoted per BDR 0063.
+    /// docs that participate in PathRef resolution.
     Knowledge,
     /// Sustainability / ESG pillar — emissions inventories, sustainability
-    /// disclosures, supply-chain due diligence. Promoted per BDR 0063.
+    /// disclosures, supply-chain due diligence.
     Sustainability,
 }
 

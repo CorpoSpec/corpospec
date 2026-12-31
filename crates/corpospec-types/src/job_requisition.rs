@@ -61,7 +61,7 @@ pub struct EquityBand {
     pub high_pct: f64,
     /// Pool reference basis (typically post-money fully-diluted).
     pub reference_basis: String,
-    /// PathRef into the BDR 0067 OptionPlan covering this band.
+    /// Reference to the option plan covering this equity band.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["option-plan"])))]
     pub option_plan_ref: Option<PathRef>,
@@ -112,7 +112,7 @@ pub struct JobRequisition {
     pub salary_disclosed_band: Option<SalaryBand>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equity_disclosed_band: Option<EquityBand>,
-    /// PathRefs into BDR 0069 BenefitPlan records.
+    /// References to benefit plans for this position.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["benefit-plan"])))]
     pub benefits_summary: Vec<PathRef>,

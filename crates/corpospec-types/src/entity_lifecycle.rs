@@ -51,7 +51,7 @@ pub enum LifecycleEvent {
     /// continues to exist; ownership shifts.
     AcquisitionBy,
     /// Formwechsel — change of legal form (GmbH → AG, UG → GmbH,
-    /// LLC → C-Corp flip per BDR 0042).
+    /// LLC → C-Corp).
     Conversion,
     /// Sitzverlegung across jurisdictions.
     Redomiciliation,
@@ -67,7 +67,7 @@ pub enum LifecycleEvent {
     RegisteredSeatChange,
     /// Statutory name change.
     NameChange,
-    /// New share class created (cross-references BDR 0067 cap-table event).
+    /// Creation of a share class, linked to the corresponding cap-table event.
     ShareClassCreated,
     /// Share class retired.
     ShareClassRetired,

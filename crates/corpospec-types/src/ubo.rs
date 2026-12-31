@@ -98,9 +98,8 @@ pub struct DisclosureRecipient {
     pub purpose: Option<String>,
 }
 
-/// Trust-specific role on a UBO record. Used when the subject entity is a
-/// trust (BDR 0064 OpenQuestion 3); captured as a sub-role on
-/// `BeneficialOwner.trust_role`.
+/// When the entity is a trust, `BeneficialOwner.trust_role` records the
+/// beneficial owner’s role in that trust.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -114,7 +113,7 @@ pub enum TrustRole {
     NamedClassOfBeneficiaries,
 }
 
-/// Beneficial-owner record per BDR 0064 §2.
+/// Beneficial ownership record.
 ///
 /// Distinct from `Stakeholder` (the cap-table economic position) and from
 /// `Person` (the natural-person record). One `BeneficialOwner` record

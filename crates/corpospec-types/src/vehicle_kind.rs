@@ -12,11 +12,9 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Vehicle kind — the role an entity plays in the group.
-///
-/// Distinct from `EntityType` (legal form like Corporation/LLC/GmbH) and from
-/// `EntityClass` (hierarchy role like legal-entity/brand/sub-brand). See
-/// BDR 0064 §4.
+/// Role an entity plays in the group. `EntityType` records the legal form
+/// (such as corporation, LLC or GmbH) and `EntityClass` records the position
+/// in the hierarchy (such as legal entity, brand or sub-brand).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -50,8 +48,8 @@ pub enum VehicleKind {
     /// Mission-driven entity with no equity holders. Surplus retained or
     /// distributed to a defined social mission.
     Foundation,
-    /// Trust — beneficial-owner record carries trustee / settlor /
-    /// beneficiary roles (BDR 0064 OpenQuestion 3).
+    /// Trust. The beneficial ownership record identifies roles such as
+    /// trustee, settlor or beneficiary.
     Trust,
     /// Segregated Portfolio Company structure (Cayman, BVI).
     SegregatedPortfolio,

@@ -32,7 +32,7 @@
       "type": "object"
     },
     "EmploymentType": {
-      "description": "Employment type enumerating the contractual relationship kinds observed\nacross UNSTARTER, ACME, and German-law companies modelled in CorpoSpec.\n\nIncludes the German-law specific values (`angestellte`, `geschaeftsfuehrer`,\n`minijob-520`, `werkstudent`) alongside internationally common categories.",
+      "description": "Type of contractual relationship between a person and an organisation.\n\nIncludes the German-law specific values (`angestellte`, `geschaeftsfuehrer`,\n`minijob-520`, `werkstudent`) alongside internationally common categories.",
       "oneOf": [
         {
           "const": "angestellte",
@@ -342,7 +342,7 @@
           "type": "null"
         }
       ],
-      "description": "PathRef to the legal entity that employs this person (e.g.\n`entity/beevelop-ug`, `entity/acme-gmbh`). Distinct from `unit`,\nwhich names the organisational unit within that entity. Cross-repo\naliases resolve when `Manifest.connected_repos` declares the alias.",
+      "description": "PathRef to the legal entity that employs this person (e.g.\n`entity/acme-corp`, `entity/acme-eu-gmbh`). Distinct from `unit`,\nwhich names the organisational unit within that entity. Cross-repo\naliases resolve when `Manifest.connected_repos` declares the alias.",
       "x-corpospec-ref": [
         "entity"
       ]
@@ -374,7 +374,7 @@
     },
     "id": {
       "$ref": "#/$defs/PathRef",
-      "description": "PathRef of this record (e.g. `people/team/maik`).",
+      "description": "PathRef of this record (e.g. `people/team/alex-chen`).",
       "x-corpospec-ref": [
         "self"
       ]

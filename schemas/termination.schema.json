@@ -42,7 +42,7 @@
       "type": "string"
     },
     "PiiClass": {
-      "description": "Personal-data classification on every record carrying personal data, per\nBDR 0070 / BDR 0069 / BDR 0078. Used by `corpospec-report` to gate\nrendering and by the privacy pillar's RoPA records to determine\nsafeguards.",
+      "description": "Class of personal data in a record. Review the required safeguards\nand the fields included in each output before sharing.",
       "oneOf": [
         {
           "const": "none",

@@ -64,12 +64,8 @@ pub enum TpDocTier {
     CbcReport,
 }
 
-/// Typed inter-company relationship record.
-///
-/// Note: this is the *relationship* record (continuous over time). For
-/// the per-year transaction-summary record used in BDR 0072
-/// TransferPricingDocs.controlled_transactions[], a separate
-/// `ControlledTransaction` type is referenced from there. Both coexist.
+/// Ongoing relationship between companies. Annual summaries of controlled
+/// transactions are recorded separately in transfer pricing documentation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]

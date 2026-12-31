@@ -35,7 +35,7 @@ pub enum Granularity {
     Monthly,
 }
 
-/// Cash-flow categorisation per BDR 0068 §2.
+/// Category of a forecast cash inflow or outflow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -176,7 +176,7 @@ pub struct ForecastAssumption {
     pub source_ref: Option<PathRef>,
 }
 
-/// Cash forecast record per BDR 0068 §2.
+/// Projected cash flows by period for one entity, with the assumptions used.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]

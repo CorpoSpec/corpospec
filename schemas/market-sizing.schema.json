@@ -196,7 +196,7 @@
       "type": "object"
     },
     "MarketUnit": {
-      "description": "Unit in which a market segment is measured. Internally tagged on `kind`.\n\nMirrors the Cockpit `MarketUnit` discriminated union (see\n`cockpit/src/components/onboarding/steps/step-market.tsx`). Currency\nsegments carry an ISO 4217 code; headcount-style segments (users, DAU,\nMAU, viewers, impressions) carry no additional data; bespoke units use\n`other` with a free-form label.",
+      "description": "Unit in which a market segment is measured. Internally tagged on `kind`.\n\nCurrency segments carry an ISO 4217 code. Counts such as users, DAU,\nMAU, viewers and impressions need no additional data. Use `other`\nwith a label for a custom unit.",
       "oneOf": [
         {
           "description": "Revenue / market-spend in a specific currency.",

@@ -11,11 +11,23 @@ fn bail<T>(message: impl Into<String>) -> Result<T> {
     Err(ReportError::Message(message.into()))
 }
 
-// These fields also occur on records already used by general templates.
-// The only template view of the new links is the filtered data-room appendix.
-// Clear the typed fields, never unrelated keys with the same spelling.
+// Clear the typed fields before serializing for any template. Keep unrelated
+// keys with the same spelling. The data-room appendix selects its own links.
 fn separate_operating_links(data: &mut corpospec_types::aggregate::CompanyData) {
     data.manifest.operating_model = None;
+    // Both historical and current spellings carry the same private prose.
+    for entity in &mut data.entities {
+        if let Some(custom) = &mut entity.custom {
+            custom.relationship_to_operating_entity = None;
+            custom.relationship_to_unstarter = None;
+        }
+    }
+    for role in &mut data.people.roles {
+        if let Some(boundaries) = role.custom.as_mut().and_then(|c| c.ip_boundaries.as_mut()) {
+            boundaries.employer_work = None;
+            boundaries.unstarter_work = None;
+        }
+    }
     if let Some(de) = &mut data.jurisdiction.de {
         de.handelsregister.incorporation_filing = None;
     }
@@ -785,6 +797,77 @@ mod tests {
                 .iter()
                 .any(|m| m.income_statement.is_some())
         );
+    }
+
+    #[test]
+    fn portable_text_stays_out_of_templates_and_register_summaries() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        copy_dir_recursive(&examples_root().join("forge"), root).unwrap();
+        let company = root.join("entity/company.yaml");
+        let manager = root.join("people/roles/general-manager.yaml");
+        let entity = std::fs::read_to_string(&company).unwrap();
+        let role = std::fs::read_to_string(&manager).unwrap();
+        for (relationship, work) in [
+            ("relationship_to_operating_entity", "employer_work"),
+            ("relationship_to_unstarter", "unstarter_work"),
+        ] {
+            std::fs::write(
+                &company,
+                format!("{entity}\ncustom:\n  primary_role: KEEP_ROLE\n  {relationship}: PRIVATE_RELATION\n"),
+            )
+            .unwrap();
+            std::fs::write(
+                &manager,
+                format!("{role}\ncustom:\n  ip_boundaries:\n    separation: KEEP_METHOD\n    {work}: PRIVATE_WORK\n"),
+            )
+            .unwrap();
+
+            let mut data = loader::load_company_data(root).unwrap();
+            let before = serde_json::to_value(&data).unwrap();
+            let role_index = before["people"]["roles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|r| r["id"] == "people/roles/general-manager")
+                .unwrap();
+            assert_eq!(
+                before["entities"][0]["custom"][relationship],
+                "PRIVATE_RELATION"
+            );
+            assert_eq!(
+                before["people"]["roles"][role_index]["custom"]["ip_boundaries"][work],
+                "PRIVATE_WORK"
+            );
+            separate_operating_links(&mut data);
+            let config = ReportConfig::from_profile(ReportProfile::DataRoom);
+            let after = loader::template_data(&mut data, root, &config).unwrap();
+            let custom = &after["entities"][0]["custom"];
+            let boundaries = &after["people"]["roles"][role_index]["custom"]["ip_boundaries"];
+            assert!(custom.get(relationship).is_none());
+            assert!(boundaries.get(work).is_none());
+            assert_eq!(custom["primary_role"], "KEEP_ROLE");
+            assert_eq!(boundaries["separation"], "KEEP_METHOD");
+
+            // The register reads the original records separately. It lists
+            // the paths without disclosing even the presence of either value.
+            let register = crate::register::Report::load(root, None, None, false).unwrap();
+            for (slug, path) in [
+                ("entity", format!("custom.{relationship}")),
+                ("role", format!("custom.ip_boundaries.{work}")),
+            ] {
+                let entry = register.entries.iter().find(|e| e.schema == slug).unwrap();
+                let field = entry.fields.iter().find(|f| f.path == path).unwrap();
+                assert_eq!(field.treatment, crate::register::Treatment::Withhold);
+                assert_eq!(field.records, None);
+                assert_eq!(field.samples, 0);
+                assert_eq!(field.summary, None);
+            }
+            for projection in [after.to_string(), serde_json::to_string(&register).unwrap()] {
+                assert!(!projection.contains("PRIVATE_RELATION"));
+                assert!(!projection.contains("PRIVATE_WORK"));
+            }
+        }
     }
 
     #[test]

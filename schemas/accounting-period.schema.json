@@ -40,7 +40,7 @@
         },
         {
           "const": "reopened",
-          "description": "Reopened after hard-close. Requires reopened_reason and a BDR\nreference per BDR 0066 L4-PERIOD-3.",
+          "description": "Reopened after a hard close. Include the justification and a reference\nto the business decision record in `reopened_reason`.",
           "type": "string"
         }
       ]

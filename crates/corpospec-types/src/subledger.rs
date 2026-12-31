@@ -102,7 +102,7 @@ pub struct InvoiceLine {
     pub vat_amount: f64,
     /// Line total before VAT.
     pub total_net: f64,
-    /// IFRS 15 / ASC 606 performance-obligation PathRef (BDR 0078).
+    /// Reference to the IFRS 15 / ASC 606 performance obligation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
     pub performance_obligation: Option<PathRef>,
@@ -117,11 +117,11 @@ pub struct InvoiceLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["coa"])))]
     pub gl_account_vat: Option<PathRef>,
-    /// PathRef into BDR 0065 Product when applicable.
+    /// Reference to the product, if applicable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["product"])))]
     pub product: Option<PathRef>,
-    /// PathRef into BDR 0065 OperatingSegment when applicable.
+    /// Reference to the operating segment, if applicable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["operating-segment"])))]
     pub segment: Option<PathRef>,

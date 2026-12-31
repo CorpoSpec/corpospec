@@ -54,8 +54,7 @@ pub enum ConsolidationMethod {
     /// share of post-acquisition profits.
     Equity,
     /// Fair-value through profit or loss (IFRS 10.27 investment-entity
-    /// exception). Only available when parent is an `InvestmentVehicle`
-    /// per BDR 0053.
+    /// exception). Only available when the parent is an `InvestmentVehicle`.
     FairValue,
     /// Outside the consolidation scope. Disclosure-only per IFRS 12.
     NotConsolidated,

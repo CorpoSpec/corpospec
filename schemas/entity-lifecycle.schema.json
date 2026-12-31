@@ -65,7 +65,7 @@
         },
         {
           "const": "conversion",
-          "description": "Formwechsel — change of legal form (GmbH → AG, UG → GmbH,\nLLC → C-Corp flip per BDR 0042).",
+          "description": "Formwechsel — change of legal form (GmbH → AG, UG → GmbH,\nLLC → C-Corp).",
           "type": "string"
         },
         {
@@ -105,7 +105,7 @@
         },
         {
           "const": "share_class_created",
-          "description": "New share class created (cross-references BDR 0067 cap-table event).",
+          "description": "Creation of a share class, linked to the corresponding cap-table event.",
           "type": "string"
         },
         {

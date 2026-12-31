@@ -29,7 +29,7 @@ use crate::common::*;
 #[cfg_attr(feature = "ts", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum ConsentChannel {
-    /// In-product consent prompt (Cockpit).
+    /// In-product consent prompt.
     InApp,
     /// Cookie banner / consent management platform.
     CookieBanner,

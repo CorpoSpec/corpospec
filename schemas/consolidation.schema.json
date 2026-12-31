@@ -130,7 +130,7 @@
         },
         {
           "const": "fair_value",
-          "description": "Fair-value through profit or loss (IFRS 10.27 investment-entity\nexception). Only available when parent is an `InvestmentVehicle`\nper BDR 0053.",
+          "description": "Fair-value through profit or loss (IFRS 10.27 investment-entity\nexception). Only available when the parent is an `InvestmentVehicle`.",
           "type": "string"
         },
         {

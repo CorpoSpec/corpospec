@@ -1,11 +1,11 @@
 {
   "$defs": {
     "Confidentiality": {
-      "description": "Cross-cutting confidentiality classification used across privacy,\nsecurity, knowledge, IR pillars. Default rendering rule: `corpospec-report`\nexcludes `Restricted | BoardOnly | InvestorOnly` records from public output\nunless an explicit audience parameter overrides. See BDR 0076 §1.",
+      "description": "Intended audience for this record. Report profiles and field rules\napply separately. Check recipients and contents before sharing.",
       "oneOf": [
         {
           "const": "public",
-          "description": "Safe to publish anywhere.",
+          "description": "Intended for public distribution.",
           "type": "string"
         },
         {
@@ -73,7 +73,7 @@
       "type": "string"
     },
     "PiiClass": {
-      "description": "Personal-data classification on every record carrying personal data, per\nBDR 0070 / BDR 0069 / BDR 0078. Used by `corpospec-report` to gate\nrendering and by the privacy pillar's RoPA records to determine\nsafeguards.",
+      "description": "Class of personal data in a record. Review the required safeguards\nand the fields included in each output before sharing.",
       "oneOf": [
         {
           "const": "none",
@@ -157,7 +157,7 @@
       "type": "object"
     },
     "TrustRole": {
-      "description": "Trust-specific role on a UBO record. Used when the subject entity is a\ntrust (BDR 0064 OpenQuestion 3); captured as a sub-role on\n`BeneficialOwner.trust_role`.",
+      "description": "When the entity is a trust, `BeneficialOwner.trust_role` records the\nbeneficial owner’s role in that trust.",
       "enum": [
         "settlor",
         "trustee",
@@ -274,7 +274,7 @@
   "$id": "https://corpospec.com/schemas/v0.21.0/ubo.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Beneficial-owner record per BDR 0064 §2.\n\nDistinct from `Stakeholder` (the cap-table economic position) and from\n`Person` (the natural-person record). One `BeneficialOwner` record\nper `(entity, person)` pair can cover multiple regimes.",
+  "description": "Beneficial ownership record.\n\nDistinct from `Stakeholder` (the cap-table economic position) and from\n`Person` (the natural-person record). One `BeneficialOwner` record\nper `(entity, person)` pair can cover multiple regimes.",
   "properties": {
     "chain": {
       "default": [],

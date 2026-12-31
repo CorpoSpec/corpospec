@@ -65,7 +65,7 @@ pub enum ApiAudience {
     Partner,
     /// Internal — within the org / between services.
     Internal,
-    /// First-party (Cockpit consumed only).
+    /// First-party client only.
     FirstParty,
 }
 

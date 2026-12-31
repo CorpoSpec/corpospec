@@ -195,7 +195,7 @@ pub enum DebtStatus {
     Forgiven,
 }
 
-/// Debt instrument record per BDR 0068 §5.
+/// Debt instrument and its financing terms.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "schema", schemars(deny_unknown_fields))]
@@ -230,8 +230,8 @@ pub struct Debt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ifrs9_classification: Option<Ifrs9DebtClass>,
     pub status: DebtStatus,
-    /// PathRef into BDR 0067 ConvertibleInstrumentDocument when this
-    /// debt is the debt-phase of a convertible.
+    /// Reference to the convertible instrument document when the debt
+    /// represents the debt phase of a convertible.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["convertible-instrument-doc"])))]
     pub convertible_doc_ref: Option<PathRef>,

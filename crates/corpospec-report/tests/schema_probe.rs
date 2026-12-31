@@ -64,6 +64,24 @@ fn witnesses(root: &Value, schema: &Value, depth: u8) -> Vec<Value> {
             doc[name] = value;
             docs.push(doc);
         }
+        // Historical and current spellings describe one optional fact.
+        // Generate a separate witness for each without supplying both.
+        if let Some(keys) = schema["not"]["required"].as_array() {
+            assert_eq!(keys.len(), 2);
+            let mut variants = Vec::new();
+            for doc in docs {
+                for key in keys {
+                    let mut sample = doc.clone();
+                    sample
+                        .as_object_mut()
+                        .unwrap()
+                        .remove(key.as_str().unwrap())
+                        .unwrap();
+                    variants.push(sample);
+                }
+            }
+            return variants;
+        }
         // Draft 2020-12 applies sibling properties alongside $ref and oneOf.
         // Include both the shared fields and each tagged variant's fields.
         if schema.get("$ref").is_some() || schema.get("oneOf").is_some() {
@@ -168,7 +186,7 @@ fn every_canonical_field_has_schema_valid_inventory_evidence() {
         })
         .collect::<std::collections::HashMap<_, _>>();
     assert_eq!(canonical.len(), 198);
-    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4824);
+    assert_eq!(canonical.values().map(BTreeSet::len).sum::<usize>(), 4826);
     let mut batches: Vec<Vec<(PathBuf, Value)>> = vec![];
     for root in published_roots() {
         let schema = &schemas[root.slug];

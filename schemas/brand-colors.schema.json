@@ -1,7 +1,7 @@
 {
   "$defs": {
     "BrandColor": {
-      "description": "A named brand color. Hex is the single source of truth.\nRGB/HSL/CMYK are derivable and excluded (D2).\nPantone is kept because it is a physical standard.",
+      "description": "A named brand color. Hex is the single source of truth.\nRGB, HSL and CMYK values are derived from hex and omitted.\nPantone is kept because it is a physical standard.",
       "properties": {
         "hex": {
           "pattern": "^#[0-9A-Fa-f]{3,8}$",

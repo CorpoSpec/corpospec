@@ -58,7 +58,7 @@
       "type": "object"
     },
     "MetricSourceSystem": {
-      "description": "Upstream system that produces the metric value.\n\nEnumerates the common systems UNSTARTER integrates with as a metric source.\nUse `Custom` for in-house systems, internal services, or anything not yet\nenumerated. `Other` is reserved as a forward-compatible escape hatch for\nsystems that are not yet part of the canonical list.",
+      "description": "Upstream system that produces the metric value.\n\nChoose the system that supplies the reading, such as a database or\npayment processor.\nUse `Custom` for in-house systems, internal services, or anything not yet\nenumerated. `Other` is reserved as a forward-compatible escape hatch for\nsystems that are not yet part of the canonical list.",
       "enum": [
         "manual",
         "postgres",

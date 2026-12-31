@@ -28,7 +28,7 @@ pub enum LeadSource {
     ImportedList,
     /// Existing customer expansion.
     ExistingCustomer,
-    /// Public sign-up (Cockpit free tier).
+    /// Public sign-up, such as a free account.
     SelfServiceSignUp,
     Other,
 }

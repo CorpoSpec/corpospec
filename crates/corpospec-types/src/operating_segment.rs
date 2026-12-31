@@ -45,9 +45,9 @@ pub enum SegmentStatus {
 
 /// IFRS 8 / ASC 280 Operating Segment record.
 ///
-/// One record per segment per reporting period. Membership is by PathRef
-/// into BDR 0065 plural Product / Brand records, BDR 0064 Entity records,
-/// and (for geographic segments) ISO 3166-1 country codes. The CODM is
+/// One record per segment per reporting period. Membership uses references
+/// to product, brand and entity records and, for geographic segments,
+/// ISO 3166-1 country codes. The CODM is
 /// the role that reviews segment performance and allocates resources —
 /// IFRS 8 §7 mandates explicit CODM identification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

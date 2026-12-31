@@ -147,7 +147,7 @@
           "type": "number"
         },
         "vendors": {
-          "description": "PathRefs into BDR 0078 Vendor records (committed spend).",
+          "description": "References to vendors for committed spending.",
           "items": {
             "$ref": "#/$defs/PathRef"
           },
@@ -231,7 +231,7 @@
   "$id": "https://corpospec.com/schemas/v0.21.0/use-of-funds.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Use-of-funds record per BDR 0068 §6.",
+  "description": "Allocation of funds from a financing round.",
   "properties": {
     "assumptions": {
       "items": {
@@ -274,7 +274,7 @@
     },
     "round_ref": {
       "$ref": "#/$defs/PathRef",
-      "description": "PathRef into BDR 0067 Round.",
+      "description": "Reference to the financing round.",
       "x-corpospec-ref": [
         "round"
       ]

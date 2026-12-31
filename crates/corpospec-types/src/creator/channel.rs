@@ -61,7 +61,7 @@ pub struct ChannelStatistics {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct Channel {
-    /// CorpoSpec PathRef (e.g. `creator/channels/unstarter-yt`).
+    /// CorpoSpec PathRef (e.g. `creator/channels/main-channel`).
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
     /// Owning legal entity (`PathRef` to `entity/`).
@@ -82,7 +82,7 @@ pub struct Channel {
     pub platform_uploads_id: Option<String>,
     pub title: String,
     pub description: String,
-    /// Creator handle (e.g. `@unstarter`). May be unset for new channels.
+    /// Creator handle (e.g. `@creator-acme`). May be unset for new channels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_url: Option<String>,
     /// Channel-creation timestamp on the platform; immutable. Persisted

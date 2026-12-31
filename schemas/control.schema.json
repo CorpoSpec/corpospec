@@ -264,7 +264,7 @@
   "description": "Security control implementation aligned with OSCAL component definition model.",
   "properties": {
     "assessor": {
-      "description": "Party that assessed the control. Accepts a CorpoSpec PathRef into `people/**`\n(e.g. `people/team/maik`) or an RFC 5321 email address for external assessors.\nRequired for audit trail — omit only for self-attestations that have not yet been reviewed.",
+      "description": "Party that assessed the control. Accepts a CorpoSpec PathRef into `people/**`\n(e.g. `people/team/alex-chen`) or an RFC 5321 email address for external assessors.\nRequired for audit trail — omit only for self-attestations that have not yet been reviewed.",
       "type": [
         "string",
         "null"

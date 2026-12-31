@@ -54,7 +54,7 @@ disclosure rules and can include identifiable records.
 
 ## Interpret the decisions
 
-The [decision table](src/register/fields.tsv) covers all 4,824 canonical
+The [decision table](src/register/fields.tsv) covers all 4,826 canonical
 paths across 198 record types in this development version.
 
 | Rule | Paths | Output |
@@ -64,7 +64,7 @@ paths across 198 record types in this development version.
 | Days | 385 | Earliest and latest supplied local calendar days |
 | Range | 130 | Minimum and maximum of selected nonmonetary measures |
 | Presence | 2,709 | Documents containing data, without the data itself |
-| Withhold | 1,051 | No individual count or value |
+| Withhold | 1,053 | No individual count or value |
 
 The register withholds incorporation filing and direct ownership references
 and all survey fields. The metric calculation choice may still signal that
@@ -88,7 +88,7 @@ inspection and verification. Open extensions are outside this review.
 Each tab-separated line names a schema, a rule and one or more
 space-separated canonical paths. A choices rule names one path and a
 fourth column lists the approved literals. Add each new canonical field
-once. The 317 typed paths under `custom` are withheld as a group for each
+once. The 319 typed paths under `custom` are withheld as a group for each
 applicable schema. The `custom.*` rule cannot promote an extension to a
 summary or presence count. Keep private data withheld. A new string value must never be copied
 into a summary solely because it matches the expected type.

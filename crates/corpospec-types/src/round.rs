@@ -121,11 +121,11 @@ pub struct Round {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["term-sheet"])))]
     pub term_sheet_ref: Option<PathRef>,
-    /// PathRef into the UseOfFunds record (BDR 0068).
+    /// Reference to the use-of-funds record for this round.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["use-of-funds"])))]
     pub use_of_funds_ref: Option<PathRef>,
-    /// PathRef into the DataRoom (BDR 0076).
+    /// Reference to the due diligence data room.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["artefact"])))]
     pub dd_room_ref: Option<PathRef>,

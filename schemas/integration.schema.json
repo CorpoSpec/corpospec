@@ -160,7 +160,7 @@
       ]
     },
     "ConnectorConfig": {
-      "description": "Typed connector-specific configuration. Internally tagged on `kind`.\n\nMatches the Cockpit `TypedConnectorConfig` union verbatim (see\n`cockpit/src/components/onboarding/connectors/connector-types.ts`).\nConnectors not yet typed (Stripe, HubSpot, Linear, PostHog, Cloudflare,\nSegment, Mixpanel) remain on `Integration.config: serde_json::Value`\nuntil each earns a variant here.",
+      "description": "Typed connector-specific configuration. Internally tagged on `kind`.\n\nUse `Integration.typed_config` for the connector variants listed here.\nStore settings for other connectors in `Integration.config`\n(`serde_json::Value`).",
       "oneOf": [
         {
           "additionalProperties": false,
@@ -239,7 +239,7 @@
               "type": "string"
             },
             "bundle_id": {
-              "description": "App bundle id (e.g. `com.kickgeist.app`).",
+              "description": "App bundle ID (e.g. `com.acme.workflow`).",
               "type": "string"
             },
             "category": {
@@ -354,7 +354,7 @@
               ]
             },
             "package_name": {
-              "description": "Application id (e.g. `com.kickgeist.app`).",
+              "description": "Application ID (e.g. `com.acme.workflow`).",
               "type": "string"
             },
             "target_sdk": {

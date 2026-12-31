@@ -161,7 +161,13 @@ fn every_schema_field_has_an_explicit_register_treatment() {
         .flatten()
         .filter(|k| k.starts_with("custom."))
         .count();
-    assert_eq!(typed_custom, 317, "Review the typed extension inventory.");
+    assert_eq!(typed_custom, 319, "Review the typed extension inventory.");
+    for (record, path) in [
+        ("entity", "custom.relationship_to_operating_entity"),
+        ("role", "custom.ip_boundaries.employer_work"),
+    ] {
+        assert!(canonical[record].contains(path), "Review {record}.{path}");
+    }
 }
 
 /// Keep the older static checks for the original sections as an additional

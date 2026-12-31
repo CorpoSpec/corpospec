@@ -195,7 +195,7 @@
       ]
     },
     "journal_entries": {
-      "description": "PathRefs into BDR 0066 journal entries since the previous\nsnapshot.",
+      "description": "References to journal entries since the previous cash snapshot.",
       "items": {
         "$ref": "#/$defs/PathRef"
       },

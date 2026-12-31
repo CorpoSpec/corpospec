@@ -73,8 +73,8 @@ pub struct Contact {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(extend("format" = "email")))]
     pub email: Option<String>,
-    /// Publicly listed contact phone number in E.164 format (e.g.
-    /// `+4970839702820`). Intended for external publication.
+    /// Public contact phone number in E.164 format, such as `+14155550142`.
+    /// Use a number intended for external publication.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phone: Option<String>,
 }
@@ -224,8 +224,7 @@ pub struct TaxStructure {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct BankingInfo {
-    /// Name of the bank or financial institution as it would appear on a
-    /// statement (e.g. "Sparkasse Pforzheim Calw", "Mercury", "Qonto").
+    /// Name of the bank or financial institution as printed on a statement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bank_name: Option<String>,
     /// International Bank Account Number (ISO 13616). Stored in its
@@ -285,12 +284,10 @@ pub struct AccidentInsurance {
     pub kundennummer: Option<String>,
 }
 
+crate::portable::portable_text! {
+    "EntityCustom", relationship_to_operating_entity, relationship_to_unstarter;
 /// Typed extension fields for Entity.
 /// Union of all jurisdiction-specific fields observed in .corpospec/ YAML data.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export))]
 pub struct EntityCustom {
     // GmbH / UG fields
     /// Registered share capital (Stammkapital) in euros. GmbH minimum is
@@ -310,12 +307,12 @@ pub struct EntityCustom {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sole_shareholder: Option<String>,
     /// Display-only list of managing directors (Geschäftsführer), as
-    /// PathRefs into `people/**` (e.g. `people/team/maik`). This field is
-    /// a convenience surface for the entity record; the authoritative
+    /// PathRefs into `people/**` (e.g. `people/team/alex-chen`). Keep the
+    /// entity record consistent with the authoritative
     /// appointment data (appointment date, representation powers
     /// alleinvertretungsberechtigt / befreit von § 181 BGB, Handels-
-    /// register reference) lives in the jurisdiction-de pillar's
-    /// `geschaeftsfuehrer` structured records. Keep both in sync.
+    /// register reference) in the jurisdiction-de pillar's
+    /// `geschaeftsfuehrer` structured records.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub geschaeftsfuehrer: Vec<String>,
     /// Planned milestone dates for an entity that is still in formation
@@ -375,12 +372,14 @@ pub struct EntityCustom {
     /// `capital_flow`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capital_flow_pre_pivot: Option<CapitalFlow>,
-    /// For sibling / parent entities in a group: description of
-    /// the relationship to the main operating entity (sole shareholder,
-    /// service provider, holding vehicle, etc.). UNSTARTER-specific
-    /// disclosure field; safe to omit for unrelated companies.
+    /// Describe this entity’s relationship with the operating company.
+    /// A description alone cannot establish ownership or control.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relationship_to_operating_entity: Option<String>,
+    /// Historical spelling of `relationship_to_operating_entity`. Supply only one spelling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relationship_to_unstarter: Option<String>,
+}
 }
 
 /// Company profile aligned with schema.org Organization and GLEIF LEI reference data.
@@ -391,7 +390,7 @@ pub struct EntityCustom {
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct Entity {
     /// PathRef identifier for this entity within the corpus, e.g.
-    /// `entity/beevelop-ug`. Must be unique across the repository.
+    /// `entity/acme-corp`. Must be unique across the repository.
     #[cfg_attr(feature = "schema", schemars(extend("x-corpospec-ref" = ["self"])))]
     pub id: PathRef,
     /// Legal form category — the kind of legal vehicle this entity is
@@ -401,20 +400,18 @@ pub struct Entity {
     pub entity_type: EntityType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entity_class: Option<EntityClass>,
-    /// Operating-classification of this entity per BDR 0053 — what kind of
-    /// business this entity *runs*. Distinct from `entity_type` (legal form)
-    /// and `entity_class` (hierarchy role). Optional for backwards
-    /// compatibility during the BDR review window; layer-7 validator emits
-    /// a hint when missing on a `LegalEntity` record (the default class).
+    /// Kind of business the entity runs. Use `type` for its legal
+    /// form and `entity_class` for its role in the hierarchy. A creator
+    /// business needs a channel and revenue stream or an owned outlet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business_type: Option<crate::business_type::BusinessType>,
     /// Full legal name as it appears in the commercial register
     /// (Handelsregister / Companies House / State filing), including the
-    /// legal-form suffix (e.g. "Acme GmbH", "Beevelop UG
-    /// (haftungsbeschränkt)", "Acme Corp, Inc.").
+    /// legal-form suffix (e.g. "Acme Corp GmbH", "Harbor Roast LLC",
+    /// "Acme Corp, Inc.").
     pub legal_name: String,
     /// Operating / trade name used for branding and marketing, without
-    /// the legal-form suffix (e.g. "Unstarter", "Acme"). Omit when the
+    /// the legal-form suffix (e.g. "Harbor Roast", "Acme"). Omit when the
     /// trade name equals the legal name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trade_name: Option<String>,
@@ -427,7 +424,7 @@ pub struct Entity {
     /// Free-form legal-form designation as registered locally (e.g.
     /// "GmbH (Gesellschaft mit beschränkter Haftung)", "UG
     /// (haftungsbeschränkt)", "C-Corp", "LLC"). Complements the
-    /// coarse-grained `entity_type` enum with the precise local label
+    /// coarse-grained `type` enum with the precise local label
     /// used in official documents.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legal_form: Option<String>,
@@ -439,13 +436,13 @@ pub struct Entity {
     /// carry its own currency declaration.
     pub functional_currency: IsoCurrency,
     /// Identifier assigned by the registration authority — e.g. German
-    /// Handelsregister `HRB 765497`, Delaware file number `7891234`,
+    /// Handelsregister `HRB ACME-EXAMPLE`, Delaware file number `7891234`,
     /// UK Companies House number `12345678`. Include the prefix where
     /// it is part of the canonical identifier (e.g. `HRB`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registration_number: Option<String>,
     /// Name of the authority that maintains the registration (e.g.
-    /// "Amtsgericht Stuttgart", "Delaware Division of Corporations",
+    /// "Amtsgericht Charlottenburg", "Delaware Division of Corporations",
     /// "Companies House"). Paired with `registration_number` to locate
     /// the authoritative public record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -466,7 +463,7 @@ pub struct Entity {
     pub company_purpose: Option<String>,
     /// Registered seat (Sitz der Gesellschaft) — the city or municipality
     /// recorded in the commercial register as the entity's legal seat,
-    /// e.g. "Berlin", "Dobel, Germany". Free-form by design: the seat is
+    /// e.g. "Berlin", "Astoria, OR". Free-form by design: the seat is
     /// often just a municipality name, not a full postal address, and
     /// can diverge from the operating address (`address`). For the
     /// structured operating address use `address` instead.
