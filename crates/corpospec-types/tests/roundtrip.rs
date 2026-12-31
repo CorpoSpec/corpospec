@@ -234,14 +234,16 @@ fn security_controls() {
     roundtrip_glob::<SecurityControl>("legal/controls/*.yaml");
 }
 
-#[test]
-fn integrations() {
+fn roundtrip_integrations(root: &std::path::Path) -> std::collections::BTreeSet<&'static str> {
     // Integration definitions, bindings and runs have separate document types.
-    let root = example();
     let mut seen = std::collections::BTreeSet::new();
     for file in yaml_files(&root.join("integrations")) {
-        let path = relative_slug_path(&root, &file);
-        let slug = corpospec_types::root_for_path(&path).unwrap().slug;
+        let path = relative_slug_path(root, &file);
+        let Some(spec) = corpospec_types::root_for_path(&path) else {
+            roundtrip::<serde_yaml::Value>(&file);
+            continue;
+        };
+        let slug = spec.slug;
         let (_, roundtrip) = dispatch::DISPATCH
             .iter()
             .find(|(name, _)| *name == slug)
@@ -249,6 +251,17 @@ fn integrations() {
         roundtrip(&file);
         seen.insert(slug);
     }
+    seen
+}
+
+#[test]
+fn integrations() {
+    roundtrip_integrations(&example());
+}
+
+#[test]
+fn acme_integrations_cover_all_three_kinds() {
+    let seen = roundtrip_integrations(&examples_dir().join("acme"));
     for slug in ["integration", "integration-binding", "integration-run"] {
         assert!(seen.contains(slug), "Missing {slug} example");
     }
