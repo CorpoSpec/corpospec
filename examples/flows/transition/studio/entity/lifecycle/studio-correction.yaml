@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+id: entity/lifecycle/studio-correction
+entity: entity/studio
+event: registered_seat_change
+effective_date: "2026-03-26"
+recorded_date: "2026-04-04"
+corrects: entity/lifecycle/studio-exit
+note: "The old address record closed. The studio continued at its new registered seat."
+content_hash: sha256:8c6d5ebc4fd761c892fce1eb4e63ac748d71dceb0277f5e904dd190cd371f0c4

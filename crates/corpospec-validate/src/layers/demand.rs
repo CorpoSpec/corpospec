@@ -14,7 +14,7 @@ fn date(value: &Value) -> Option<NaiveDate> {
 
 /// A file stem and an id can be two names for one record. Refuse ambiguous
 /// evidence if a different record claims the same name.
-fn index<'a>(records: &[Record<'a>]) -> BTreeMap<&'a str, Option<Record<'a>>> {
+pub(super) fn index<'a>(records: &[Record<'a>]) -> BTreeMap<&'a str, Option<Record<'a>>> {
     let mut keys = BTreeMap::new();
     for &record in records {
         let stem = record

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Private entity transitions · CorpoSpec</title>
+<style>
+*{box-sizing:border-box}
+body{color:#152f33;background:#f4f6f5;margin:0;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,64rem);margin:auto;padding:2rem 0}
+header,.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem}
+header{color:#405a60;padding-bottom:1rem;border-bottom:1px solid #b9c9c7}
+h1{font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.1;letter-spacing:-.03em}
+h2{font-size:1.15rem;overflow-wrap:anywhere;margin:.2rem 0}
+h3{margin:2rem 0 .75rem}p{color:#425a5e;max-width:85ch}
+article{background:white;border:1px solid #c6d3d2;border-radius:12px;padding:1rem 1.2rem;margin:1rem 0}
+strong{color:#066559}strong.warn{color:#904015}
+.row{display:grid;grid-template-columns:11rem minmax(0,1fr) 9rem;gap:.3rem 1.25rem;padding:.9rem 0;border-top:1px solid #dfe8e7;line-height:1.4;margin-top:.7rem;break-inside:avoid}
+code,small{display:block;color:#435b60;font-size:.88rem;margin-top:.25rem;overflow-wrap:anywhere}
+.row div{overflow-wrap:anywhere}.dates{font-variant-numeric:tabular-nums}
+.status{text-align:right;font-weight:650}.superseded{color:#665e5e}.scheduled{color:#485398}
+button{background:white;color:inherit;border:1px solid #8da7a6;border-radius:8px;padding:.65rem 1rem;cursor:pointer;font:inherit}
+@media(max-width:670px){.row{grid-template-columns:1fr}.status{text-align:left}.dates small{display:inline;padding-left:.5rem}article{padding:.8rem}main{padding-top:.75rem}}
+@media print{body{background:white;font-size:10pt}button{display:none}main{width:100%;padding:0}article{padding:.6rem}h2,h3{break-after:avoid}.row{grid-template-columns:11rem minmax(0,1fr) 9rem}}
+</style></head>
+<body><main>
+<header>CorpoSpec &nbsp; / &nbsp; Private review<button id="print" type="button">Print report</button></header>
+<div class="top"><h1>Entity transitions</h1><strong id="verdict"></strong></div>
+<div class="dates" id="dates"></div><p id="basis"></p>
+<section id="entities" aria-label="Entity histories"></section>
+<h3 id="queue"></h3><section id="work" aria-label="Handoff review"></section>
+<p>Unassigned contracts have no established local owner. Review them separately. An empty queue does not establish that all obligations have been discharged.</p>
+<noscript>Enable JavaScript locally to view this offline report.</noscript>
+</main>
+<script id="data" type="application/json"><!--DATA--></script>
+<script>
+const byId=id=>document.getElementById(id);
+const report=JSON.parse(byId("data").textContent);
+function add(parent,tag,value,cls){
+  const el=document.createElement(tag);
+  if(cls)el.className=cls;
+  if(value)el.textContent=value;
+  parent.append(el);
+  return el;
+}
+const words=s=>s.replaceAll("_"," ");
+byId("print").addEventListener("click",()=>window.print());
+byId("verdict").textContent=report.passed?"PASS":"REVIEW";
+if(!report.passed)byId("verdict").className="warn";
+byId("dates").textContent="Effective "+report.as_of+"  ·  Known "+report.known_on;
+byId("basis").textContent=report.basis;
+if(!report.entities.length)add(byId("entities"),"p","No entity records.");
+for(const entity of report.entities){
+  const box=add(byId("entities"),"article");
+  const top=add(box,"div",null,"top");
+  add(top,"h2",entity.entity);
+  add(top,"strong",(entity.status||"unknown")+" · "+entity.history,entity.history==="anchored"?"":"warn");
+  if(entity.reason)add(box,"p",entity.reason);
+  if(!entity.events.length&&!entity.reason)add(box,"p","No observed event by this recording cutoff.");
+  for(const item of entity.events){
+    const row=add(box,"div",null,"row");
+    const day=add(row,"div",item.effective_date,"dates");
+    add(day,"small","Recorded "+item.recorded_date);
+    const detail=add(row,"div",words(item.event));
+    add(detail,"code",item.id);
+    if(item.corrects)add(detail,"small","Replaces "+item.corrects);
+    const mark=add(row,"div",item.disposition,"status "+item.disposition);
+    if(item.status_after)add(mark,"small",item.status_after);
+  }
+}
+byId("queue").textContent="Handoff review · "+report.work.length;
+if(report.work.length){
+  const box=add(byId("work"),"article");
+  for(const item of report.work){
+    const row=add(box,"div",null,"row");
+    add(row,"div",item.date,"dates");
+    const detail=add(row,"div",item.reason);
+    add(detail,"code",item.id);
+    add(row,"div",item.entity||"Owner unassigned","status");
+  }
+}
+</script></body></html>

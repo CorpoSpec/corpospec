@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+id: entity/lifecycle/studio-entry
+entity: entity/studio
+event: registry_entry
+effective_date: "2022-05-04"
+recorded_date: "2022-05-04"
+content_hash: sha256:c7f10dc20e4c27d46b77376caf4cba0e7c4b7fe935fed0a2cb7a09f33d58c0fe

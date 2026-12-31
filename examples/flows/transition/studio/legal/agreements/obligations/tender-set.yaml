@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/agreement-obligation.schema.json
+id: legal/agreements/obligations/tender-set
+entity: entity/studio
+agreement: legal/contracts/mill-house
+owner: people/team/ellen
+requirement: Deliver the Mill House tender set to Granite Loom for acceptance.
+effective_from: "2026-03-25"
+due_on: "2026-06-15"
+status: open

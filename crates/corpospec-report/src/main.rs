@@ -20,6 +20,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum CliCommand {
+    /// Replay dated entity changes and review outstanding handoffs (private)
+    Transition {
+        #[command(flatten)]
+        options: corpospec_report::transition::Options,
+        #[arg(long)]
+        json: bool,
+    },
     /// Check company outcomes from dated source values, costs and quantities (private)
     Measures {
         #[command(flatten)]
@@ -155,6 +162,18 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     let result = match cli.command {
+        Some(CliCommand::Transition { options, json }) => options.run().and_then(|report| {
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout().lock(), &report)?;
+                println!();
+            } else {
+                print!("{}", report.text());
+            }
+            if options.check {
+                report.enforce()?;
+            }
+            Ok(())
+        }),
         Some(CliCommand::Measures { options, .. }) if options.schema => {
             println!("{}", corpospec_report::measures::Plan::schema());
             Ok(())

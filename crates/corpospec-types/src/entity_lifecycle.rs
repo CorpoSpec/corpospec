@@ -165,48 +165,26 @@ impl EntityLifecycleEvent {
     }
 }
 
-/// Derive the entity's current status from a chronological log of events.
-///
-/// Folds from the earliest event forward; the latest non-corrected event
-/// determines the active status. Returns `StatusActive::Planned` when the
-/// log is empty.
-pub fn derive_status(events: &[EntityLifecycleEvent]) -> StatusActive {
-    let mut events: Vec<&EntityLifecycleEvent> = events.iter().collect();
-    events.sort_by(|a, b| a.effective_date.0.cmp(&b.effective_date.0));
+mod replay;
+pub use replay::{Decision, Disposition, Timeline, latest, replay};
 
-    let mut status = StatusActive::Planned;
-    for event in events {
-        if event.corrects.is_some() {
-            // Correction events do not change the derived status; the
-            // underlying corrected event is what was authoritative.
-            continue;
+/// Compatibility projection using all recorded events. Use [replay()] with
+/// explicit cutoffs, or [latest], to distinguish missing evidence from errors.
+/// This scalar cannot represent either. It never revives a dissolved entity
+/// on an invalid sequence, or interprets a name change as activation.
+pub fn derive_status(events: &[EntityLifecycleEvent]) -> StatusActive {
+    match latest(events) {
+        Ok(history) => history.status.unwrap_or(StatusActive::Planned),
+        Err(_)
+            if events.iter().any(EntityLifecycleEvent::is_terminal)
+                && events
+                    .windows(2)
+                    .all(|pair| pair[0].entity == pair[1].entity) =>
+        {
+            StatusActive::Dissolved
         }
-        status = match event.event {
-            LifecycleEvent::FormationDeed => StatusActive::PreIncorporation,
-            LifecycleEvent::RegistryEntry => StatusActive::Active,
-            LifecycleEvent::CapitalPaidIn
-            | LifecycleEvent::CapitalIncrease
-            | LifecycleEvent::CapitalDecrease
-            | LifecycleEvent::DormancyLifted
-            | LifecycleEvent::ShareClassCreated
-            | LifecycleEvent::ShareClassRetired
-            | LifecycleEvent::RegisteredSeatChange
-            | LifecycleEvent::NameChange
-            | LifecycleEvent::AcquisitionBy
-            | LifecycleEvent::Conversion
-            | LifecycleEvent::Redomiciliation
-            | LifecycleEvent::MergerOf
-            | LifecycleEvent::Demerger => StatusActive::Active,
-            LifecycleEvent::DormancyDeclared => StatusActive::Inactive,
-            LifecycleEvent::LiquidationResolved | LifecycleEvent::LiquidationStarted => {
-                StatusActive::Inactive
-            }
-            LifecycleEvent::LiquidationCompleted
-            | LifecycleEvent::Deregistration
-            | LifecycleEvent::MergerInto => StatusActive::Dissolved,
-        };
+        Err(_) => StatusActive::Planned,
     }
-    status
 }
 
 #[cfg(test)]
@@ -311,5 +289,124 @@ mod tests {
         ];
         let status = derive_status(&events);
         assert_eq!(status, StatusActive::Active);
+    }
+
+    #[test]
+    fn administrative_events_cannot_reactivate_an_entity() {
+        for (cause, expected) in [
+            (LifecycleEvent::DormancyDeclared, StatusActive::Inactive),
+            (LifecycleEvent::LiquidationStarted, StatusActive::Inactive),
+            (LifecycleEvent::Deregistration, StatusActive::Dissolved),
+        ] {
+            let events = [
+                sample_event(LifecycleEvent::RegistryEntry, "2024-01-01"),
+                sample_event(cause, "2025-02-01"),
+                sample_event(LifecycleEvent::NameChange, "2025-02-02"),
+            ];
+            assert_eq!(derive_status(&events), expected);
+        }
+    }
+
+    fn noted(kind: LifecycleEvent, day: &str, recorded: &str) -> EntityLifecycleEvent {
+        let mut event = sample_event(kind, day);
+        event.id = PathRef(format!("entity/lifecycle/{recorded}-{kind:?}"));
+        event.recorded_date = Some(IsoDate(recorded.into()));
+        event
+    }
+
+    #[test]
+    fn knowledge_is_inclusive_and_replacement_can_change_the_effective_date() {
+        use LifecycleEvent::*;
+        let registration = noted(RegistryEntry, "2024-02-29", "2024-03-01");
+        let deletion = noted(Deregistration, "2024-04-04", "2024-04-05");
+        let mut replacement = noted(Deregistration, "2024-07-01", "2024-05-01");
+        replacement.corrects = Some(deletion.id.clone());
+        let mut correction = noted(DormancyDeclared, "2024-04-04", "2024-05-02");
+        correction.corrects = Some(replacement.id.clone());
+        let mut events = [correction, registration, replacement, deletion];
+        let history = |known| replay(&events, "2024-04-04", known).unwrap();
+        assert!(history("2024-02-29").events.is_empty());
+        assert_eq!(history("2024-04-04").status, Some(StatusActive::Active));
+        assert_eq!(history("2024-04-05").status, Some(StatusActive::Dissolved));
+        let revised = history("2024-05-01");
+        assert_eq!(revised.events.len(), 3);
+        assert_eq!(revised.status, Some(StatusActive::Active));
+        assert_eq!(revised.events[1].disposition, Disposition::Superseded);
+        assert_eq!(revised.events[2].disposition, Disposition::Scheduled);
+        let last = history("2024-05-02");
+        assert_eq!(last.status, Some(StatusActive::Inactive));
+        events.reverse();
+        assert_eq!(last, replay(&events, "2024-04-04", "2024-05-02").unwrap());
+        assert_eq!(derive_status(&events), StatusActive::Inactive);
+    }
+
+    #[test]
+    fn an_unknown_start_or_recording_day_never_substitutes_for_evidence() {
+        let mut event = sample_event(LifecycleEvent::NameChange, "2024-10-01");
+        assert_eq!(latest(std::slice::from_ref(&event)).unwrap().status, None);
+        assert!(replay(std::slice::from_ref(&event), "2024-10-01", "2024-10-01").is_err());
+        event.event = LifecycleEvent::Deregistration;
+        let partial = latest(&[event]).unwrap();
+        assert!(!partial.anchored);
+        assert_eq!(partial.status, Some(StatusActive::Dissolved));
+        for day in [
+            "2023-02-29",
+            "0000-01-01",
+            "1900-02-29",
+            "2026-04-31",
+            "2024-1-01",
+            "é026-07-01",
+        ] {
+            assert!(replay(&[], day, "2025-01-01").is_err());
+            assert!(replay(&[], "2000-02-29", day).is_err());
+        }
+    }
+
+    #[test]
+    fn order_same_day_legal_sequences_and_reject_ambiguous_or_impossible_transitions() {
+        use LifecycleEvent::*;
+        let entry = |kind| noted(kind, "2026-02-10", "2026-02-11");
+        let mut events = [
+            entry(RegistryEntry),
+            entry(FormationDeed),
+            entry(LiquidationCompleted),
+            entry(LiquidationStarted),
+            entry(LiquidationResolved),
+            entry(Deregistration),
+        ];
+        let trace = latest(&events).unwrap();
+        assert_eq!(trace.terminal_on.as_deref(), Some("2026-02-10"));
+        assert_eq!(trace.events.first().unwrap().event, FormationDeed);
+        events.reverse();
+        assert_eq!(trace, latest(&events).unwrap());
+        for invalid in [
+            [entry(DormancyDeclared), entry(DormancyLifted)],
+            [
+                entry(Deregistration),
+                noted(CapitalIncrease, "2026-02-11", "2026-02-12"),
+            ],
+            [
+                entry(LiquidationStarted),
+                noted(DormancyLifted, "2026-02-11", "2026-02-12"),
+            ],
+            [entry(RegistryEntry), entry(RegistryEntry)],
+            [entry(MergerInto), entry(LiquidationCompleted)],
+        ] {
+            assert!(latest(&invalid).is_err());
+        }
+        let a = entry(RegistryEntry);
+        let mut b = noted(RegistryEntry, "2026-02-09", "2026-02-12");
+        b.corrects = Some(a.id.clone());
+        let mut c = noted(RegistryEntry, "2026-02-08", "2026-02-13");
+        c.corrects = Some(a.id.clone());
+        let mut branch = [a, b, c];
+        assert!(latest(&branch).is_err());
+        branch[2].corrects = Some(branch[1].id.clone());
+        assert!(latest(&branch).is_ok());
+        branch[1].corrects = Some(branch[2].id.clone());
+        assert!(latest(&branch).is_err());
+        branch[1].corrects = Some(branch[0].id.clone());
+        branch[2].entity = PathRef("entity/other".into());
+        assert!(latest(&branch).is_err());
     }
 }

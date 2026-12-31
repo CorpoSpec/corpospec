@@ -146,6 +146,16 @@ corpospec-report sessions . --corpospec-dir examples/swim --as-of 2026-05-18 --c
 [Service delivery](SESSIONS.md) explains how a replacement fulfils the
 original booking and how to review outstanding visits at an earlier cutoff.
 
+## Replay a legal entity’s history
+
+The [transition review](TRANSITION.md) separates the effective date from
+what had been recorded by a chosen day. It also lists handoff candidates
+when the history records a termination.
+
+```sh
+corpospec report transition . --corpospec-dir examples/acme --entity entity/company-eu-gmbh --as-of 2025-09-18 --known-on 2025-09-19 --check
+```
+
 ## Compare inventory to a counted quantity
 
 ```sh

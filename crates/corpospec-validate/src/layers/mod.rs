@@ -28,6 +28,7 @@ pub mod scalar_style;
 pub mod schema_validation;
 pub mod sessions;
 mod stewardship;
+pub mod transition;
 mod workforce;
 pub mod yaml_syntax;
 

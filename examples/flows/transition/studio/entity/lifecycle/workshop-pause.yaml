@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://corpospec.com/schemas/v0.20.0/entity-lifecycle.schema.json
+id: entity/lifecycle/workshop-pause
+entity: entity/workshop
+event: dormancy_declared
+effective_date: "2026-03-30"
+recorded_date: "2026-04-05"
+content_hash: sha256:b65573764902e7542666293dbe3476e32a7fbc416b6d0d36a518c3a3022044f0

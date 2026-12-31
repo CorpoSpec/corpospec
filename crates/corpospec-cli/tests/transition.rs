@@ -1,113 +1,229 @@
-//! Exercise the public marketplace plan with a fictional succession exercise.
+//! The synthetic exit is an overlay. Keep the eight source companies intact.
 use assert_cmd::Command;
+use corpospec_validate::{integrity::content_hash, yaml::Budget};
 use serde_json::{Value, json};
-use std::fs;
-use std::path::Path;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use tempfile::{TempDir, tempdir};
 
-fn copy_tree(source: &Path, destination: &Path) {
-    fs::create_dir_all(destination).unwrap();
-    for entry in fs::read_dir(source).unwrap() {
-        let entry = entry.unwrap();
-        let kind = entry.file_type().unwrap();
-        let target = destination.join(entry.file_name());
-        if kind.is_dir() {
-            copy_tree(&entry.path(), &target);
+const EXIT: &str = "entity/lifecycle/studio-exit.yaml";
+const CORRECTION: &str = "entity/lifecycle/studio-correction.yaml";
+
+fn examples() -> PathBuf {
+    std::env::var_os("CORPOSPEC_EXAMPLES_ROOT").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples"),
+        PathBuf::from,
+    )
+}
+
+fn copy(source: &Path, dest: &Path) {
+    fs::create_dir_all(dest).unwrap();
+    for item in fs::read_dir(source).unwrap() {
+        let item = item.unwrap();
+        let target = dest.join(item.file_name());
+        if item.file_type().unwrap().is_dir() {
+            copy(&item.path(), &target);
         } else {
-            assert!(
-                kind.is_file() && !target.exists(),
-                "unexpected overlay at {target:?}"
-            );
-            fs::copy(entry.path(), target).unwrap();
+            fs::copy(item.path(), target).unwrap();
         }
     }
 }
 
-fn cli() -> Command {
-    Command::new(assert_cmd::cargo::cargo_bin!("corpospec"))
+fn studio() -> TempDir {
+    let temp = tempdir().unwrap();
+    copy(&examples().join("studio"), temp.path());
+    copy(&examples().join("flows/transition/studio"), temp.path());
+    temp
+}
+
+fn edit(file: PathBuf, mutate: impl FnOnce(&mut Value)) {
+    let mut v = Budget::default().parse(&fs::read(&file).unwrap()).unwrap();
+    mutate(&mut v);
+    if v.get("content_hash").is_some() {
+        v["content_hash"] = json!(content_hash(&v).unwrap());
+    }
+    fs::write(file, serde_json::to_string(&v).unwrap()).unwrap();
+}
+
+fn command(dir: &Path, day: &str) -> Command {
+    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("corpospec"));
+    cmd.args(["report", "transition", "--as-of", day, "--corpospec-dir"])
+        .arg(dir);
+    cmd
+}
+fn checked(cmd: &mut Command, passed: bool) -> Value {
+    let result = cmd
+        .args(["--format", "json", "--check"])
+        .assert()
+        .code(i32::from(!passed));
+    let v: Value = serde_json::from_slice(&result.get_output().stdout).unwrap();
+    assert_eq!(v["passed"], passed);
+    v
 }
 
 #[test]
-fn transfer_requires_both_retirement_evidence_and_a_transition_record() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let plans = examples.join("flows/lifecycle");
-    let work = tempfile::tempdir().unwrap();
-    let data = work.path().join(".corpospec");
-    let baseline = work.path().join("complete");
-    copy_tree(&examples.join("relay"), &data);
-    copy_tree(&plans.join("transition"), &data);
-
-    let result = cli()
-        .arg("validate")
-        .arg(work.path())
-        .args(["--format", "json"])
-        .assert()
-        .success();
-    let report: Value = serde_json::from_slice(&result.get_output().stdout).unwrap();
-    let layers = report["layers"].as_array().unwrap();
-    assert_eq!(layers.len(), 7);
-    for (index, layer) in layers.iter().enumerate() {
-        assert_eq!(layer["layer"], index + 1);
-        assert_eq!(layer["passed"], true, "{layer}");
-    }
-
-    let inspect = || {
-        let mut command = cli();
-        command
-            .arg("lifecycle")
-            .arg(work.path())
-            .arg("--plan")
-            .arg(plans.join("marketplace.json"))
-            .args([
-                "--as-of",
-                "2026-06-05",
-                "--format",
-                "json",
-                "--require",
-                "transfer",
-            ]);
-        command
-    };
-    let ready = inspect().assert().success();
-    let assessment: Value = serde_json::from_slice(&ready.get_output().stdout).unwrap();
-    assert_eq!(assessment["invalid"], 0);
-    assert_eq!(assessment["unmapped"], 0);
-    let stages = assessment["stages"].as_array().unwrap();
-    assert_eq!(stages.len(), 10);
-    assert!(stages.iter().all(|stage| stage["status"] == "observed"));
-    copy_tree(&data, &baseline);
-
-    // Remove one item at a time from the disposable copy. The same day and
-    // baseline keep changes in risk freshness out of these regressions.
-    for (missing, expected) in [
-        ("product/lifecycle.yaml", json!(["retire", "transfer"])),
-        (
-            "legal/retention/pilot-exports.yaml",
-            json!(["retire", "transfer"]),
-        ),
-        (
-            "entity/lifecycle/company/2026-06-05-acquisition.yaml",
-            json!(["transfer"]),
-        ),
+fn late_corrections_and_independent_entities_have_separate_timelines() {
+    let dir = studio();
+    let run = || command(dir.path(), "2026-03-31");
+    let html = dir.path().join("private.html");
+    let original = checked(run().arg("--html").arg(&html), false);
+    assert_eq!(original["known_on"], "2026-03-31");
+    assert_eq!(original["entities"][0]["entity"], "entity/studio");
+    assert_eq!(original["entities"][0]["status"], "dissolved");
+    assert_eq!(original["entities"][0]["terminal_on"], "2026-03-26");
+    assert_eq!(original["entities"][1]["status"], "active");
+    let items = original["work"].as_array().unwrap();
+    assert_eq!(items.len(), 4);
+    assert_eq!(items[0]["id"], "legal/contracts/mill-house");
+    assert_eq!(items[0]["entity"], "entity/studio");
+    assert_eq!(items[1]["id"], "legal/contracts/sightline");
+    assert!(items[1]["entity"].is_null());
+    assert_eq!(
+        items[2]["id"],
+        "financials/subledger/invoices-issued/mill-design"
+    );
+    assert_eq!(items[3]["schema"], "agreement-obligation");
+    let page = fs::read_to_string(&html).unwrap();
+    let data = page
+        .split_once(r#"<script id="data" type="application/json">"#)
+        .unwrap()
+        .1
+        .split_once("</script>")
+        .unwrap()
+        .0;
+    assert_eq!(serde_json::from_str::<Value>(data).unwrap(), original);
+    for hidden in [
+        "studio-correction",
+        "workshop-pause",
+        "Synthetic mistaken",
+        "Granite Loom",
+        "content_hash",
     ] {
-        let removed = work.path().join("withheld.yaml");
-        fs::rename(data.join(missing), &removed).unwrap();
-        let failed = inspect().arg("--baseline").arg(&baseline).assert().code(1);
-        let change: Value = serde_json::from_slice(&failed.get_output().stdout).unwrap();
-        assert_eq!(change["invalid"], 0);
-        assert_eq!(change["regressions"], expected, "{missing}");
-        let stages = change["stages"].as_array().unwrap();
-        let stage = |id: &str| stages.iter().find(|s| s["id"] == id).unwrap();
-        let transfer = stage("transfer");
-        if missing.starts_with("entity/") {
-            assert_eq!(stage("retire")["status"], "observed");
-            assert_eq!(transfer["status"], "missing");
-            assert_eq!(transfer["checks"][0]["selected"], 0);
-        } else {
-            assert_eq!(stage("retire")["status"], "missing");
-            assert_eq!(transfer["status"], "blocked");
-            assert_eq!(transfer["blocked_by"], json!(["retire"]));
-            assert_eq!(transfer["checks"][0]["matched"], 1);
-        }
-        fs::rename(&removed, data.join(missing)).unwrap();
+        assert!(!page.contains(hidden), "{hidden}");
     }
+    run().arg("--html").arg(&html).assert().failure();
+    assert_eq!(fs::read_to_string(&html).unwrap(), page);
+    let corrected = checked(run().args(["--known-on", "2026-04-04"]), true);
+    assert_eq!(corrected["entities"][0]["status"], "active");
+    assert_eq!(corrected["entities"][1]["status"], "active");
+    assert!(corrected["work"].as_array().unwrap().is_empty());
+    assert!(
+        corrected["entities"][0]["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["id"] == "entity/lifecycle/studio-exit" && e["disposition"] == "superseded")
+    );
+    let later = checked(run().args(["--known-on", "2026-04-05"]), true);
+    assert_eq!(later["entities"][0], corrected["entities"][0]);
+    assert_eq!(later["entities"][1]["status"], "inactive");
+    let workshop = checked(run().args(["--entity", "entity/company-workshop"]), true);
+    assert_eq!(workshop["entities"], json!([original["entities"][1]]));
+    assert!(workshop["work"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn never_guess_status_before_an_entry_or_without_a_recording_day() {
+    let company = examples().join("acme");
+    let berlin = |day| {
+        let mut cmd = command(&company, day);
+        cmd.args(["--entity", "entity/company-eu-gmbh"]);
+        cmd
+    };
+    let original = checked(&mut berlin("2025-09-18"), false);
+    assert_eq!(original["entities"][0]["history"], "unobserved");
+    assert!(original["entities"][0]["status"].is_null());
+    let later = checked(
+        berlin("2025-09-18").args(["--known-on", "2025-09-19"]),
+        true,
+    );
+    assert_eq!(later["entities"][0]["status"], "active");
+    let parent = checked(
+        command(&company, "2026-01-01").args(["--entity", "entity/company"]),
+        false,
+    );
+    assert!(parent["entities"][0]["status"].is_null());
+    let dir = studio();
+    let entry = dir.path().join("entity/lifecycle/studio-entry.yaml");
+    edit(entry.clone(), |v| {
+        v.as_object_mut().unwrap().remove("recorded_date");
+    });
+    let review = checked(&mut command(dir.path(), "2026-03-31"), false);
+    assert_eq!(review["entities"][0]["history"], "unsupported");
+    assert_eq!(review["entities"][1]["status"], "active");
+    fs::remove_file(entry).unwrap();
+    let partial = checked(&mut command(dir.path(), "2026-03-31"), false);
+    assert_eq!(partial["entities"][0]["history"], "partial");
+    assert_eq!(partial["entities"][0]["status"], "dissolved");
+    assert_eq!(partial["work"].as_array().unwrap().len(), 4);
+}
+
+#[test]
+fn paid_in_the_checkout_does_not_establish_a_payment_by_the_cutoff() {
+    let dir = studio();
+    edit(dir.path().join(EXIT), |v| {
+        v["effective_date"] = json!("2026-02-15");
+        v["recorded_date"] = json!("2026-02-15");
+    });
+    let run = |day| {
+        checked(
+            command(dir.path(), day).args(["--entity", "entity/studio"]),
+            false,
+        )
+    };
+    let pending = run("2026-02-19");
+    let row = &pending["work"][2];
+    assert_eq!(
+        row["id"],
+        "financials/subledger/invoices-issued/mill-survey"
+    );
+    assert!(
+        row["reason"]
+            .as_str()
+            .unwrap()
+            .contains("timing unconfirmed")
+    );
+    assert_eq!(run("2026-02-20")["work"].as_array().unwrap().len(), 2);
+    let payable = run("2026-02-16");
+    assert!(
+        payable["work"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["schema"] == "invoice-received")
+    );
+}
+
+#[test]
+fn invalid_cutoffs_broken_history_and_tampered_content_fail_closed() {
+    let dir = studio();
+    let run = || command(dir.path(), "2026-03-31");
+    command(dir.path(), "2026-02-29").assert().failure();
+    run().args(["--known-on", "2026-2-01"]).assert().failure();
+    run().args(["--entity", "entity/absent"]).assert().failure();
+    let correction = dir.path().join(CORRECTION);
+    let original = fs::read(&correction).unwrap();
+    for (field, val) in [
+        ("entity", "entity/workshop"),
+        ("corrects", "entity/lifecycle/studio-correction"),
+        ("recorded_date", "2026-03-27"),
+        ("event", "registry_entry"),
+        ("counterparty", "entity/company"),
+    ] {
+        fs::write(&correction, &original).unwrap();
+        edit(correction.clone(), |v| v[field] = json!(val));
+        let failure = run().args(["--format", "json"]).assert().failure();
+        assert!(failure.get_output().stdout.is_empty());
+    }
+    fs::write(&correction, original).unwrap();
+    fs::write(
+        dir.path().join(EXIT),
+        fs::read_to_string(dir.path().join(EXIT))
+            .unwrap()
+            .replace("deregistration", "merger_into"),
+    )
+    .unwrap();
+    run().assert().failure();
 }
